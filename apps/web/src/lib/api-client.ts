@@ -74,7 +74,7 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
     return r;
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/autorole$/)) {
-    return { enabled: true, roleId: "r-staff" };
+    return { guildId, enabled: true, roleId: "r-staff" };
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/reaction-messages$/)) {
     return [

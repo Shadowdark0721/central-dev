@@ -138,6 +138,7 @@
   letter-spacing: 0;
   border-radius: var(--r-md);
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
   white-space: nowrap;
   border: 1px solid var(--border-soft);
@@ -532,8 +533,8 @@
   place-items: center;
   padding: var(--space-5);
   background: rgba(7, 6, 13, 0.45);
-  backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   animation: modal-fade 180ms ease-out;
 }
 
@@ -1017,12 +1018,17 @@
   max-height: 280px;
   overflow-y: auto;
   padding: 6px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }
 
 .discord-picker__list::-webkit-scrollbar {
   width: 6px;
+}
+
+@supports (scrollbar-width: thin) {
+  .discord-picker__list {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  }
 }
 
 .discord-picker__list::-webkit-scrollbar-thumb {

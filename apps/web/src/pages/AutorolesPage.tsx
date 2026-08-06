@@ -12,6 +12,7 @@ import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { Field, Input, TextArea } from "../components/Field";
 import { DiscordPicker } from "../components/DiscordPicker";
+import { useGuildResources } from "../lib/useGuildResources";
 import { useToast } from "../lib/toast";
 
 export function AutorolesPage() {
@@ -146,20 +147,35 @@ export function AutorolesPage() {
               kind="role"
               value={joinRole.roleId ?? ""}
               onChange={(value) =>
-                setJoinRole({ ...joinRole, roleId: value || null })
+                setJoinRole({
+                  ...joinRole,
+                  roleId: value || null,
+                  enabled: value ? true : joinRole.enabled,
+                })
               }
-              placeholder="Sin rol"
+              placeholder="Elegir rol..."
+              emptyLabel="Sin rol asignado"
             />
           </Field>
           <Field label="Estado">
             <Button
               variant={joinRole.enabled ? "primary" : "ghost"}
-              onClick={() => setJoinRole({ ...joinRole, enabled: !joinRole.enabled })}
+              onClick={() =>
+                setJoinRole({ ...joinRole, enabled: !joinRole.enabled })
+              }
+              disabled={!joinRole.roleId}
             >
               {joinRole.enabled ? "Habilitado" : "Deshabilitado"}
             </Button>
           </Field>
         </div>
+        <p className="text-body" style={{ color: "var(--text-muted)", fontSize: 13 }}>
+          {joinRole.roleId
+            ? joinRole.enabled
+              ? "Los miembros nuevos recibiran este rol al entrar."
+              : "Hay un rol guardado, pero esta pausado. Activalo para aplicarlo."
+            : "Elige un rol y guarda para activar el join role."}
+        </p>
         <div className="app-row" style={{ justifyContent: "flex-end" }}>
           <Button variant="primary" onClick={saveJoin} loading={busy}>
             Guardar join role
@@ -205,14 +221,12 @@ export function AutorolesPage() {
               <div className="app-stack">
                 {entries.map((entry) => (
                   <Card key={entry.id} tight glass={false}>
-                    <div className="app-row" style={{ justifyContent: "space-between" }}>
-                      <div className="app-row">
+                    <div className="app-row" style={{ justifyContent: "space-between", gap: 12 }}>
+                      <div className="app-row" style={{ flex: 1, minWidth: 0, gap: 12 }}>
                         <span className="text-h2" style={{ fontFamily: "var(--font-mono)" }}>
                           {entry.emoji}
                         </span>
-                        <span className="text-mono" style={{ color: "var(--text-faint)" }}>
-                          {entry.roleId}
-                        </span>
+                        <RoleLabel guildId={guildId ?? ""} roleId={entry.roleId} />
                       </div>
                       <Button
                         variant="danger"
@@ -230,6 +244,26 @@ export function AutorolesPage() {
           </div>
         )}
       </Card>
+    </div>
+  );
+}
+
+function RoleLabel({ guildId, roleId }: { guildId: string; roleId: string }) {
+  const { resources } = useGuildResources(guildId);
+  const role = resources?.roles.find((item) => item.id === roleId);
+  const color = role?.color
+    ? `#${role.color.toString(16).padStart(6, "0")}`
+    : "rgba(255, 255, 255, 0.18)";
+  return (
+    <div className="discord-user" style={{ gap: 8 }}>
+      <span
+        className="discord-picker__leading-dot"
+        style={{ background: color }}
+      />
+      <div className="discord-user__meta">
+        <span className="discord-user__name">{role?.name ?? "Rol guardado"}</span>
+        <span className="discord-user__id text-mono">{roleId}</span>
+      </div>
     </div>
   );
 }

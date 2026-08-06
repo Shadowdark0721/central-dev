@@ -18,9 +18,11 @@ export async function autoroleRoutes(app: FastifyInstance): Promise<void> {
       const joinRole = await prisma.guildJoinRole.findUnique({
         where: { guildId },
       });
+      const roleId =
+        joinRole?.roleId && joinRole.roleId !== "0" ? joinRole.roleId : null;
       return {
         guildId,
-        roleId: joinRole?.enabled ? joinRole.roleId : null,
+        roleId,
         enabled: joinRole?.enabled ?? false,
       };
     },
@@ -37,9 +39,15 @@ export async function autoroleRoutes(app: FastifyInstance): Promise<void> {
           .code(400)
           .send({ error: parsed.error.issues[0]?.message ?? "Datos invalidos" });
       }
+      const nextRoleId =
+        parsed.data.roleId && parsed.data.roleId !== "0"
+          ? parsed.data.roleId
+          : parsed.data.roleId === null
+            ? "0"
+            : undefined;
       const update: { roleId?: string; enabled?: boolean } = {};
-      if (parsed.data.roleId) {
-        update.roleId = parsed.data.roleId;
+      if (nextRoleId !== undefined) {
+        update.roleId = nextRoleId;
       }
       if (parsed.data.enabled !== undefined) {
         update.enabled = parsed.data.enabled;
@@ -49,13 +57,15 @@ export async function autoroleRoutes(app: FastifyInstance): Promise<void> {
         update,
         create: {
           guildId,
-          roleId: parsed.data.roleId ?? "0",
-          enabled: parsed.data.enabled ?? true,
+          roleId: nextRoleId && nextRoleId !== "0" ? nextRoleId : "0",
+          enabled: parsed.data.enabled ?? Boolean(nextRoleId && nextRoleId !== "0"),
         },
       });
+      const roleId =
+        joinRole.roleId && joinRole.roleId !== "0" ? joinRole.roleId : null;
       return {
         guildId,
-        roleId: joinRole.enabled ? joinRole.roleId : null,
+        roleId,
         enabled: joinRole.enabled,
       };
     },

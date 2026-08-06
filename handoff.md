@@ -2,28 +2,23 @@
 
 ## Objetivo
 
-Picker visual al nivel SelfBot (Space Grotesk + friend-picker).
+Join role visible aunque este deshabilitado + 4 avisos CSS de Edge Tools.
 
 ## Estado actual
 
 ### Funciona
-- Tipografia: `Space Grotesk` (como SelfBot), JetBrains Mono para mono.
-- `DiscordPicker` redibujado: trigger label+subtitle+badge+chevron, panel con borde refract y highlight, opciones con meta, grupos `[ Nombre ]`.
-- Playwright: font Space Grotesk, gap=6 bajo trigger, dx=0, nav-item restaurado (37px).
-- CSS de nav/timeline/ticket-table que se habia borrado al reemplazar el bloque del picker: restaurado.
+- Bug: GET/PUT `/autorole` devolvia `roleId: null` si `enabled=false`, asi la UI mostraba "Sin rol" tras guardar pausado. Ahora siempre devuelve el roleId real.
+- UI: al elegir rol se auto-habilita; texto de ayuda; entradas de reaction muestran nombre del rol (`RoleLabel`).
+- CSS: `-webkit-user-select`, orden de `backdrop-filter`, scrollbar en `@supports`.
 
 ### Sin publicar
-- Cambios locales pendientes de commit/push.
+- Commit/push pendiente.
 
 ## Archivos en vuelo
-- `apps/web/src/components/DiscordPicker.tsx`
-- `apps/web/src/styles/primitives.css`, `tokens.css`
-- `apps/web/index.html`
+- `apps/api/src/routes/autoroles.ts`
 - `apps/web/src/pages/AutorolesPage.tsx`
-- `memory.md`
-
-## Intentos fallidos
-- Reemplazo de CSS del picker se comio `.nav-item`/`.timeline` (entre picker y discord-user); recuperado desde HEAD.
+- `apps/web/src/styles/primitives.css`
+- `apps/web/src/lib/api-client.ts`
 
 ## Siguiente paso
-Commit + push; hard-refresh en live.
+Commit + push; hard-refresh Autoroles en live.
