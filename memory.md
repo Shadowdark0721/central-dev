@@ -14,8 +14,8 @@ Decisiones estables. Sin secretos. Se actualiza solo con cambios estables.
 ## Convenciones del workspace
 
 - `packages/db` usa `prisma.config.ts` (no clave `prisma` en package.json). El `.env` vive en la raiz y se carga desde la config.
-- `.npmrc` con `ignore-scripts=true` (regla pnpm-only): `prisma generate` se corre manual con `pnpm db:generate`.
-- Supply chain: `minimum-release-age=1440` (24h) y `minimum-release-age-strict=true` en `.npmrc` del proyecto y en la config global de pnpm (`%LOCALAPPDATA%\pnpm\config\rc`). No instalar versiones publicadas hace menos de 24h.
+- `.npmrc` con hardening tipo fendo (CLI de midudev aun no publicado): `ignore-scripts=true`, `save-exact=true`, `minimum-release-age=1440`, `minimum-release-age-strict=true`, `block-exotic-subdeps=true`, `trust-policy=no-downgrade`, `engine-strict=true`. Misma config en `%LOCALAPPDATA%\pnpm\config\rc`. `prisma generate` se corre manual con `pnpm db:generate`.
+- Supply chain: no instalar versiones con menos de 24h; deps con version exacta; sin scripts de lifecycle; sin exotic subdeps; trust policy no-downgrade.
 - Prohibido comentarios en codigo y emojis (regla no-comments-no-emoji). Prohibido npm/yarn, solo pnpm.
 - Commits con humor, sin emojis, push a main al llegar el siguiente mensaje (git-phase-commits). Hook pre-commit con gitleaks en `.githooks/` (`core.hooksPath` configurado; el hook no-op si gitleaks no esta instalado).
 - Secretos solo en `.env` (gitignore) y env vars de Render.
