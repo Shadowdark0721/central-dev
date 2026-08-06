@@ -2,29 +2,28 @@
 
 ## Objetivo
 
-Picker estilo Discord anclado al trigger + perfil de usuario en dashboard (topbar/sidebar/tickets/transcripciones).
+Picker visual al nivel SelfBot (Space Grotesk + friend-picker).
 
 ## Estado actual
 
 ### Funciona
-- `DiscordPicker` absolute bajo el trigger (sin portal, sin liquid-glass en dropdown). Playwright: dx=0, dropdown debajo del boton.
-- Perfil Discord: topbar + panel inferior del sidebar (`DiscordUser`), avatares en tickets/transcripciones/detalle.
-- API tickets enriquece `openerName` / `openerAvatarUrl` desde `TicketMessage`.
-- `Card` acepta `title` (antes solo `heading`; titulos no se veian).
-- Preview mocks con querystring strip + opener fields.
-- Typecheck web limpio tras rebuild de `@central-dev/shared`.
+- Tipografia: `Space Grotesk` (como SelfBot), JetBrains Mono para mono.
+- `DiscordPicker` redibujado: trigger label+subtitle+badge+chevron, panel con borde refract y highlight, opciones con meta, grupos `[ Nombre ]`.
+- Playwright: font Space Grotesk, gap=6 bajo trigger, dx=0, nav-item restaurado (37px).
+- CSS de nav/timeline/ticket-table que se habia borrado al reemplazar el bloque del picker: restaurado.
 
 ### Sin publicar
-- Cambios locales listos para commit/push a `main` (Render).
+- Cambios locales pendientes de commit/push.
 
 ## Archivos en vuelo
-- `apps/web/src/components/DiscordPicker.tsx`, `DiscordUser.tsx`, `Card.tsx`, `DashboardLayout.tsx`
-- `apps/web/src/pages/{Tickets,Transcripts,TicketDetail,Autoroles}Page.tsx`
-- `apps/web/src/styles/primitives.css`, `apps/web/src/lib/{discord,api-client}.ts`
-- `apps/api/src/routes/tickets.ts`, `packages/shared/src/types.ts`
+- `apps/web/src/components/DiscordPicker.tsx`
+- `apps/web/src/styles/primitives.css`, `tokens.css`
+- `apps/web/index.html`
+- `apps/web/src/pages/AutorolesPage.tsx`
+- `memory.md`
 
 ## Intentos fallidos
-- Portal + liquid-glass: dropdown flotaba mal en prod (`27132a4`).
+- Reemplazo de CSS del picker se comio `.nav-item`/`.timeline` (entre picker y discord-user); recuperado desde HEAD.
 
 ## Siguiente paso
-Commit + push; hard-refresh del dashboard live; revalidar selector en Config.
+Commit + push; hard-refresh en live.

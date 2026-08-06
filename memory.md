@@ -36,6 +36,7 @@ Decisiones estables. Sin secretos. Se actualiza solo con cambios estables.
 - URL Supabase: `https://lljiyafofhjqlwkssbdt.supabase.co`.
 - Render service: `srv-d9q2jmrm8hqs73drjqsg`, URL `https://central-dev-jcyi.onrender.com`, cuenta `` (workspace `tea-d60rpdkhg0os73f79740`).
 - Supabase pooler correcto: `aws-1-us-west-2.pooler.supabase.com:6543` (el `aws-0` da "tenant/user not found"). Usar `?pgbouncer=true&connection_limit=1` para Prisma. La conexion directa `db.<ref>.supabase.co` es IPv6-only y no resuelve desde Render.
+- Tipografia dashboard alineada a SelfBot: `Space Grotesk` (+ JetBrains Mono). Pickers copian el patron `friend-picker` (label+subtitle+badge+chevron, panel con borde refract, opciones con meta).
 - Dashboard estilo "liquid glass": motor en `apps/web/src/lib/liquidGlass.ts` (filtro SVG feDisplacementMap + aberracion cromatica, receta de la regla liquid-glass), fondo animado en `LiquidBackground.tsx`. Fallback a blur simple en navegadores sin soporte SVG.
 
 ## Env

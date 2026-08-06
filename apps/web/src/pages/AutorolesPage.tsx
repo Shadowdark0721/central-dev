@@ -321,25 +321,28 @@ function ActiveMessageSelect({
   const current = messages.find((m) => m.id === value);
 
   return (
-    <div ref={ref} className="discord-picker">
+    <div ref={ref} className={`discord-picker ${open ? "discord-picker--open" : ""}`}>
       <button
         ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={`discord-picker__trigger ${open ? "discord-picker__trigger--open" : ""}`}
       >
-        <span className="discord-picker__leading-icon">#</span>
-        <span className="discord-picker__trigger-name">
-          {current?.embedTitle ?? "Sin titulo"}
+        <span className="discord-picker__leading-icon discord-picker__leading-icon--lg">#</span>
+        <span className="discord-picker__label-wrap">
+          <span className="discord-picker__label">
+            {current?.embedTitle ?? "Sin titulo"}
+          </span>
+          <span className="discord-picker__subtitle">Mensaje de reaccion</span>
         </span>
-        <span className="discord-picker__trigger-type">Mensaje</span>
-        <span className="discord-picker__caret" aria-hidden>v</span>
+        <span className="discord-picker__badge discord-picker__badge--forum">Msg</span>
+        <span className="discord-picker__chevron" aria-hidden>▾</span>
       </button>
       {open && (
-        <div className="discord-picker__dropdown">
-          <div className="discord-picker__scroll" style={{ maxHeight }}>
+        <div className="discord-picker__panel">
+          <div className="discord-picker__list" style={{ maxHeight }}>
             <div className="discord-picker__group">
-              <p className="discord-picker__group-label">MENSAJES</p>
+              <p className="discord-picker__group-label">[ Mensajes ]</p>
               {messages.map((message) => (
                 <button
                   key={message.id}
@@ -348,15 +351,16 @@ function ActiveMessageSelect({
                     onChange(message.id);
                     setOpen(false);
                   }}
-                  className={`discord-picker__option ${message.id === value ? "discord-picker__option--active" : ""}`}
+                  className={`discord-picker__option ${message.id === value ? "discord-picker__option--selected" : ""}`}
                 >
-                  <span className="discord-picker__leading-icon">#</span>
-                  <span className="discord-picker__option-name">
-                    {message.embedTitle ?? "Sin titulo"}
+                  <span className="discord-picker__leading-icon discord-picker__leading-icon--lg">#</span>
+                  <span className="discord-picker__option-body">
+                    <span className="discord-picker__option-name">
+                      {message.embedTitle ?? "Sin titulo"}
+                    </span>
+                    <span className="discord-picker__option-meta">Mensaje de reaccion</span>
                   </span>
-                  {message.id === value && (
-                    <span className="discord-picker__option-check">ok</span>
-                  )}
+                  <span className="discord-picker__badge discord-picker__badge--forum">Msg</span>
                 </button>
               ))}
             </div>
