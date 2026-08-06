@@ -1,5 +1,8 @@
 import { getClient } from "./clientStore.js";
 import { reactionRoleService } from "./services.js";
+import { parseEmoji } from "./modules/autoroles/ReactionRoleService.js";
+
+export { parseEmoji };
 
 export interface ReactionEntryInput {
   emoji: string;
@@ -36,4 +39,25 @@ export async function updateReactionMessage(
 ) {
   const guild = await getClient().guilds.fetch(guildId);
   return reactionRoleService.update(guild, messageId, patch);
+}
+
+export interface ReactionEntryResult {
+  ok: boolean;
+  message: string;
+  key?: string;
+}
+
+export async function addReactionEntry(
+  messageId: string,
+  emoji: string,
+  roleId: string,
+): Promise<ReactionEntryResult> {
+  return reactionRoleService.addEntry(messageId, emoji, roleId);
+}
+
+export async function removeReactionEntry(
+  messageId: string,
+  emoji: string,
+): Promise<ReactionEntryResult> {
+  return reactionRoleService.removeEntry(messageId, emoji);
 }

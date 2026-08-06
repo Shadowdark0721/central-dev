@@ -46,7 +46,7 @@ function isPreview(): boolean {
   return new URLSearchParams(window.location.search).has("preview");
 }
 
-function previewJson(path: string): unknown | undefined {
+function previewJson(path: string, method: string): unknown | undefined {
   if (!isPreview()) return undefined;
   const guildId = previewGuildId();
   const r = previewResources();
@@ -78,11 +78,19 @@ function previewJson(path: string): unknown | undefined {
       { id: "m-1", embedTitle: "Selecciona tus roles", channelId: "2000000" },
     ];
   }
-  if (path.match(/^\/api\/guilds\/[^/]+\/reaction-messages\/[^/]+\/entries$/)) {
-    return [
-      { id: "e-1", emoji: "1️⃣", roleId: "r-vip" },
-      { id: "e-2", emoji: "2️⃣", roleId: "r-staff" },
-    ];
+  const entryDelete = path.match(/^\/api\/guilds\/[^/]+\/reaction-messages\/[^/]+\/entries\/[^/]+$/);
+  if (entryDelete) {
+    return {};
+  }
+  const entriesMatch = path.match(/^\/api\/guilds\/[^/]+\/reaction-messages\/[^/]+\/entries$/);
+  if (entriesMatch) {
+    if (method === "GET") {
+      return [
+        { id: "e-1", emoji: "1️⃣", roleId: "r-vip" },
+        { id: "e-2", emoji: "2️⃣", roleId: "r-staff" },
+      ];
+    }
+    return { id: "e-new", emoji: "1️⃣", roleId: "r-new" };
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/tickets\/summary$/)) {
     return { open: 7, claimed: 2, closed: 41, total: 50 };
@@ -125,11 +133,8 @@ async function request<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
-  const mocked = previewJson(path);
+  const mocked = previewJson(path, init?.method ?? "GET");
   if (mocked !== undefined) {
-    if (init?.method && init.method !== "GET") {
-      return mocked as T;
-    }
     return mocked as T;
   }
 

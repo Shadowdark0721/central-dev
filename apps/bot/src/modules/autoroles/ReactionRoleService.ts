@@ -165,20 +165,49 @@ export class ReactionRoleService {
     if (patch.active !== undefined) {
       data.active = patch.active;
     }
-    return prisma.reactionRoleMessage.update({
+    const updated = await prisma.reactionRoleMessage.update({
       where: { id: messageId },
       data,
       include: { entries: true },
     });
+    if (updated.active) {
+      await this.syncReactions(guild, updated).catch(() => undefined);
+    }
+    return updated;
+  }
+
+  private async syncReactions(
+    guild: Guild,
+    row: {
+      channelId: string;
+      messageId: string;
+      entries: Array<{ emoji: string }>;
+    },
+  ): Promise<void> {
+    try {
+      const channel = await guild.channels.fetch(row.channelId);
+      if (!channel?.isTextBased()) {
+        return;
+      }
+      const message = await channel.messages.fetch(row.messageId);
+      for (const entry of row.entries) {
+        const parsed = parseEmoji(entry.emoji);
+        await message
+          .react(parsed.reactable as EmojiIdentifierResolvable)
+          .catch(() => undefined);
+      }
+    } catch {
+      void 0;
+    }
   }
 
   async addEntry(
     messageId: string,
     emojiInput: string,
     roleId: string,
-  ): Promise<{ ok: boolean; message: string }> {
-    const messageRow = await prisma.reactionRoleMessage.findUnique({
-      where: { messageId },
+  ): Promise<{ ok: boolean; message: string; key?: string }> {
+    const messageRow = await prisma.reactionRoleMessage.findFirst({
+      where: { OR: [{ id: messageId }, { messageId }] },
     });
     if (!messageRow) {
       return {
@@ -187,17 +216,28 @@ export class ReactionRoleService {
       };
     }
     const parsed = parseEmoji(emojiInput);
+    const rawKey = emojiInput.trim();
+    if (rawKey !== parsed.key) {
+      await prisma.reactionRoleEntry.deleteMany({
+        where: { messageId: messageRow.id, emoji: rawKey },
+      });
+    }
     await prisma.reactionRoleEntry.upsert({
       where: {
-        messageId_emoji: { messageId, emoji: parsed.key },
+        messageId_emoji: { messageId: messageRow.id, emoji: parsed.key },
       },
       update: { roleId },
-      create: { messageId, emoji: parsed.key, roleId },
+      create: { messageId: messageRow.id, emoji: parsed.key, roleId },
     });
-    await this.reactOnMessage(messageRow, messageId, parsed.reactable);
+    await this.reactOnMessage(
+      messageRow,
+      messageRow.messageId,
+      parsed.reactable,
+    );
     return {
       ok: true,
       message: `Entrada ${parsed.key} -> <@&${roleId}> agregada.`,
+      key: parsed.key,
     };
   }
 
@@ -205,19 +245,28 @@ export class ReactionRoleService {
     messageId: string,
     emojiInput: string,
   ): Promise<{ ok: boolean; message: string }> {
+    const messageRow = await prisma.reactionRoleMessage.findFirst({
+      where: { OR: [{ id: messageId }, { messageId }] },
+    });
+    if (!messageRow) {
+      return { ok: false, message: "No existe ese mensaje de reaction roles." };
+    }
     const parsed = parseEmoji(emojiInput);
+    const rawKey = emojiInput.trim();
     const deleted = await prisma.reactionRoleEntry.deleteMany({
-      where: { messageId, emoji: parsed.key },
+      where: {
+        messageId: messageRow.id,
+        emoji: { in: [parsed.key, rawKey] },
+      },
     });
     if (deleted.count === 0) {
       return { ok: false, message: "No existe esa entrada." };
     }
-    const messageRow = await prisma.reactionRoleMessage.findUnique({
-      where: { messageId },
-    });
-    if (messageRow) {
-      await this.unreactOnMessage(messageRow, messageId, parsed.key);
-    }
+    await this.unreactOnMessage(
+      messageRow,
+      messageRow.messageId,
+      parsed.key,
+    );
     return { ok: true, message: `Entrada ${parsed.key} eliminada.` };
   }
 
@@ -274,11 +323,18 @@ export class ReactionRoleService {
       return;
     }
 
-    const entry = await prisma.reactionRoleEntry.findFirst({
-      where: { message: { messageId: message.id }, emoji: emojiKey(reaction) },
-      include: { message: true },
+    const messageRow = await prisma.reactionRoleMessage.findUnique({
+      where: { messageId: message.id },
+      include: { entries: true },
     });
-    if (!entry || !entry.message.active) {
+    if (!messageRow || !messageRow.active) {
+      return;
+    }
+    const key = emojiKey(reaction);
+    const entry = messageRow.entries.find(
+      (item) => parseEmoji(item.emoji).key === key,
+    );
+    if (!entry) {
       return;
     }
 

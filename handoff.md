@@ -8,15 +8,10 @@ Construir `central-dev`, un monorepo TypeScript que controla un servidor de Disc
 
 ### Funciona
 - Monorepo completo + deploy Render LIVE (`https://central-dev-jcyi.onrender.com`).
-- Dashboard con pickers, liquid glass, tipografia Inter/Sora. El usuario esta trabajando en el dashboard en paralelo (commits `c08a179`, `6f8fc98` ya en main).
-- Comandos slash (`/setup`, `/ticket`, `/autorole`) registrados en el servidor de pruebas `Central Dev Tests` (`1534393063961788476`). `pnpm bot:deploy` arreglado (chocaba con `pnpm deploy`).
-- **Simulacion de punta a punta del bot**: `apps/bot/scripts/simulateFlow.ts` con mock de Discord + sqlite local (`file:./sim-flow.db`). 39 checks en verde: setup idempotente, abrir/reclamar/cerrar/reabrir ticket, transcripciones html+txt con avatares y adjuntos, reaction roles, join role y audit logs. Correr con: `cd apps/bot && pnpm exec tsx scripts/simulateFlow.ts` (con `DISCORD_TOKEN` del `.env` raiz, y `prisma db push` previo si se borra la DB).
-- Botones de control en tickets: Cerrar (opener o admin), Reclamar (admin), Reabrir (admin). Se quito el `$transaction` interactivo de `TicketService.open` (posible causa del error en prod con el pooler).
-- El bot inyecta `TranscriptService` en `TicketService` (antes no se inyectaba: las transcripciones nunca se publicaban).
-- Los errores de interacciones se muestran en Discord (mensaje efimero) en vez de "Error en esta interacción".
-
-### Bug real de produccion arreglado (cazado por la simulacion)
-- `ReactionRoleService.apply()` buscaba la entrada por `messageId: message.id` (ID de Discord) pero `publish()` guarda las entradas con `messageId: row.id` (ID de fila en DB). Los reaction roles NUNCA asignaban roles. Fix: lookup por relacion `{ message: { messageId: message.id } }`.
+- Simulacion del bot 39/39 en verde (`apps/bot/scripts/simulateFlow.ts`), sin regresiones tras el rework de autoroles.
+- Build de los 5 paquetes en verde (`pnpm build`).
+- Rework del dashboard (pickers liquid glass, primitives) integrado con los fixes de esta sesion.
+- Corregidos 7 errores del rework de autoroles en vuelo (detallados en Cambios de sesion).
 
 ### No funciona
 - Bot sin probar contra Discord real en flujo completo (falta ejecutar `/setup` de verdad y probar tickets/transcripciones/reaction roles en el servidor).
@@ -24,25 +19,34 @@ Construir `central-dev`, un monorepo TypeScript que controla un servidor de Disc
 - No pude leer logs de Render por API: la `RENDER_API_KEY` del `.env` es de otra cuenta. El usuario ve los logs en el dashboard de Render.
 
 ### Sin probar
-- Pickers con bot online en servidor real.
-- Flujo completo tickets/autoroles en servidor real tras el fix de reaction roles.
+- Pickers con bot online en servidor real (el nuevo `GET /entries` y el picker de categorias).
+- Flujo completo tickets/autoroles en servidor real.
 
 ## Archivos en vuelo
 
-- `apps/bot/scripts/simulateFlow.ts` (harness de simulacion, nuevo).
-- Cambios de sesion: `ReactionRoleService.ts`, `TicketService.ts`, `TranscriptService.ts`, `events/index.ts`, `services.ts` (commiteados en `0e795f1`).
+- `apps/api/src/routes/autoroles.ts` — nueva ruta `GET /entries`, fix del lookup de emoji.
+- `apps/web/src/components/DiscordPicker.tsx` — clear/manual ID en modo simple, categorias listables.
+- `apps/web/src/pages/AutorolesPage.tsx` — deps de `reload` corregidas.
+- `apps/web/src/lib/api-client.ts` — mock preview method-aware.
 
 ## Cambios de sesion
 
-- Simulacion 39/39 en verde tras arreglar bugs del mock (orden descendente de mensajes, roles cache con `.some`, guild en members).
-- Fix reaction roles (bug real de produccion), botones de ticket, inyeccion de TranscriptService, errores visibles en Discord.
+Los 7 errores arreglados (rework autoroles en vuelo):
+1. `apps/api/src/routes/autoroles.ts` POST `/entries`: extraia el emoji con `result.message.match(/\S+/)` (siempre "Entrada") y el fallback devolvia una entrada sin `id` (rompia `ReactionRoleEntryDTO`, key de React y el DELETE). Ahora busca con `findUnique({ messageId_emoji })` usando `result.key`.
+2. `apps/api/src/routes/autoroles.ts`: faltaba `GET /guilds/:guildId/reaction-messages/:messageId/entries` que llama `AutorolesPage` (404, las entradas nunca cargaban). Ruta agregada.
+3. `apps/bot/src/autoroles.ts` + `ReactionRoleService.addEntry`: raiz de (1); `ReactionEntryResult` ahora expone `key` (emoji normalizado) y `addEntry` lo devuelve.
+4. `apps/web/src/pages/AutorolesPage.tsx`: `reload` dependia de `activeMessageId` que el mismo muta (doble fetch en mount + re-fetch al cambiar mensaje). Ahora usa updater funcional.
+5. `apps/web/src/components/DiscordPicker.tsx` modo simple: no se podia limpiar la seleccion ni setear ID manual (fallback bot offline perdido, ver memory). Se agrego boton clear, vista del valor no resuelto y "Usar X como ID manual" en single.
+6. `apps/web/src/lib/api-client.ts`: el mock preview devolvia un array para `POST /entries` (y `undefined` para DELETE). Ahora es method-aware.
+7. `apps/web/src/components/DiscordPicker.tsx`: con `channelTypes={["category"]}` el dropdown quedaba vacio (los grupos hacian `continue` en categorias). Ahora se listan como grupo "Categorias".
+
+Verificacion: `pnpm build` OK (5 paquetes) y simulacion 39/39. Los 2 errores TS de la API eran dist del bot desactualizado; se resuelven al buildear el bot primero.
 
 ## Intentos fallidos
 
-- `prisma generate` con EPERM por DLL bloqueado (proceso node viejo). Retry funciono; el cliente ya tenia los campos nuevos.
+- `prisma generate` con EPERM por DLL bloqueado (proceso node viejo). Retry funciono.
 - Pooler de Supabase no alcanzable desde esta red (puertos 5432/6543 bloqueados). Cambios de schema a prod se aplican via Supabase Management API (HTTPS 443).
 
 ## Siguiente paso
 
-- Esperar redeploy de Render (push `0e795f1`) y probar en el servidor real: `/setup`, abrir ticket con panel, cerrar y ver transcripciones html/txt en `#transcripciones`, reaccionar a un reaction role y verificar que el rol se asigna (esto estaba roto y ahora esta arreglado).
-- El usuario sigue con el dashboard en paralelo.
+- Esperar redeploy de Render y probar en el servidor real: `/setup`, abrir ticket, cerrar y ver transcripciones, reaccionar a un reaction role y verificar que el rol se asigna; y en el dashboard, que las entradas de reaction roles carguen y se puedan agregar/eliminar.

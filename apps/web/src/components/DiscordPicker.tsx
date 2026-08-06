@@ -192,22 +192,33 @@ export function DiscordPicker(props: DiscordPickerProps) {
     if (kind !== "channel") return [] as { label: string; items: DisplayItem[] }[];
     const categories = new Map<string, GuildChannelInfo[]>();
     const uncategorized: GuildChannelInfo[] = [];
+    const categoryItems: GuildChannelInfo[] = [];
     for (const item of filteredChannels) {
-      if (item.type === "category") continue;
+      if (item.type === "category") {
+        categoryItems.push(item);
+        continue;
+      }
       const parent = item.parentId ? byId.get(item.parentId) : undefined;
-      const label = parent?.name ?? "";
       if (item.parentId && parent) {
-        if (!categories.has(label)) categories.set(label, []);
-        categories.get(label)!.push(item);
+        if (!categories.has(parent.name)) categories.set(parent.name, []);
+        categories.get(parent.name)!.push(item);
       } else {
         uncategorized.push(item);
       }
     }
     const groups: { label: string; items: DisplayItem[] }[] = [];
+    if (
+      categoryItems.length > 0 &&
+      filteredChannels.every((item) => item.type === "category")
+    ) {
+      groups.push({ label: "Categorias", items: categoryItems });
+    }
     for (const [label, items] of categories) {
       groups.push({ label: label || "General", items });
     }
-    groups.push({ label: "Sin categoria", items: uncategorized });
+    if (uncategorized.length > 0) {
+      groups.push({ label: "Sin categoria", items: uncategorized });
+    }
     return groups.filter((group) => group.items.length > 0);
   }, [kind, filteredChannels, byId]);
 
@@ -239,52 +250,81 @@ export function DiscordPicker(props: DiscordPickerProps) {
 
   const showDropdown = open && pos;
   const singleSelected = !props.multiple ? selectedItems[0] : undefined;
+  const singleRaw = !props.multiple && Boolean(props.value);
+  const selectedUnknown = singleRaw && !singleSelected;
   const displayTrigger =
     emptyLabel ??
     placeholder ??
     (kind === "channel" ? "Seleccionar canal" : "Seleccionar rol");
 
+  const clearSingle = () => {
+    if (props.multiple) return;
+    props.onChange("");
+    setOpen(false);
+    setQuery("");
+  };
+
   return (
     <div ref={rootRef} className="discord-picker">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={openDropdown}
-        className={`discord-picker__trigger ${open ? "discord-picker__trigger--open" : ""}`}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-      >
-        {singleSelected ? (
-          <>
-            <Leading item={singleSelected} kind={kind} />
-            <span className="discord-picker__trigger-name">
-              {singleSelected.name}
-            </span>
-            <span className="discord-picker__trigger-type">
-              {kind === "channel"
-                ? TYPE_LABEL[(singleSelected as GuildChannelInfo).type] ??
-                  (singleSelected as GuildChannelInfo).type
-                : (singleSelected as GuildRoleInfo).managed
-                  ? "Bot"
-                  : "Rol"}
-            </span>
-          </>
-        ) : (
-          <>
-            <span className="discord-picker__trigger-placeholder">
-              {displayTrigger}
-            </span>
+      <div className="discord-picker__trigger-wrap">
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={openDropdown}
+          className={`discord-picker__trigger ${open ? "discord-picker__trigger--open" : ""}`}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+        >
+          {singleSelected ? (
+            <>
+              <Leading item={singleSelected} kind={kind} />
+              <span className="discord-picker__trigger-name">
+                {singleSelected.name}
+              </span>
+              <span className="discord-picker__trigger-type">
+                {kind === "channel"
+                  ? TYPE_LABEL[(singleSelected as GuildChannelInfo).type] ??
+                    (singleSelected as GuildChannelInfo).type
+                  : (singleSelected as GuildRoleInfo).managed
+                    ? "Bot"
+                    : "Rol"}
+              </span>
+            </>
+          ) : selectedUnknown ? (
+            <>
+              <span className="discord-picker__leading-icon">#</span>
+              <span className="discord-picker__trigger-name text-mono">
+                {props.value}
+              </span>
+              <span className="discord-picker__trigger-type">ID</span>
+            </>
+          ) : (
+            <>
+              <span className="discord-picker__trigger-placeholder">
+                {displayTrigger}
+              </span>
+              <span className="discord-picker__caret" aria-hidden>
+                v
+              </span>
+            </>
+          )}
+          {(singleSelected || selectedUnknown) && (
             <span className="discord-picker__caret" aria-hidden>
               v
             </span>
-          </>
+          )}
+        </button>
+        {singleRaw && (
+          <button
+            type="button"
+            onClick={clearSingle}
+            className="discord-picker__trigger-clear"
+            aria-label="Quitar seleccion"
+          >
+            x
+          </button>
         )}
-        {singleSelected && (
-          <span className="discord-picker__caret" aria-hidden>
-            v
-          </span>
-        )}
-      </button>
+      </div>
 
       {props.multiple && (
         <div className="discord-picker__chips">
@@ -377,20 +417,36 @@ export function DiscordPicker(props: DiscordPickerProps) {
                   onToggle={toggle}
                 />
               ))}
-            {props.multiple && query.trim() && (
-              <button
-                type="button"
-                onClick={() => {
-                  const manual = query.trim();
-                  if (manual && !props.value.includes(manual)) {
-                    props.onChange([...props.value, manual]);
-                  }
-                  setQuery("");
-                }}
-                className="discord-picker__manual"
-              >
-                Usar "{query.trim()}" como ID manual
-              </button>
+            {props.multiple ? (
+              query.trim() && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const manual = query.trim();
+                    if (manual && !props.value.includes(manual)) {
+                      props.onChange([...props.value, manual]);
+                    }
+                    setQuery("");
+                  }}
+                  className="discord-picker__manual"
+                >
+                  Usar "{query.trim()}" como ID manual
+                </button>
+              )
+            ) : (
+              query.trim() && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    props.onChange(query.trim());
+                    setOpen(false);
+                    setQuery("");
+                  }}
+                  className="discord-picker__manual"
+                >
+                  Usar "{query.trim()}" como ID manual
+                </button>
+              )
             )}
           </div>
         </div>

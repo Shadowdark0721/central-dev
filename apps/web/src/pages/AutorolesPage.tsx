@@ -35,10 +35,11 @@ export function AutorolesPage() {
     ]);
     setJoinRole(joinData);
     setMessages(messagesData);
-    if (!activeMessageId && messagesData.length > 0) {
-      setActiveMessageId(messagesData[0]?.id ?? null);
-    }
-  }, [guildId, activeMessageId]);
+    setActiveMessageId((current) => {
+      if (current) return current;
+      return messagesData[0]?.id ?? null;
+    });
+  }, [guildId]);
 
   useEffect(() => {
     void reload();
