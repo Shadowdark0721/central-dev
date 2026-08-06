@@ -170,7 +170,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
   };
 
   return (
-    <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/50 p-6">
+    <div className="liquid-glass space-y-4 rounded-xl border border-slate-800 p-6">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           label="Canal del panel"
@@ -295,7 +295,7 @@ function ReasonsTab({ guildId }: { guildId: string }) {
   };
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
+    <div className="liquid-glass rounded-xl border border-slate-800 p-6">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold text-white">
           Razones del panel de tickets
@@ -477,7 +477,7 @@ function AutorolesTab({ guildId }: { guildId: string }) {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
+      <div className="liquid-glass rounded-xl border border-slate-800 p-6">
         <h2 className="text-sm font-semibold text-white">
           Rol de bienvenida
         </h2>
@@ -524,7 +524,7 @@ function AutorolesTab({ guildId }: { guildId: string }) {
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
+      <div className="liquid-glass rounded-xl border border-slate-800 p-6">
         <h2 className="text-sm font-semibold text-white">Reaction roles</h2>
         <p className="mt-1 text-xs text-slate-500">
           Los mensajes se crean en Discord con /autorole reaction create. Aqui

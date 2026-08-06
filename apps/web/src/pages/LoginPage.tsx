@@ -1,7 +1,7 @@
 export function LoginPage() {
   return (
-    <div className="grid min-h-screen place-items-center bg-slate-950 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/70 p-8 shadow-2xl backdrop-blur">
+    <div className="relative flex min-h-screen items-center justify-center px-4">
+      <div className="liquid-glass w-full max-w-md rounded-2xl border border-slate-800 p-8">
         <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-500 text-lg font-black text-white">
           CD
         </div>

@@ -74,7 +74,7 @@ export function HomePage() {
           <Link
             key={card.label}
             to={card.to}
-            className="rounded-xl border border-slate-800 bg-slate-900/50 p-5 transition hover:border-slate-700 hover:bg-slate-900"
+            className="liquid-glass rounded-xl border border-slate-800 p-5 transition hover:border-slate-700"
           >
             <p className={`text-3xl font-bold ${card.className}`}>{card.value}</p>
             <p className="mt-1 text-xs uppercase tracking-wide text-slate-500">
@@ -84,7 +84,7 @@ export function HomePage() {
         ))}
       </div>
 
-      <div className="mt-8 rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+      <div className="liquid-glass mt-8 rounded-xl border border-slate-800 p-5">
         <h2 className="text-sm font-semibold text-white">Configuracion rapida</h2>
         <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
           <div className="flex justify-between gap-4 rounded-lg bg-slate-950/50 px-3 py-2">

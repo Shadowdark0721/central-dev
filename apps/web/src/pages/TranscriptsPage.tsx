@@ -40,7 +40,7 @@ export function TranscriptsPage() {
           {tickets.map((ticket) => (
             <div
               key={ticket.id}
-              className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-3"
+              className="liquid-glass flex items-center justify-between rounded-xl border border-slate-800 px-4 py-3"
             >
               <div>
                 <p className="font-semibold text-white">Ticket #{ticket.number}</p>

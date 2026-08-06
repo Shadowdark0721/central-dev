@@ -3,7 +3,7 @@ import type { SessionUserDTO } from "@central-dev/shared";
 
 export function GuildsPage({ user }: { user: SessionUserDTO }) {
   return (
-    <div className="min-h-screen bg-slate-950 px-6 py-10">
+    <div className="relative min-h-screen px-6 py-10">
       <div className="mx-auto max-w-3xl">
         <div className="flex items-center justify-between">
           <div>
@@ -24,7 +24,7 @@ export function GuildsPage({ user }: { user: SessionUserDTO }) {
 
         <div className="mt-8 grid gap-3">
           {user.guilds.length === 0 && (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-sm text-slate-400">
+            <div className="liquid-glass rounded-xl border border-slate-800 p-6 text-sm text-slate-400">
               No tienes permisos de administracion en ningun servidor. Pide
               acceso al owner del servidor.
             </div>
@@ -33,7 +33,7 @@ export function GuildsPage({ user }: { user: SessionUserDTO }) {
             <Link
               key={guild.id}
               to={`/g/${guild.id}`}
-              className="group flex items-center gap-4 rounded-xl border border-slate-800 bg-slate-900/50 p-4 transition hover:border-indigo-500/50 hover:bg-slate-900"
+              className="liquid-glass group flex items-center gap-4 rounded-xl border border-slate-800 p-4 transition hover:border-indigo-500/50"
             >
               {guild.icon ? (
                 <img

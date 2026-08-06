@@ -1,4 +1,3 @@
--- CreateSchema
 CREATE SCHEMA IF NOT EXISTS "public";
 
 -- CreateEnum
@@ -195,3 +194,4 @@ ALTER TABLE "ReactionRoleMessage" ADD CONSTRAINT "ReactionRoleMessage_guildId_fk
 
 -- AddForeignKey
 ALTER TABLE "ReactionRoleEntry" ADD CONSTRAINT "ReactionRoleEntry_messageId_fkey" FOREIGN KEY ("messageId") REFERENCES "ReactionRoleMessage"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+

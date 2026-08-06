@@ -72,7 +72,7 @@ export function TicketDetailPage() {
         {ticket.messages.map((message) => (
           <div
             key={message.id}
-            className="rounded-xl border border-slate-800 bg-slate-900/50 p-4"
+            className="liquid-glass rounded-xl border border-slate-800 p-4"
           >
             <div className="flex items-center justify-between">
               <p className="font-mono text-xs text-indigo-300">

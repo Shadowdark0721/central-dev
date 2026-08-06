@@ -2,54 +2,54 @@
 
 ## Objetivo
 
-Construir `central-dev`, un monorepo TypeScript que controla un servidor de Discord (sistema de tickets + autoroles), con bot discord.js, API Fastify y dashboard React, desplegado en Render con base de datos Supabase. El plan `central_dev_architecture_c4451ff3.plan.md` es la guia; se pidio crearlo y ejecutarlo.
+Construir `central-dev`, un monorepo TypeScript que controla un servidor de Discord (sistema de tickets + autoroles), con bot discord.js, API Fastify y dashboard React, desplegado en Render con base de datos Supabase. El plan `central_dev_architecture_c4451ff3.plan.md` es la guia.
 
 ## Estado actual
 
 ### Funciona
 - Monorepo completo: `packages/db`, `packages/shared`, `apps/bot`, `apps/api`, `apps/web`.
-- Build total en verde (`pnpm -r build`): db, shared, bot, web (vite) y api (tsc).
-- API arranca y responde (smoke test con SQLite temporal): `/api/health` ok, sirve el dashboard compilado (200), `/api/auth/discord` redirige a Discord OAuth, `/api/me` devuelve 401 sin cookie.
-- Bot: comandos `/ticket panel|close|claim|reopen` y `/autorole join|reaction create|add|remove`; eventos de panel, reaction roles, entrada y borrado de canal; servicios PanelService/TicketService/TranscriptService/JoinRoleService/ReactionRoleService.
-- API: OAuth2 Discord (sin email), JWT en cookie, rutas config/reasons/tickets/summary/transcripts/panel-sync/autoroles.
-- Dashboard: login Discord, selector de servidor, KPIs, tickets con filtros, detalle, config con pestanas (general/razones/autoroles), transcripciones.
-- Repo en GitHub: 2 commits pusheados a `main` (5baf1ce fundacion, 7f59798 bot+api+web).
-- Plan actualizado: todos bot/autoroles/api/web = completed; deploy y tickets quedan pending.
-- `.githooks/pre-commit` con gitleaks (no-op si no esta instalado), `core.hooksPath` configurado.
+- Build total en verde (`pnpm -r build`).
+- **Deploy en Render LIVE**: web service `central-dev` en `https://central-dev-jcyi.onrender.com`. API `/api/health` responde `{"status":"ok"}`, dashboard responde y redirige a `/login`.
+- **Migracion aplicada a Supabase**: las 10 tablas (AdminRole, AuditLog, DashboardUser, Guild, GuildJoinRole, ReactionRoleEntry, ReactionRoleMessage, Ticket, TicketMessage, TicketReason) se crearon via Management API.
+- **Supabase pooler corregido**: el proyecto vive en `aws-1-us-west-2.pooler.supabase.com:6543` (el `aws-0` da "tenant/user not found"). URL con `?pgbouncer=true&connection_limit=1`.
+- **Build command de Render corregido**: se quito `corepack enable` (fallaba por EROFS en /usr/bin de Render). Ahora: `pnpm install && pnpm --filter @central-dev/db generate && pnpm -r build`. `healthCheckPath: /api/health`.
+- **Dashboard con estilo liquid glass**: motor SVG feDisplacementMap + aberracion cromatica en `apps/web/src/lib/liquidGlass.ts`, fondo animado aurora/mesh/orbs en `LiquidBackground.tsx`, clase `liquid-glass` aplicada a login, sidebar, cards, tablas y paneles. Fallback a blur simple sin soporte SVG.
+- Repo en GitHub con commits pusheados a `main`.
 
 ### No funciona
-- Nada probado contra Discord real (falta invitar el bot, Guild ID, rol de moderacion).
-- Sin migracion ni deploy en Supabase/Render.
+- Bot sin probar contra Discord real (falta invitar el bot, Guild ID, rol de moderacion).
+- OAuth callback completo sin probar contra Discord real.
+- Monitor de UptimeRobot no creado aun.
 
 ### Sin probar
-- Bot con token real (login, despliegue de comandos con `pnpm bot:deploy`).
+- Login real del dashboard (necesita PUBLIC_URL publica + app Discord configurada).
 - Flujo completo de tickets y autoroles en un servidor real.
-- Migracion Prisma contra Supabase.
-- OAuth callback completo (necesita PUBLIC_URL publica).
-- Deploy en Render + keep-alive UptimeRobot.
 
 ## Archivos en vuelo
 
-- `c:\Central Dev\apps\api\src\server.ts` — fix pendiente de commitear: Fastify v5 no acepta instancia de pino en `logger`; se cambio a `logger: { name: "central-dev-api" }`. El commit 7f59798 sube la version con el bug (crash al arrancar); el fix esta en working tree SIN commitear.
-- `c:\Central Dev\.env` — secreto, no subir. Tiene `DISCORD_*` y `TEST_DISCORD_*` (bot de pruebas) y `PUBLIC_URL` placeholder.
-- `c:\Users\Usuario\.cursor\plans\central_dev_architecture_c4451ff3.plan.md` — plan con todos actualizados.
+- `c:\Central Dev\apps\web\src\lib\liquidGlass.ts` — motor liquid glass (nuevo).
+- `c:\Central Dev\apps\web\src\components\LiquidBackground.tsx` — fondo animado (nuevo).
+- `c:\Central Dev\apps\web\src\index.css` — clases liquid glass + keyframes.
+- `c:\Central Dev\render.yaml` — buildCommand sin corepack.
+- `c:\Central Dev\packages\db\prisma\migrations-postgres\20260806070000_init\migration.sql` — regenerado limpio (UTF-8).
+- `c:\Central Dev\.env` — secreto, no subir. `RENDER_API_KEY` de Central Dev no ve los servicios de Render (los maneja la key del plugin en `mcp.json`, cuenta ``).
 
 ## Cambios de sesion
 
-- Se ejecuto el plan: se construyeron `packages/shared`, `apps/bot` (tickets + autoroles), `apps/api` (Fastify + OAuth2) y `apps/web` (React + Tailwind).
-- Se instalo `@types/node` en la raiz (faltaba para el tsconfig base).
-- Se crearon README.md, `.githooks/pre-commit` y scripts raiz `bot:dev`, `api:dev`, `web:dev`, `bot:deploy`, `db:studio`.
-- Se corrigio el build contra discord.js 14.27 (tipos nuevos: `TextBasedChannel` es union sin `send`, `MessageFlags` es enum numerico, `inGuild()` no estrecha `guild`).
-- El usuario anadio `TEST_DISCORD_*` a `.env`/`.env.example` (bot de pruebas) durante la pausa de sesion.
-- Smoke test de la API en verde; fix del logger de Fastify en working tree.
+- Se corrigio el build command del servicio de Render (sin corepack) via API.
+- Se descubrio el pooler correcto de Supabase (aws-1, no aws-0) y se actualizo `DATABASE_URL` en Render.
+- Se aplico la migracion postgres a Supabase via Management API.
+- Se regenero `migration.sql` con encoding UTF-8 limpio.
+- Se aplico el estilo liquid glass al dashboard (receta de la regla, tomando como referencia el SelfBot solo para el estilo).
 
 ## Intentos fallidos
 
-- Enfoque: `adminRoleIds String[]` en SQLite | Resultado: P1012 | Por que: SQLite no soporta listas de primitivos; se reemplazo por modelo `AdminRole`.
-- Enfoque: `logger: <instancia pino>` en Fastify v5 | Resultado: FST_ERR_LOG_INVALID_LOGGER_CONFIG al arrancar | Por que: v5 solo acepta config object; fix: `logger: { name: "central-dev-api" }`.
-- Enfoque: `skipDuplicates: true` en createMany | Resultado: error TS (type never) | Por que: no soportado en SQLite; fix: filtrar IDs existentes antes.
-- Enfoque: `fastify-plugin` para el hook de sesion | Resultado: modulo no instalado | Por que: se simplifico a `attachSessionHook(app)` directo en server.
+- Host `aws-0-us-west-2.pooler.supabase.com` | Resultado: "tenant/user not found" | Por que: el proyecto no esta en el cluster aws-0. Solucion: `aws-1-us-west-2`.
+- PATCH de env vars con POST/PUT en `/services/{id}/env-vars` | Resultado: 405 | Por que: Render exige PATCH; se uso el MCP `update_environment_variables`.
+- PATCH buildCommand en `serviceDetails.buildCommand` | Resultado: no aplicaba | Por que: los campos van anidados en `serviceDetails.envSpecificDetails.buildCommand`.
+- Conexion directa `db.<ref>.supabase.co` | Resultado: ENOTFOUND | Por que: IPv6-only; usar pooler.
+- `corepack enable` en buildCommand de Render | Resultado: EROFS read-only en /usr/bin | Por que: Render gestiona pnpm solo; se elimino del comando.
 
 ## Siguiente paso
 
-Arrancar la fase de deploy: aprobar el login del MCP de Supabase para crear el proyecto y aplicar la migracion, luego desplegar el web service en Render (con el fix del logger ya commiteado) y crear el monitor keep-alive en UptimeRobot.
+Crear el monitor keep-alive en UptimeRobot para `https://central-dev-jcyi.onrender.com/api/health` y verificar la URL de callback de OAuth en la app de Discord. Luego probar el login real del dashboard.

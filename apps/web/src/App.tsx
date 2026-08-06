@@ -25,7 +25,7 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="grid min-h-screen place-items-center bg-slate-950 text-sm text-slate-400">
+      <div className="grid min-h-screen place-items-center text-sm text-slate-400">
         Cargando...
       </div>
     );

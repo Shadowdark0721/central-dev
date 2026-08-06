@@ -65,7 +65,7 @@ export function TicketsPage() {
           <p className="mt-2 text-xs text-slate-500">
             {data.total} ticket(s) en total
           </p>
-          <div className="mt-4 overflow-hidden rounded-xl border border-slate-800">
+          <div className="liquid-glass mt-4 overflow-hidden rounded-xl border border-slate-800">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-500">
                 <tr>

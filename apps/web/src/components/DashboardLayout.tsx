@@ -13,8 +13,8 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
   const guild = user.guilds.find((g) => g.id === guildId);
 
   return (
-    <div className="flex min-h-screen bg-slate-950">
-      <aside className="flex w-60 shrink-0 flex-col border-r border-slate-800 bg-slate-900/40">
+    <div className="flex min-h-screen">
+      <aside className="liquid-glass flex w-60 shrink-0 flex-col border-r border-slate-800">
         <div className="flex items-center gap-3 border-b border-slate-800 p-4">
           {guild?.icon ? (
             <img

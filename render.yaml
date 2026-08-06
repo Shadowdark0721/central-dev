@@ -5,7 +5,7 @@ services:
     plan: free
     region: oregon
     branch: main
-    buildCommand: corepack enable && corepack prepare pnpm@10.33.2 --activate && pnpm install && pnpm --filter @central-dev/db generate && pnpm -r build
+    buildCommand: pnpm install && pnpm --filter @central-dev/db generate && pnpm -r build
     startCommand: node apps/api/dist/server.js
     healthCheckPath: /api/health
     envVars:
@@ -20,6 +20,8 @@ services:
       - key: DISCORD_CLIENT_ID
         sync: false
       - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: DISCORD_PUBLIC_KEY
         sync: false
       - key: PUBLIC_URL
         sync: false
