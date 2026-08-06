@@ -1,31 +1,21 @@
-# Handoff — Central Dev
+# Handoff
 
 ## Objetivo
+Subir a produccion el formulario largo de postulacion a staff (multi-pagina) y sembrar preguntas en Supabase.
 
-Formulario completo de postulacion a moderador (16 preguntas, multi-modal de a 5) solo en el entorno de tests / SQLite local. Sin push a Render/prod.
-
-## Estado actual
-
-### Hecho local (NO pusheado a origin/main)
-- Multi-page modals: `application-form:ticketId:page` + boton `application-continue`.
-- Limite de preguntas 5 -> 20 (shared, validators, dashboard).
-- `DEFAULT_MODERATOR_APPLICATION_QUESTIONS` (16 preguntas del texto pedido).
-- Seed local SQLite: guild `1534393063961788476`, 16 preguntas, razon de postulacion marcada `isApplication`.
-
-### Prod
-- Sin cambios en GitHub/Render. Supabase de prod no tocado.
-
-## Como probar en tests
-1. Arrancar bot local con credenciales TEST (`DISCORD_TOKEN`/`CLIENT_ID` = TEST_*).
-2. Abrir ticket de "Postulacion a staff".
-3. Completar las 4 partes del formulario.
+## Estado
+- Commit local `c85ed61` ahead de origin/main: formulario multi-pagina, limite 20, defaults mod.
+- Push a main + seed prod en curso.
+- No incluir scripts tmp ni `.tmp_*`.
 
 ## Archivos en vuelo
 - `packages/shared/src/defaults.ts`, `application.ts`, `validators.ts`
-- `apps/bot/src/modules/applications/ApplicationService.ts`
-- `apps/bot/src/events/index.ts`
+- `apps/bot/src/modules/applications/ApplicationService.ts`, `events/index.ts`
 - `apps/web/src/pages/PostulacionesPage.tsx`
 - `apps/bot/scripts/seedTestModApplication.ts`
 
+## Intentos fallidos
+- Ninguno aun en este push.
+
 ## Siguiente paso
-Usuario prueba en bot de tests. Cuando diga ok, push a main/prod.
+Push origin/main, seed `applicationQuestions` en Supabase para el guild de prod, confirmar deploy Render.
