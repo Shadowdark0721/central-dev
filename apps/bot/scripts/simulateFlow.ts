@@ -9,6 +9,7 @@ const {
   ticketService,
   reactionRoleService,
   joinRoleService,
+  applicationService,
 } = await import("../src/services.js");
 const { registerEvents } = await import("../src/events/index.js");
 const { setClient } = await import("../src/clientStore.js");
@@ -39,6 +40,9 @@ function check(name: string, cond: boolean, extra?: string) {
 }
 
 async function resetDb() {
+  await prisma.$executeRawUnsafe(`DELETE FROM "Application";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "ApplicationReviewRole";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "ApplicationAnnounceRole";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "TicketMessage";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "Ticket";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "TicketReason";`);
@@ -102,6 +106,10 @@ function makeMember(id: string, displayName: string, opts: any = {}) {
         member.roles.cache.delete(roleId);
       },
       highest: null as any,
+    },
+    dms: [] as any[],
+    send: async (payload: any) => {
+      member.dms.push(payload);
     },
     permissions: {
       has: () => Boolean(opts.manageGuild),
@@ -250,6 +258,7 @@ const transcriptChannel = makeTextChannel(
   { type: 0 },
 );
 const autoroleChannel = makeTextChannel(nextId("ch"), "roles");
+const announcementChannel = makeTextChannel(nextId("ch"), "anuncios");
 
 const botMember = makeMember(BOT_ID, "Central Dev", {
   bot: true,
@@ -310,7 +319,9 @@ async function emitInteraction(partial: any) {
     id: nextId("interaction"),
     inGuild: () => true,
     member: null,
+    user: { id: partial.member?.id ?? BOT_ID },
     guild: guildRef,
+    guildId: GUILD_ID,
     channel: panelChannel,
     channelId: panelChannel.id,
     message: {
@@ -322,10 +333,21 @@ async function emitInteraction(partial: any) {
     },
     isStringSelectMenu: () => false,
     isButton: () => false,
+    isModalSubmit: () => false,
     isChatInputCommand: () => false,
     isRepliable: () => true,
     replied: false,
     deferred: false,
+    modalShown: null as any,
+    showModal: async (modal: any) => {
+      interaction.modalShown = modal;
+    },
+    fields: {
+      getTextInputValue: (customId: string) => {
+        const values = interaction._fieldValues ?? {};
+        return values[customId] ?? "";
+      },
+    },
     ...partial,
   };
   interaction.reply = async (p: any) => {
@@ -720,6 +742,265 @@ async function main() {
   const newbie = makeMember(nextId("u"), "Newbie");
   await joinRoleService.apply(newbie);
   check("join role asignado", newbie.roles.cache.has(DEV_ROLE_ID));
+
+  console.log("=== POSTULACIONES: FLUJO COMPLETO ===");
+  const appRoleId = "role-app-new";
+  makeRole(appRoleId, "Staff Nuevo", { position: 9 });
+  await prisma.guild.update({
+    where: { id: GUILD_ID },
+    data: {
+      announcementChannelId: announcementChannel.id,
+      applicationRoleId: appRoleId,
+      applicationQuestions: [
+        {
+          label: "Por que quieres ser staff?",
+          placeholder: "Cuentanos tu motivacion",
+          required: true,
+          maxLength: 1024,
+        },
+        {
+          label: "Experiencia",
+          placeholder: null,
+          required: false,
+          maxLength: 4000,
+        },
+      ] as any,
+      applicationAcceptImageUrl: "https://cdn.example/aceptado.png",
+      applicationRejectImageUrl: "https://cdn.example/rechazado.png",
+    },
+  });
+  const appReason = await prisma.ticketReason.create({
+    data: {
+      guildId: GUILD_ID,
+      label: "Postulacion",
+      description: "Postulate para el staff",
+      emoji: "📋",
+      isApplication: true,
+      sortOrder: 99,
+    },
+  });
+  const { replies: appOpenReplies } = await emitInteraction({
+    customId: "ticket-panel",
+    values: [appReason.id],
+    member: openerMember,
+    channel: panelChannel,
+    isStringSelectMenu: () => true,
+  });
+  check(
+    "ticket de postulacion abierto",
+    appOpenReplies.some((r) => r.startsWith("Ticket abierto en")),
+    JSON.stringify(appOpenReplies),
+  );
+  const appTicket = await prisma.ticket.findFirst({
+    where: { guildId: GUILD_ID, reasonId: appReason.id },
+    orderBy: { createdAt: "desc" },
+  });
+  check("ticket postulacion creado", Boolean(appTicket));
+  const appTicketChannel = appTicket
+    ? channels.get(appTicket.channelId)
+    : undefined;
+  check("canal postulacion creado", Boolean(appTicketChannel));
+  const buttonCustomId = (c: any) =>
+    c.customId ?? c.custom_id ?? c.data?.custom_id;
+  check(
+    "boton comenzar formulario en vez de controles",
+    appTicketChannel?.sent.some(
+      (s: any) =>
+        (s.payload.components ?? []).some((row: any) =>
+          (row.components ?? []).some((c: any) =>
+            String(buttonCustomId(c) ?? "").startsWith("application-start:"),
+          ),
+        ),
+    ),
+    JSON.stringify(
+      appTicketChannel?.sent.flatMap((s: any) => s.payload.components ?? []),
+    ),
+  );
+  const { interaction: startInteraction } = await emitInteraction({
+    customId: `application-start:${appTicket!.id}`,
+    member: openerMember,
+    channel: appTicketChannel,
+    isButton: () => true,
+  });
+  check("modal mostrado al pulsar comenzar", Boolean(startInteraction.modalShown));
+  const shownModalId =
+    startInteraction.modalShown?.customId ??
+    startInteraction.modalShown?.data?.custom_id;
+  check(
+    "modal con customId del ticket",
+    shownModalId === `application-form:${appTicket!.id}`,
+    shownModalId,
+  );
+  const longAnswer = "a".repeat(1100);
+  const { replies: formReplies } = await emitInteraction({
+    customId: `application-form:${appTicket!.id}`,
+    member: openerMember,
+    channel: appTicketChannel,
+    isModalSubmit: () => true,
+    _fieldValues: {
+      q0: "Quiero ayudar a la comunidad",
+      q1: longAnswer,
+    },
+  });
+  check(
+    "formulario enviado",
+    formReplies.some((r) => r.includes("Formulario enviado")),
+    JSON.stringify(formReplies),
+  );
+  const storedApp = await prisma.application.findUnique({
+    where: { ticketId: appTicket!.id },
+  });
+  check("application persistida PENDING", storedApp?.status === "PENDING");
+  check(
+    "respuestas crudas en DB",
+    Array.isArray(storedApp?.answers) &&
+      (storedApp!.answers as any[])[1]?.answer === longAnswer,
+    JSON.stringify(storedApp?.answers),
+  );
+  const publishedEmbeds = appTicketChannel?.sent.flatMap(
+    (s: any) => s.payload.embeds ?? [],
+  );
+  const publishedFields = publishedEmbeds?.flatMap(
+    (e: any) => e.data?.fields ?? e.fields ?? [],
+  );
+  const experienciaJoined = (publishedFields ?? [])
+    .filter((f: any) => f.name.startsWith("Experiencia"))
+    .map((f: any) => f.value)
+    .join("");
+  check(
+    "respuestas publicadas tal cual (sin truncar)",
+    experienciaJoined === longAnswer,
+    `len ${experienciaJoined.length} vs ${longAnswer.length}`,
+  );
+  check(
+    "respuesta larga partida en fields",
+    (publishedFields ?? []).some((f: any) =>
+      f.name.includes("Experiencia (2/2)"),
+    ),
+    JSON.stringify(publishedFields?.map((f: any) => f.name)),
+  );
+  const duplicateReply = await emitInteraction({
+    customId: `application-form:${appTicket!.id}`,
+    member: openerMember,
+    channel: appTicketChannel,
+    isModalSubmit: () => true,
+    _fieldValues: {
+      q0: "otra vez",
+      q1: "otra",
+    },
+  });
+  check(
+    "segundo envio rechazado",
+    duplicateReply.replies.some((r) => r.includes("Ya enviaste")),
+    JSON.stringify(duplicateReply.replies),
+  );
+
+  const giantChannel = makeTextChannel(nextId("ch"), "postulacion-gigante");
+  const giantTicket = await prisma.ticket.create({
+    data: {
+      number: 98,
+      cycle: 1,
+      guildId: GUILD_ID,
+      channelId: giantChannel.id,
+      openerId: openerMember.id,
+      reasonId: appReason.id,
+      reason: appReason.label,
+      status: "OPEN",
+    },
+  });
+  await applicationService.start(guildRef, giantChannel, {
+    id: giantTicket.id,
+    number: 98,
+    label: appReason.label,
+  });
+  const giantAnswer = "x".repeat(26000);
+  await emitInteraction({
+    customId: `application-form:${giantTicket.id}`,
+    member: openerMember,
+    channel: giantChannel,
+    isModalSubmit: () => true,
+    _fieldValues: {
+      q0: giantAnswer,
+      q1: "corta",
+    },
+  });
+  const giantEmbeds = giantChannel?.sent.flatMap(
+    (s: any) => s.payload.embeds ?? [],
+  );
+  const giantEmbedChars = (giantEmbeds ?? []).map((e: any) => {
+    const fields = e.data?.fields ?? [];
+    const fieldChars = fields.reduce(
+      (acc: number, f: any) => acc + f.name.length + f.value.length,
+      0,
+    );
+    return fieldChars + (e.data?.title ?? "").length;
+  });
+  check(
+    "respuesta gigante partida en varios embeds",
+    (giantEmbeds ?? []).length >= 5,
+    `embeds ${(giantEmbeds ?? []).length}`,
+  );
+  check(
+    "ningun embed pasa el limite de 6000",
+    giantEmbedChars.every((chars: number) => chars < 6000),
+    JSON.stringify(giantEmbedChars),
+  );
+  const decideResult = await applicationService.decide(
+    storedApp!.id,
+    "approve",
+    ADMIN_ID,
+  );
+  check("decide approve ok", decideResult.ok === true, decideResult.message);
+  const approvedApp = await prisma.application.findUnique({
+    where: { id: storedApp!.id },
+  });
+  check("status ACCEPTED", approvedApp?.status === "ACCEPTED");
+  check("decidedById seteado", approvedApp?.decidedById === ADMIN_ID);
+  const announceResult = await applicationService.announce(GUILD_ID);
+  check("announce ok", announceResult.ok === true);
+  const announcedApp = await prisma.application.findUnique({
+    where: { id: storedApp!.id },
+  });
+  check("announced=true", announcedApp?.announced === true);
+  check("rol asignado al aceptado", openerMember.roles.cache.has(appRoleId));
+  check("DM de bienvenida enviado", openerMember.dms.length >= 1);
+  const announcementMsg = announcementChannel.sent.find(
+    (s: any) => s.payload.content === "@everyone",
+  );
+  check("anuncio con @everyone publicado", Boolean(announcementMsg));
+
+  const rejectTicket = await prisma.ticket.create({
+    data: {
+      number: 99,
+      cycle: 1,
+      guildId: GUILD_ID,
+      channelId: nextId("ch"),
+      openerId: openerMember.id,
+      reasonId: appReason.id,
+      reason: appReason.label,
+      status: "OPEN",
+    },
+  });
+  await prisma.application.create({
+    data: {
+      guildId: GUILD_ID,
+      ticketId: rejectTicket.id,
+      userId: openerMember.id,
+      reasonId: appReason.id,
+      reasonLabel: appReason.label,
+      answers: [{ label: "q", answer: "no" }] as any,
+      status: "REJECTED",
+      decidedById: ADMIN_ID,
+      decidedAt: new Date(),
+    },
+  });
+  const terminateResult = await applicationService.terminate(GUILD_ID);
+  check("terminate ok", terminateResult.ok === true);
+  const rejectedApp = await prisma.application.findUnique({
+    where: { ticketId: rejectTicket.id },
+  });
+  check("notified=true", rejectedApp?.notified === true);
+  check("DM de rechazo enviado", openerMember.dms.length >= 2);
 
   console.log("=== AUDIT ===");
   const audits = await prisma.auditLog.findMany({

@@ -61,6 +61,7 @@ function toApplicationDTO(application: {
   createdAt: Date;
   updatedAt: Date;
   decidedAt: Date | null;
+  [key: string]: unknown;
 }): { answers: unknown; createdAt: string; updatedAt: string; decidedAt: string | null } {
   return {
     ...application,
@@ -146,16 +147,26 @@ export async function applicationRoutes(app: FastifyInstance): Promise<void> {
       }
       const status: ApplicationStatusValue =
         parsed.data.decision === "approve" ? "ACCEPTED" : "REJECTED";
-      const updated = await prisma.application.update({
-        where: { id: applicationId },
+      const updated = await prisma.application.updateMany({
+        where: { id: applicationId, guildId, status: "PENDING" },
         data: {
           status,
           decidedById: request.session?.sub ?? null,
           decidedAt: new Date(),
         },
       });
-      const [enriched] = await enrichApplications([updated]);
-      return toApplicationDTO(enriched) as unknown as ApplicationDTO;
+      if (updated.count === 0) {
+        return reply
+          .code(400)
+          .send({ error: "Esta postulacion ya fue decidida" });
+      }
+      const enriched = await enrichApplications([existing]);
+      return toApplicationDTO({
+        ...enriched[0]!,
+        status,
+        decidedById: request.session?.sub ?? null,
+        decidedAt: new Date(),
+      }) as unknown as ApplicationDTO;
     },
   );
 

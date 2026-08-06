@@ -27,6 +27,8 @@ import { logger } from "../../logger.js";
 
 const FIELD_VALUE_LIMIT = 1024;
 const FIELDS_PER_EMBED = 25;
+const EMBED_TOTAL_LIMIT = 6000;
+const EMBED_SAFE_TOTAL = EMBED_TOTAL_LIMIT - 500;
 const MODAL_QUESTION_LIMIT = 5;
 
 function splitLong(value: string): string[] {
@@ -42,7 +44,33 @@ function buildAnswerEmbeds(
   number: number,
   answers: Array<{ label: string; answer: string }>,
 ): EmbedBuilder[] {
-  const fields: Array<{ name: string; value: string }> = [];
+  const embeds: EmbedBuilder[] = [];
+  let currentFields: Array<{ name: string; value: string }> = [];
+  let currentChars = 0;
+
+  const startEmbed = () => {
+    currentFields = [];
+    currentChars = 0;
+  };
+
+  const flush = () => {
+    if (currentFields.length === 0) {
+      return;
+    }
+    const part = embeds.length + 1;
+    embeds.push(
+      new EmbedBuilder()
+        .setColor(EMBED_COLOR)
+        .setTitle(`${label} #${number} - Postulacion`)
+        .setDescription(
+          part > 1
+            ? `Respuestas de la postulacion (parte ${part})`
+            : "Respuestas de la postulacion",
+        )
+        .addFields(currentFields),
+    );
+  };
+
   for (const answer of answers) {
     const value = answer.answer.trim() ? answer.answer : "(sin respuesta)";
     const chunks = splitLong(value);
@@ -51,23 +79,20 @@ function buildAnswerEmbeds(
         chunks.length > 1
           ? `${answer.label} (${index + 1}/${chunks.length})`
           : answer.label;
-      fields.push({ name: name.slice(0, 256), value: chunks[index]! });
+      const field = { name: name.slice(0, 256), value: chunks[index]! };
+      if (
+        currentFields.length >= FIELDS_PER_EMBED ||
+        currentChars + field.name.length + field.value.length >
+          EMBED_SAFE_TOTAL
+      ) {
+        flush();
+        startEmbed();
+      }
+      currentFields.push(field);
+      currentChars += field.name.length + field.value.length;
     }
   }
-  const embeds: EmbedBuilder[] = [];
-  for (let offset = 0; offset < fields.length; offset += FIELDS_PER_EMBED) {
-    const part = embeds.length + 1;
-    const embed = new EmbedBuilder()
-      .setColor(EMBED_COLOR)
-      .setTitle(`${label} #${number} - Postulacion`)
-      .setDescription(
-        fields.length > FIELDS_PER_EMBED
-          ? `Respuestas de la postulacion (parte ${part})`
-          : "Respuestas de la postulacion",
-      )
-      .addFields(fields.slice(offset, offset + FIELDS_PER_EMBED));
-    embeds.push(embed);
-  }
+  flush();
   return embeds;
 }
 
@@ -190,7 +215,8 @@ export class ApplicationService {
     });
     const questions = normalizeApplicationQuestions(
       guildRow?.applicationQuestions,
-    );
+    )
+      .slice(0, MODAL_QUESTION_LIMIT);
     const answers = questions.map((question, index) => ({
       label: question.label,
       answer: interaction.fields.getTextInputValue(`q${index}`),
@@ -239,14 +265,17 @@ export class ApplicationService {
     }
     const status: ApplicationStatusValue =
       decision === "approve" ? "ACCEPTED" : "REJECTED";
-    await prisma.application.update({
-      where: { id: applicationId },
+    const updated = await prisma.application.updateMany({
+      where: { id: applicationId, status: "PENDING" },
       data: {
         status,
         decidedById: actorId,
         decidedAt: new Date(),
       },
     });
+    if (updated.count === 0) {
+      return { ok: false, message: "Esta postulacion ya fue decidida." };
+    }
     return {
       ok: true,
       message:
@@ -380,8 +409,4 @@ export class ApplicationService {
 
     return { ok: true, total: applications.length, dmSent };
   }
-}
-
-export function parseStoredAnswers(value: unknown) {
-  return normalizeApplicationAnswers(value);
 }
