@@ -1,0 +1,19 @@
+export interface ChannelOverwriteSnapshot {
+  id: string;
+  type: number;
+  allow: string;
+  deny: string;
+}
+
+export interface GuildChannelStyle {
+  categoryName: string;
+  panelName: string;
+  panelTopic: string | null;
+  panelOverwrites: ChannelOverwriteSnapshot[];
+  transcriptName: string;
+  transcriptTopic: string | null;
+  transcriptOverwrites: ChannelOverwriteSnapshot[];
+  ticketNameTemplate: string | null;
+  ticketOverwrites: ChannelOverwriteSnapshot[] | null;
+  capturedAt: string;
+}

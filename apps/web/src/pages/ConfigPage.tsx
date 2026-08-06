@@ -141,6 +141,37 @@ function GeneralTab({ guildId }: { guildId: string }) {
     }
   };
 
+  const captureChannelStyle = async () => {
+    setBusy(true);
+    try {
+      const result = await api.post<{
+        ok: boolean;
+        reason?: string;
+        style?: {
+          categoryName: string;
+          panelName: string;
+          transcriptName: string;
+          ticketNameTemplate: string | null;
+          capturedAt: string;
+        };
+      }>(`/api/guilds/${guildId}/channels/capture-style`);
+      if (!result.ok) {
+        toast.error("No se pudo guardar el estilo", String(result.reason ?? "desconocido"));
+        return;
+      }
+      const updated = await api.get<GuildConfigDTO>(`/api/guilds/${guildId}/config`);
+      setConfig(updated);
+      toast.success(
+        "Estilo de canales guardado",
+        `Panel: #${result.style?.panelName ?? "?"}, transcripciones: #${result.style?.transcriptName ?? "?"}${result.style?.ticketNameTemplate ? `, tickets: ${result.style.ticketNameTemplate}` : " (abre un ticket y vuelve a capturar para el template)"}.`,
+      );
+    } catch (err) {
+      toast.error("No se pudo guardar el estilo", String((err as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const describeChannelAction = (action?: string) => {
     if (action === "created") return "creado";
     if (action === "moved") return "movido a TICKETS";
@@ -179,7 +210,10 @@ function GeneralTab({ guildId }: { guildId: string }) {
   };
 
   return (
-    <Card title="General" subtitle="Canales, roles y permisos. Ejecutar setup crea o mueve abrir-ticket y transcripciones dentro de TICKETS.">
+    <Card
+      title="General"
+      subtitle="Edita canales en Discord (nombres, emojis, permisos), luego Guarda estilo. Setup y tickets nuevos usan esa plantilla."
+    >
       <div className="app-grid app-grid--2">
         <Field label="Canal del panel" hint="Todos pueden verlo; nadie escribe salvo el bot.">
           <DiscordPicker
@@ -258,12 +292,29 @@ function GeneralTab({ guildId }: { guildId: string }) {
           }
         />
       </Field>
+      {config.channelStyle ? (
+        <p className="text-meta">
+          Estilo capturado: #{config.channelStyle.panelName} / #
+          {config.channelStyle.transcriptName} / {config.channelStyle.categoryName}
+          {config.channelStyle.ticketNameTemplate
+            ? ` / tickets ${config.channelStyle.ticketNameTemplate}`
+            : ""}{" "}
+          ({new Date(config.channelStyle.capturedAt).toLocaleString()})
+        </p>
+      ) : (
+        <p className="text-meta">
+          Sin estilo guardado. Edita los canales en Discord y pulsa Guardar estilo de canales.
+        </p>
+      )}
       <div className="app-row" style={{ justifyContent: "flex-end" }}>
         <Button variant="ghost" onClick={syncPanel} loading={busy}>
           Sincronizar panel
         </Button>
         <Button variant="ghost" onClick={applyPermissions} loading={busy}>
           Aplicar permisos
+        </Button>
+        <Button variant="ghost" onClick={captureChannelStyle} loading={busy}>
+          Guardar estilo de canales
         </Button>
         <Button onClick={runSetup} loading={busy}>
           Ejecutar setup

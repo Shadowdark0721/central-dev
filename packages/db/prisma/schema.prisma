@@ -33,6 +33,7 @@ model Guild {
   applications           Application[]
   applicationReviewRoles ApplicationReviewRole[]
   applicationAnnounceRoles ApplicationAnnounceRole[]
+  channelStyle           Json?
 }
 
 model AdminRole {

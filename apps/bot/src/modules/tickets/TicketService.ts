@@ -15,7 +15,7 @@ import {
   EMBED_COLOR,
   SUCCESS_COLOR,
   TICKET_OPEN_LIMIT_PER_USER,
-  ticketChannelSlug,
+  ticketChannelName,
 } from "@central-dev/shared";
 import type { TranscriptService } from "./TranscriptService.js";
 import type { ApplicationService } from "../applications/ApplicationService.js";
@@ -27,6 +27,10 @@ import {
   ticketMemberAllow,
   ticketOverwrites,
 } from "./channelPermissions.js";
+import {
+  materializeTicketOverwrites,
+  parseChannelStyle,
+} from "./channelStyle.js";
 import { logger } from "../../logger.js";
 
 export type ReplyFn = (content: string) => Promise<unknown>;
@@ -107,7 +111,11 @@ export class TicketService {
       guild,
       await loadAccessRoleIds(guild.id),
     );
-    const overwrites = ticketOverwrites(guild, opener.id, accessRoleIds);
+    const style = parseChannelStyle(guildRow.channelStyle);
+    const overwrites =
+      style?.ticketOverwrites && style.ticketOverwrites.length > 0
+        ? materializeTicketOverwrites(style.ticketOverwrites, guild, opener.id)
+        : ticketOverwrites(guild, opener.id, accessRoleIds);
 
     const resolved = await resolveTicketCategoryId(
       guild,
@@ -134,7 +142,12 @@ export class TicketService {
     }
 
     const channel = await guild.channels.create({
-      name: `${ticketChannelSlug(reason.label)}-${number}`,
+      name: ticketChannelName({
+        label: reason.label,
+        number,
+        emoji: reason.emoji,
+        template: style?.ticketNameTemplate,
+      }),
       type: ChannelType.GuildText,
       parent: resolved.parentId ?? undefined,
       topic: `${reason.label} #${number} · ${opener.displayName}`,

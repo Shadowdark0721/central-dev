@@ -1,6 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { prisma, Prisma } from "@central-dev/db";
-import { configUpdateSchema } from "@central-dev/shared";
+import {
+  configUpdateSchema,
+  type GuildChannelStyle,
+} from "@central-dev/shared";
 import { requireGuildAdmin } from "../plugins/auth.js";
 
 async function loadConfig(guildId: string) {
@@ -19,6 +22,10 @@ async function loadConfig(guildId: string) {
     ]);
   return {
     ...guild,
+    channelStyle:
+      guild.channelStyle && typeof guild.channelStyle === "object"
+        ? (guild.channelStyle as unknown as GuildChannelStyle)
+        : null,
     adminRoleIds: adminRoles.map((role) => role.roleId),
     staffRoleIds: staffRoles.map((role) => role.roleId),
     closeRoleIds: closeRoles.map((role) => role.roleId),
@@ -125,6 +132,12 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
             updateData.applicationQuestions === null
               ? Prisma.DbNull
               : (updateData.applicationQuestions as unknown[]);
+        }
+        if ("channelStyle" in updateData) {
+          updateData.channelStyle =
+            updateData.channelStyle === null
+              ? Prisma.DbNull
+              : updateData.channelStyle;
         }
         await prisma.guild.update({
           where: { id: guildId },

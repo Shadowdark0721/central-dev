@@ -19,6 +19,10 @@ import {
   ticketOverwrites,
   transcriptOverwrites,
 } from "../tickets/channelPermissions.js";
+import {
+  parseChannelStyle,
+  snapshotsToOverwrites,
+} from "../tickets/channelStyle.js";
 import { logger } from "../../logger.js";
 
 export interface SetupResult {
@@ -56,7 +60,13 @@ export class SetupService {
       await guild.channels.fetch();
       await guild.roles.fetch().catch(() => undefined);
 
-      const categoryName = TICKETS_CATEGORY_NAME.toLowerCase();
+      const style = parseChannelStyle(guildRow.channelStyle);
+      const categoryDisplayName = style?.categoryName ?? TICKETS_CATEGORY_NAME;
+      const panelDisplayName = style?.panelName ?? PANEL_CHANNEL_NAME;
+      const transcriptDisplayName =
+        style?.transcriptName ?? TRANSCRIPTS_CHANNEL_NAME;
+
+      const categoryName = categoryDisplayName.toLowerCase();
       const existingCategory = guild.channels.cache.find(
         (channel) =>
           channel.type === ChannelType.GuildCategory &&
@@ -65,7 +75,7 @@ export class SetupService {
       const category =
         existingCategory ??
         (await guild.channels.create({
-          name: TICKETS_CATEGORY_NAME,
+          name: categoryDisplayName,
           type: ChannelType.GuildCategory,
         }));
       const categoryAction: "created" | "reused" = existingCategory
@@ -79,12 +89,12 @@ export class SetupService {
 
       const panel = await this.ensureTextChannelInCategory(
         guild,
-        PANEL_CHANNEL_NAME,
+        panelDisplayName,
         category.id,
       );
       const transcript = await this.ensureTextChannelInCategory(
         guild,
-        TRANSCRIPTS_CHANNEL_NAME,
+        transcriptDisplayName,
         category.id,
       );
       const panelChannel = panel.channel;
@@ -92,12 +102,33 @@ export class SetupService {
 
       await setChannelOverwrites(
         panelChannel as GuildChannel,
-        panelOverwrites(guild),
+        style?.panelOverwrites?.length
+          ? snapshotsToOverwrites(style.panelOverwrites)
+          : panelOverwrites(guild),
       );
       await setChannelOverwrites(
         transcriptChannel as GuildChannel,
-        transcriptOverwrites(guild, accessRoleIds),
+        style?.transcriptOverwrites?.length
+          ? snapshotsToOverwrites(style.transcriptOverwrites)
+          : transcriptOverwrites(guild, accessRoleIds),
       );
+
+      if (
+        style?.panelTopic != null &&
+        "setTopic" in panelChannel &&
+        typeof panelChannel.setTopic === "function"
+      ) {
+        await panelChannel.setTopic(style.panelTopic).catch(() => undefined);
+      }
+      if (
+        style?.transcriptTopic != null &&
+        "setTopic" in transcriptChannel &&
+        typeof transcriptChannel.setTopic === "function"
+      ) {
+        await transcriptChannel
+          .setTopic(style.transcriptTopic)
+          .catch(() => undefined);
+      }
 
       await prisma.guild.update({
         where: { id: guild.id },
@@ -232,6 +263,7 @@ export class SetupService {
         };
       }
 
+      const style = parseChannelStyle(guildRow.channelStyle);
       const accessRoleIds = filterExistingRoleIds(
         guild,
         await loadAccessRoleIds(guild.id),
@@ -243,11 +275,13 @@ export class SetupService {
           .fetch(categoryId)
           .catch(() => null);
         if (category?.type !== ChannelType.GuildCategory) {
+          const categoryName = (
+            style?.categoryName ?? TICKETS_CATEGORY_NAME
+          ).toLowerCase();
           const byName = guild.channels.cache.find(
             (channel) =>
               channel.type === ChannelType.GuildCategory &&
-              channel.name.toLowerCase() ===
-                TICKETS_CATEGORY_NAME.toLowerCase(),
+              channel.name.toLowerCase() === categoryName,
           );
           categoryId = byName?.id ?? null;
           await prisma.guild.update({
@@ -281,7 +315,9 @@ export class SetupService {
           }
           await setChannelOverwrites(
             panel as GuildChannel,
-            panelOverwrites(guild),
+            style?.panelOverwrites?.length
+              ? snapshotsToOverwrites(style.panelOverwrites)
+              : panelOverwrites(guild),
           );
           panelUpdated = true;
         }
@@ -304,7 +340,9 @@ export class SetupService {
           }
           await setChannelOverwrites(
             transcript as GuildChannel,
-            transcriptOverwrites(guild, accessRoleIds),
+            style?.transcriptOverwrites?.length
+              ? snapshotsToOverwrites(style.transcriptOverwrites)
+              : transcriptOverwrites(guild, accessRoleIds),
           );
           transcriptUpdated = true;
         }

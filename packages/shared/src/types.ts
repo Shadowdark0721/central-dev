@@ -1,3 +1,5 @@
+import type { GuildChannelStyle } from "./channelStyle.js";
+
 export type TicketStatusValue = "OPEN" | "CLAIMED" | "CLOSED";
 
 export interface ManageableGuildDTO {
@@ -41,6 +43,7 @@ export interface GuildConfigDTO {
   applicationRejectImageUrl: string | null;
   applicationReviewRoleIds: string[];
   applicationAnnounceRoleIds: string[];
+  channelStyle: GuildChannelStyle | null;
 }
 
 export interface ReasonDTO {

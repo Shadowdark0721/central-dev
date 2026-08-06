@@ -29,6 +29,7 @@ export const configUpdateSchema = z.object({
   applicationRejectImageUrl: z.string().max(2000).nullable().optional(),
   applicationReviewRoleIds: z.array(z.string()).optional(),
   applicationAnnounceRoleIds: z.array(z.string()).optional(),
+  channelStyle: z.any().nullable().optional(),
 });
 
 export const reasonCreateSchema = z.object({
