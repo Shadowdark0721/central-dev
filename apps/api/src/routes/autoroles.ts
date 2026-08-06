@@ -4,6 +4,8 @@ import {
   joinRoleUpdateSchema,
   reactionEntryCreateSchema,
   reactionMessageCreateSchema,
+  reactionMessagePublishSchema,
+  reactionMessageUpdateSchema,
 } from "@central-dev/shared";
 import { requireGuildAdmin } from "../plugins/auth.js";
 
@@ -88,6 +90,70 @@ export async function autoroleRoutes(app: FastifyInstance): Promise<void> {
         include: { entries: true },
       });
       return reply.code(201).send(message);
+    },
+  );
+
+  app.post(
+    "/guilds/:guildId/reaction-messages/publish",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId } = request.params as { guildId: string };
+      const parsed = reactionMessagePublishSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: parsed.error.issues[0]?.message ?? "Datos invalidos" });
+      }
+      try {
+        const { publishReactionMessage } = await import(
+          "@central-dev/bot/autoroles"
+        );
+        const message = await publishReactionMessage(
+          guildId,
+          parsed.data.channelId,
+          parsed.data,
+        );
+        return reply.code(201).send(message);
+      } catch (err) {
+        const reason =
+          err instanceof Error ? err.message : "El bot no esta disponible";
+        return reply.code(503).send({ error: reason });
+      }
+    },
+  );
+
+  app.put(
+    "/guilds/:guildId/reaction-messages/:messageId",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId, messageId } = request.params as {
+        guildId: string;
+        messageId: string;
+      };
+      const parsed = reactionMessageUpdateSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: parsed.error.issues[0]?.message ?? "Datos invalidos" });
+      }
+      const existing = await prisma.reactionRoleMessage.findFirst({
+        where: { id: messageId, guildId },
+      });
+      if (!existing) {
+        return reply
+          .code(404)
+          .send({ error: "Mensaje de reaction roles no encontrado" });
+      }
+      try {
+        const { updateReactionMessage } = await import(
+          "@central-dev/bot/autoroles"
+        );
+        return await updateReactionMessage(guildId, messageId, parsed.data);
+      } catch (err) {
+        const reason =
+          err instanceof Error ? err.message : "El bot no esta disponible";
+        return reply.code(503).send({ error: reason });
+      }
     },
   );
 

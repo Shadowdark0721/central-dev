@@ -7,6 +7,7 @@ import { panelRoutes } from "./panel.js";
 import { transcriptRoutes } from "./transcripts.js";
 import { autoroleRoutes } from "./autoroles.js";
 import { resourcesRoutes } from "./resources.js";
+import { setupRoutes } from "./setup.js";
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/health", async () => ({ status: "ok" }));
@@ -21,6 +22,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       await transcriptRoutes(instance);
       await autoroleRoutes(instance);
       await resourcesRoutes(instance);
+      await setupRoutes(instance);
     },
     { prefix: "/api" },
   );
