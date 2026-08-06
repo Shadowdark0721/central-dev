@@ -28,6 +28,14 @@ export async function canClaimTicket(member: GuildMember): Promise<boolean> {
   return staffRoles.some((role) => member.roles.cache.has(role.roleId));
 }
 
+export async function canManageTicketMembers(
+  member: GuildMember,
+  openerId: string,
+): Promise<boolean> {
+  if (member.id === openerId) return true;
+  return canClaimTicket(member);
+}
+
 export async function canCloseTicket(member: GuildMember): Promise<boolean> {
   if (await isGuildAdmin(member)) return true;
   const closeRoles = await prisma.closeRole.findMany({

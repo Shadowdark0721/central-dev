@@ -9,7 +9,7 @@ import {
   type TextChannel,
 } from "discord.js";
 import { prisma } from "@central-dev/db";
-import { commands } from "../commands/index.js";
+import { commands, contextMenuCommands } from "../commands/index.js";
 import { isGuildAdmin, canClaimTicket, canCloseTicket } from "../util/admin.js";
 import {
   applicationService,
@@ -41,6 +41,22 @@ export function registerEvents(client: Client): void {
 
   client.on(Events.InteractionCreate, async (interaction) => {
     try {
+      if (
+        interaction.isUserContextMenuCommand() ||
+        interaction.isMessageContextMenuCommand()
+      ) {
+        const handler = contextMenuCommands.find(
+          (command) =>
+            command.name === interaction.commandName &&
+            command.type === interaction.commandType,
+        );
+        if (!handler) {
+          return;
+        }
+        await handler.execute(interaction);
+        return;
+      }
+
       if (interaction.isStringSelectMenu()) {
         if (interaction.customId === "ticket-panel") {
           if (!interaction.inGuild() || !interaction.member) {

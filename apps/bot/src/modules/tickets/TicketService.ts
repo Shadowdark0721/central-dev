@@ -24,6 +24,7 @@ import {
   loadAccessRoleIds,
   resolveTicketCategoryId,
   setChannelOverwrites,
+  ticketMemberAllow,
   ticketOverwrites,
 } from "./channelPermissions.js";
 import { logger } from "../../logger.js";
@@ -200,6 +201,119 @@ export class TicketService {
       .catch(() => undefined);
 
     await reply(`Ticket abierto en <#${channel.id}>.`);
+  }
+
+  async addParticipant(
+    channel: TextChannel,
+    actor: GuildMember,
+    targetId: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    if (!("permissionOverwrites" in channel)) {
+      return { ok: false, message: "Este canal no soporta permisos." };
+    }
+
+    const ticket = await prisma.ticket.findUnique({
+      where: { channelId: channel.id },
+    });
+    if (!ticket) {
+      return { ok: false, message: "Este canal no es un ticket." };
+    }
+    if (ticket.status === "CLOSED") {
+      return { ok: false, message: "El ticket esta cerrado." };
+    }
+
+    const meId = channel.guild.members.me?.id;
+    if (targetId === meId) {
+      return { ok: false, message: "No puedes gestionar al bot." };
+    }
+
+    const target = await channel.guild.members
+      .fetch(targetId)
+      .catch(() => null);
+    if (!target) {
+      return {
+        ok: false,
+        message: "No encontre a ese miembro en el servidor.",
+      };
+    }
+    if (target.user.bot) {
+      return { ok: false, message: "No puedes añadir bots al ticket." };
+    }
+
+    await channel.permissionOverwrites.edit(target.id, ticketMemberAllow());
+
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: channel.guild.id,
+          actorId: actor.id,
+          action: "TICKET_MEMBER_ADDED",
+          targetType: "USER",
+          targetId: target.id,
+        },
+      })
+      .catch(() => undefined);
+
+    await channel
+      .send({
+        content: `<@${target.id}> fue añadido al ticket por <@${actor.id}>.`,
+      })
+      .catch(() => undefined);
+
+    return { ok: true, message: `Añadido <@${target.id}> al ticket.` };
+  }
+
+  async removeParticipant(
+    channel: TextChannel,
+    actor: GuildMember,
+    targetId: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    if (!("permissionOverwrites" in channel)) {
+      return { ok: false, message: "Este canal no soporta permisos." };
+    }
+
+    const ticket = await prisma.ticket.findUnique({
+      where: { channelId: channel.id },
+    });
+    if (!ticket) {
+      return { ok: false, message: "Este canal no es un ticket." };
+    }
+    if (ticket.status === "CLOSED") {
+      return { ok: false, message: "El ticket esta cerrado." };
+    }
+
+    const meId = channel.guild.members.me?.id;
+    if (targetId === meId) {
+      return { ok: false, message: "No puedes quitar al bot." };
+    }
+    if (targetId === ticket.openerId) {
+      return {
+        ok: false,
+        message: "No puedes quitar a quien abrio el ticket.",
+      };
+    }
+
+    await channel.permissionOverwrites.delete(targetId);
+
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: channel.guild.id,
+          actorId: actor.id,
+          action: "TICKET_MEMBER_REMOVED",
+          targetType: "USER",
+          targetId,
+        },
+      })
+      .catch(() => undefined);
+
+    await channel
+      .send({
+        content: `<@${targetId}> fue quitado del ticket por <@${actor.id}>.`,
+      })
+      .catch(() => undefined);
+
+    return { ok: true, message: `Quitado <@${targetId}> del ticket.` };
   }
 
   private buildControls(status: "OPEN" | "CLAIMED" | "CLOSED") {

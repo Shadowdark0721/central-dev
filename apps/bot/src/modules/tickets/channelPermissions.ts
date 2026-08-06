@@ -189,6 +189,16 @@ export async function resolveTicketCategoryId(
   };
 }
 
+export function ticketMemberAllow() {
+  return {
+    ViewChannel: true,
+    SendMessages: true,
+    ReadMessageHistory: true,
+    AttachFiles: true,
+    EmbedLinks: true,
+  } as const;
+}
+
 export async function setChannelOverwrites(
   channel: GuildChannel,
   overwrites: OverwriteResolvable[],

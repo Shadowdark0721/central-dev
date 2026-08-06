@@ -3,7 +3,11 @@ import type {
   SlashCommandBuilder,
   SlashCommandSubcommandsOnlyBuilder,
 } from "discord.js";
-import { ticketCommands } from "./ticket.js";
+import {
+  ticketCommands,
+  ticketContextMenus,
+  type TicketContextMenuHandler,
+} from "./ticket.js";
 import { autoroleCommands } from "./autorole.js";
 import { setupCommands } from "./setup.js";
 import { applicationCommands } from "./application.js";
@@ -13,6 +17,8 @@ export interface CommandHandler {
   builder: SlashCommandBuilder | SlashCommandSubcommandsOnlyBuilder;
   execute: (interaction: ChatInputCommandInteraction) => Promise<void>;
 }
+
+export type ContextMenuHandler = TicketContextMenuHandler;
 
 export const commands = new Map<string, CommandHandler>();
 
@@ -24,3 +30,7 @@ for (const command of [
 ]) {
   commands.set(command.name, command);
 }
+
+export const contextMenuCommands: ContextMenuHandler[] = [
+  ...ticketContextMenus,
+];
