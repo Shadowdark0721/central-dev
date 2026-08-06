@@ -1,21 +1,18 @@
 # Handoff
 
 ## Objetivo
-Postulacion: aprobar/rechazar sin ID (detectar canal) + context menus Apps.
+Postulacion: aprobar/rechazar sin ID + context menus Apps.
 
 ## Estado
-- Codigo listo: `decideByChannel`, slash sin option id, Apps Message: Aprobar/Rechazar/Anunciar.
-- Al abrir ticket de postulacion se crea `Application` PENDING.
-- Pendiente commit+push y Render (deployCommands al boot registra menus).
+- En `main` / Render deploy `ad7e154`: slash `/postulacion aprobar|rechazar` usa el canal; Apps Message: Aprobar/Rechazar/Anunciar.
+- `decideByChannel` + create Application al abrir ticket de postulacion.
+- Terminar sigue solo en slash (`/postulacion terminar`) por limite de 5 message commands.
 
 ## Archivos en vuelo
-- `apps/bot/src/commands/application.ts`, `commands/index.ts`
-- `apps/bot/src/modules/applications/ApplicationService.ts`
-- `apps/bot/src/modules/tickets/TicketService.ts`
-- `memory.md`, `handoff.md`
+Ninguno.
 
 ## Intentos fallidos
-- TS2345 en events: execute tipado solo Message; ampliado a union User|Message.
+Ninguno en el deploy.
 
 ## Siguiente paso
-Push main; tras live probar Apps > Aprobar/Rechazar en canal de postulacion.
+Probar en Discord: click derecho mensaje > Apps > Aprobar/Rechazar dentro del canal de postulacion.
