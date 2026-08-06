@@ -151,7 +151,7 @@ export class TicketService {
       )
       .addFields(
         { name: "Razon", value: reason.label, inline: true },
-        { name: "Abierto por", value: opener.displayName, inline: true },
+        { name: "Abierto por", value: `<@${opener.id}>`, inline: true },
       );
 
     const pingRoles = [
@@ -159,10 +159,17 @@ export class TicketService {
       ...staffRoles.map((staffRole) => staffRole.roleId),
     ].filter((roleId): roleId is string => Boolean(roleId));
 
-    const ping = pingRoles.map((roleId) => `<@&${roleId}>`).join(" ");
+    const contentParts = [
+      `<@${opener.id}>`,
+      ...pingRoles.map((roleId) => `<@&${roleId}>`),
+    ];
     await channel.send({
-      ...(ping ? { content: ping } : {}),
+      content: contentParts.join(" "),
       embeds: [embed],
+      allowedMentions: {
+        users: [opener.id],
+        roles: pingRoles,
+      },
     });
 
     const ticket = await prisma.ticket.create({
@@ -200,7 +207,9 @@ export class TicketService {
       })
       .catch(() => undefined);
 
-    await reply(`Ticket abierto en <#${channel.id}>.`);
+    await reply(
+      `Tu ticket se abrio en <#${channel.id}> (${reason.label} #${number}).`,
+    );
   }
 
   async addParticipant(

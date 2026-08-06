@@ -2,19 +2,19 @@
 
 ## Objetivo
 
-Setup idempotente: si existen `#abrir-ticket` / `#transcripciones` por nombre, los mueve a TICKETS y reaplica permisos; si no, los crea. Boton "Ejecutar setup" en dashboard.
+Al abrir ticket: etiquetar al opener en el canal y confirmarle por ephemeral.
 
 ## Estado actual
 
-### Publicado (en push)
-- Setup reusa/mueve/crea + reporta acciones en toast y `/setup`.
-- Botones "Ejecutar setup" en Home y Configuracion.
+### Publicado
+- Commit en `main` pusheado. Render autoDeploy.
 
-## Archivos
-- `apps/bot/src/modules/setup/SetupService.ts`
-- `apps/bot/src/commands/setup.ts`
-- `apps/web/src/pages/ConfigPage.tsx`
-- `apps/web/src/pages/HomePage.tsx`
+### Comportamiento
+- Mensaje de bienvenida del ticket menciona `<@opener>` + roles staff.
+- Ephemeral: `Tu ticket se abrio en <#channel> (Razon #N).`
+
+## Archivos en vuelo
+- Ninguno relevante. Quedan `.tmp_*` locales sin committear.
 
 ## Siguiente paso
-Tras Render live: pulsar **Ejecutar setup** y verificar que ambos canales quedan bajo TICKETS.
+Esperar Render live y abrir un ticket de prueba.
