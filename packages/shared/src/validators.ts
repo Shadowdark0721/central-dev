@@ -39,3 +39,26 @@ export const reactionEntryCreateSchema = z.object({
   emoji: z.string().min(1).max(64),
   roleId: z.string(),
 });
+
+export const reactionMessagePublishSchema = z.object({
+  channelId: z.string().min(1),
+  title: z.string().max(256).optional(),
+  description: z.string().max(2000).optional(),
+  color: z.number().int().min(0).max(0xffffff).nullable().optional(),
+  entries: z
+    .array(
+      z.object({
+        emoji: z.string().min(1).max(64),
+        roleId: z.string().min(1),
+      }),
+    )
+    .max(24)
+    .optional(),
+});
+
+export const reactionMessageUpdateSchema = z.object({
+  title: z.string().max(256).nullable().optional(),
+  description: z.string().max(2000).nullable().optional(),
+  color: z.number().int().min(0).max(0xffffff).nullable().optional(),
+  active: z.boolean().optional(),
+});

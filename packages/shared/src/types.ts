@@ -55,10 +55,18 @@ export interface TicketDTO {
   updatedAt: string;
 }
 
+export interface TranscriptAttachmentDTO {
+  name: string;
+  url: string;
+}
+
 export interface TicketMessageDTO {
   id: string;
   authorId: string;
+  authorName: string | null;
+  authorAvatarUrl: string | null;
   content: string;
+  attachmentUrls: TranscriptAttachmentDTO[] | null;
   sentAt: string;
 }
 
@@ -99,8 +107,29 @@ export interface ReactionRoleMessageDTO {
   messageId: string;
   embedTitle: string | null;
   embedDescription: string | null;
+  embedColor: number | null;
   active: boolean;
   entries: ReactionRoleEntryDTO[];
+}
+
+export interface ReactionMessageEntryInputDTO {
+  emoji: string;
+  roleId: string;
+}
+
+export interface ReactionMessagePublishInputDTO {
+  channelId: string;
+  title?: string;
+  description?: string;
+  color?: number | null;
+  entries?: ReactionMessageEntryInputDTO[];
+}
+
+export interface ReactionMessageUpdateInputDTO {
+  title?: string | null;
+  description?: string | null;
+  color?: number | null;
+  active?: boolean;
 }
 
 export interface PanelSyncResultDTO {

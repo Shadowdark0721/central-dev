@@ -15,3 +15,9 @@ export const TRANSCRIPT_MAX_FETCH_ROUNDS = 10;
 export const OAUTH_ADMIN_PERMISSION_BITS = 0x8 | 0x20;
 
 export const TICKET_CHANNEL_PREFIX = "ticket-";
+
+export const TICKETS_CATEGORY_NAME = "TICKETS";
+
+export const PANEL_CHANNEL_NAME = "abrir-ticket";
+
+export const TRANSCRIPTS_CHANNEL_NAME = "transcripciones";
