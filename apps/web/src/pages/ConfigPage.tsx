@@ -141,6 +141,13 @@ function GeneralTab({ guildId }: { guildId: string }) {
     }
   };
 
+  const describeChannelAction = (action?: string) => {
+    if (action === "created") return "creado";
+    if (action === "moved") return "movido a TICKETS";
+    if (action === "kept") return "ya en TICKETS";
+    return "listo";
+  };
+
   const runSetup = async () => {
     setBusy(true);
     try {
@@ -150,6 +157,9 @@ function GeneralTab({ guildId }: { guildId: string }) {
         reasonsSeeded?: number;
         panelChannelId?: string;
         transcriptChannelId?: string;
+        categoryAction?: string;
+        panelAction?: string;
+        transcriptAction?: string;
       }>(`/api/guilds/${guildId}/setup`);
       if (!result.ok) {
         toast.error("No se pudo configurar", String(result.reason ?? "desconocido"));
@@ -159,7 +169,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
       setConfig(updated);
       toast.success(
         "Setup listo",
-        `Panel en #${result.panelChannelId ?? ""}, ${result.reasonsSeeded ?? 0} razones sembradas.`,
+        `Categoria ${result.categoryAction === "created" ? "creada" : "reusada"}; panel ${describeChannelAction(result.panelAction)}; transcripciones ${describeChannelAction(result.transcriptAction)}.`,
       );
     } catch (err) {
       toast.error("No se pudo configurar", String((err as Error).message));
@@ -169,7 +179,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
   };
 
   return (
-    <Card title="General" subtitle="Canales, roles y permisos de tickets. Guardar aplica permisos en Discord.">
+    <Card title="General" subtitle="Canales, roles y permisos. Ejecutar setup crea o mueve abrir-ticket y transcripciones dentro de TICKETS.">
       <div className="app-grid app-grid--2">
         <Field label="Canal del panel" hint="Todos pueden verlo; nadie escribe salvo el bot.">
           <DiscordPicker
@@ -256,7 +266,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
           Aplicar permisos
         </Button>
         <Button onClick={runSetup} loading={busy}>
-          Configurar automaticamente
+          Ejecutar setup
         </Button>
         <Button variant="primary" onClick={save} loading={busy}>
           Guardar

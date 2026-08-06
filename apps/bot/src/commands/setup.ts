@@ -32,14 +32,23 @@ export const setupCommands = [
       }
       await interaction.deferReply({ flags: "Ephemeral" });
       const result = await setupService.run(interaction.guild!);
+      const label = (action?: string) => {
+        if (action === "created") return "creado";
+        if (action === "moved") return "movido a TICKETS";
+        if (action === "kept") return "ya en TICKETS";
+        return "listo";
+      };
       const lines = [
         result.ok
           ? "Setup completado."
           : `Fallo el setup: ${result.reason ?? "error desconocido"}`,
+        `Categoria: ${result.categoryAction === "created" ? "creada" : "reusada"}`,
+        `Panel: ${label(result.panelAction)}`,
+        `Transcripciones: ${label(result.transcriptAction)}`,
         `Razones sembradas: ${result.reasonsSeeded}`,
       ];
       if (result.panelChannelId) {
-        lines.push(`Panel publicado en <#${result.panelChannelId}>`);
+        lines.push(`Panel en <#${result.panelChannelId}>`);
       }
       if (result.transcriptChannelId) {
         lines.push(`Transcripciones en <#${result.transcriptChannelId}>`);

@@ -29,6 +29,9 @@ export interface SetupResult {
   transcriptChannelId?: string;
   panelMessageId?: string;
   reasonsSeeded: number;
+  categoryAction?: "created" | "reused";
+  panelAction?: "created" | "moved" | "kept";
+  transcriptAction?: "created" | "moved" | "kept";
 }
 
 export interface ApplyPermissionsResult {
@@ -54,47 +57,38 @@ export class SetupService {
       await guild.roles.fetch().catch(() => undefined);
 
       const categoryName = TICKETS_CATEGORY_NAME.toLowerCase();
+      const existingCategory = guild.channels.cache.find(
+        (channel) =>
+          channel.type === ChannelType.GuildCategory &&
+          channel.name.toLowerCase() === categoryName,
+      );
       const category =
-        guild.channels.cache.find(
-          (channel) =>
-            channel.type === ChannelType.GuildCategory &&
-            channel.name.toLowerCase() === categoryName,
-        ) ??
+        existingCategory ??
         (await guild.channels.create({
           name: TICKETS_CATEGORY_NAME,
           type: ChannelType.GuildCategory,
         }));
+      const categoryAction: "created" | "reused" = existingCategory
+        ? "reused"
+        : "created";
 
       const accessRoleIds = filterExistingRoleIds(
         guild,
         await loadAccessRoleIds(guild.id),
       );
 
-      const panelChannelName = PANEL_CHANNEL_NAME.toLowerCase();
-      const panelChannel =
-        guild.channels.cache.find(
-          (channel) =>
-            channel.type === ChannelType.GuildText &&
-            channel.name.toLowerCase() === panelChannelName,
-        ) ??
-        (await guild.channels.create({
-          name: PANEL_CHANNEL_NAME,
-          type: ChannelType.GuildText,
-          parent: category.id,
-        }));
-
-      const transcriptChannelName = TRANSCRIPTS_CHANNEL_NAME.toLowerCase();
-      const transcriptChannel =
-        guild.channels.cache.find(
-          (channel) =>
-            channel.type === ChannelType.GuildText &&
-            channel.name.toLowerCase() === transcriptChannelName,
-        ) ??
-        (await guild.channels.create({
-          name: TRANSCRIPTS_CHANNEL_NAME,
-          type: ChannelType.GuildText,
-          parent: category.id,
-        }));
+      const panel = await this.ensureTextChannelInCategory(
+        guild,
+        PANEL_CHANNEL_NAME,
+        category.id,
+      );
+      const transcript = await this.ensureTextChannelInCategory(
+        guild,
+        TRANSCRIPTS_CHANNEL_NAME,
+        category.id,
+      );
+      const panelChannel = panel.channel;
+      const transcriptChannel = transcript.channel;
 
       await setChannelOverwrites(
         panelChannel as GuildChannel,
@@ -164,6 +158,9 @@ export class SetupService {
         transcriptChannelId: transcriptChannel.id,
         panelMessageId,
         reasonsSeeded,
+        categoryAction,
+        panelAction: panel.action,
+        transcriptAction: transcript.action,
       };
     } catch (err) {
       logger.error(err, "Fallo el auto-setup del servidor");
@@ -173,6 +170,48 @@ export class SetupService {
         reasonsSeeded: 0,
       };
     }
+  }
+
+  private async ensureTextChannelInCategory(
+    guild: Guild,
+    name: string,
+    categoryId: string,
+  ): Promise<{
+    channel: GuildChannel;
+    action: "created" | "moved" | "kept";
+  }> {
+    const existing = guild.channels.cache.find(
+      (channel) =>
+        channel.type === ChannelType.GuildText &&
+        channel.name.toLowerCase() === name.toLowerCase(),
+    );
+
+    if (!existing) {
+      const created = await guild.channels.create({
+        name,
+        type: ChannelType.GuildText,
+        parent: categoryId,
+      });
+      return { channel: created as GuildChannel, action: "created" };
+    }
+
+    if (existing.type !== ChannelType.GuildText) {
+      const created = await guild.channels.create({
+        name,
+        type: ChannelType.GuildText,
+        parent: categoryId,
+      });
+      return { channel: created as GuildChannel, action: "created" };
+    }
+
+    if (existing.parentId === categoryId) {
+      return { channel: existing as GuildChannel, action: "kept" };
+    }
+
+    const moved = await existing.setParent(categoryId, {
+      lockPermissions: false,
+    });
+    return { channel: moved as GuildChannel, action: "moved" };
   }
 
   async applyPermissions(guild: Guild): Promise<ApplyPermissionsResult> {
@@ -227,10 +266,19 @@ export class SetupService {
 
       let panelUpdated = false;
       if (guildRow.panelChannelId) {
-        const panel = await guild.channels
+        let panel = await guild.channels
           .fetch(guildRow.panelChannelId)
           .catch(() => null);
         if (panel && panel.type === ChannelType.GuildText) {
+          if (
+            categoryId &&
+            panel.parentId !== categoryId &&
+            "setParent" in panel
+          ) {
+            panel = await panel.setParent(categoryId, {
+              lockPermissions: false,
+            });
+          }
           await setChannelOverwrites(
             panel as GuildChannel,
             panelOverwrites(guild),
@@ -241,10 +289,19 @@ export class SetupService {
 
       let transcriptUpdated = false;
       if (guildRow.transcriptChannelId) {
-        const transcript = await guild.channels
+        let transcript = await guild.channels
           .fetch(guildRow.transcriptChannelId)
           .catch(() => null);
         if (transcript && transcript.type === ChannelType.GuildText) {
+          if (
+            categoryId &&
+            transcript.parentId !== categoryId &&
+            "setParent" in transcript
+          ) {
+            transcript = await transcript.setParent(categoryId, {
+              lockPermissions: false,
+            });
+          }
           await setChannelOverwrites(
             transcript as GuildChannel,
             transcriptOverwrites(guild, accessRoleIds),

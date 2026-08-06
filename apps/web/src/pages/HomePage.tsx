@@ -62,14 +62,23 @@ export function HomePage() {
         reasonsSeeded?: number;
         panelChannelId?: string;
         transcriptChannelId?: string;
+        categoryAction?: string;
+        panelAction?: string;
+        transcriptAction?: string;
       }>(`/api/guilds/${guildId}/setup`);
       if (!result.ok) {
         toast.error("No se pudo configurar", String(result.reason ?? "desconocido"));
         return;
       }
+      const label = (action?: string) => {
+        if (action === "created") return "creado";
+        if (action === "moved") return "movido a TICKETS";
+        if (action === "kept") return "ya en TICKETS";
+        return "listo";
+      };
       toast.success(
         "Setup listo",
-        `Panel en #${result.panelChannelId ?? ""}, ${result.reasonsSeeded ?? 0} razones sembradas.`,
+        `Categoria ${result.categoryAction === "created" ? "creada" : "reusada"}; panel ${label(result.panelAction)}; transcripciones ${label(result.transcriptAction)}.`,
       );
       load();
     } catch (err) {
