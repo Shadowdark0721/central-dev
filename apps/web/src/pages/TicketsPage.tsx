@@ -68,7 +68,7 @@ export function TicketsPage() {
       filterValue: "CLOSED",
     },
     {
-      label: "Total",
+      label: "Historicos",
       value: summary?.total ?? 0,
       chip: "chip chip--accent",
       dotClass: "glow-dot",
@@ -118,6 +118,61 @@ export function TicketsPage() {
         </div>
       </Card>
 
+      <Card
+        title="Numeracion actual"
+        subtitle="Cada panel numera sus tickets por separado y reinicia cuando se cierran todos."
+      >
+        {!summary || summary.byReason.length === 0 ? (
+          <EmptyState
+            title="Sin paneles configurados"
+            description="Los contadores por panel apareceran cuando haya paneles de tickets activos."
+          />
+        ) : (
+          <div className="app-stack" style={{ gap: 10 }}>
+            {summary.byReason.map((entry) => {
+              const active = new Set(entry.numbers);
+              const next = entry.open === 0 ? 1 : entry.counter + 1;
+              return (
+                <div
+                  key={entry.reasonId}
+                  className="app-row"
+                  style={{
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 8,
+                  }}
+                >
+                  <div className="app-row" style={{ gap: 8, minWidth: 0 }}>
+                    <span className="reason-emoji">{entry.emoji ?? "🎫"}</span>
+                    <span className="text-body" style={{ fontWeight: 600 }}>
+                      {entry.label}
+                    </span>
+                  </div>
+                  <div className="app-row" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <div className="app-row" style={{ gap: 4, flexWrap: "wrap" }}>
+                      {Array.from({ length: entry.counter }, (_, i) => i + 1).map(
+                        (n) => (
+                          <span
+                            key={n}
+                            className={`ticket-num ${active.has(n) ? "ticket-num--active" : ""}`}
+                          >
+                            {n}
+                          </span>
+                        ),
+                      )}
+                    </div>
+                    <span className="chip chip--accent">Siguiente: {next}</span>
+                    <span className="chip">
+                      {entry.open} abierto{entry.open === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
       {!data ? (
         <Spinner />
       ) : data.items.length === 0 ? (
@@ -153,7 +208,7 @@ export function TicketsPage() {
                   <tr key={ticket.id}>
                     <td>
                       <Link to={ticket.id} className="ticket-table__link">
-                        #{ticket.number}
+                        {ticket.reason ?? "Ticket"} #{ticket.number}
                       </Link>
                     </td>
                     <td>{ticket.reason ?? "—"}</td>

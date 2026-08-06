@@ -37,14 +37,18 @@ export interface ReasonDTO {
   categoryId: string | null;
   enabled: boolean;
   sortOrder: number;
+  ticketCounter: number;
+  ticketCycle: number;
 }
 
 export interface TicketDTO {
   id: string;
   number: number;
+  cycle: number;
   guildId: string;
   channelId: string;
   openerId: string;
+  reasonId: string | null;
   reason: string | null;
   status: TicketStatusValue;
   claimedById: string | null;
@@ -81,11 +85,21 @@ export interface TicketListDTO {
   pageSize: number;
 }
 
+export interface TicketReasonCounterDTO {
+  reasonId: string;
+  label: string;
+  emoji: string | null;
+  counter: number;
+  open: number;
+  numbers: number[];
+}
+
 export interface TicketSummaryDTO {
   open: number;
   claimed: number;
   closed: number;
   total: number;
+  byReason: TicketReasonCounterDTO[];
 }
 
 export interface JoinRoleDTO {

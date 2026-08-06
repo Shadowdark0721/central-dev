@@ -43,10 +43,12 @@ model TicketReason {
   emoji       String?
   roleId      String?
   categoryId  String?
-  enabled     Boolean @default(true)
-  sortOrder   Int     @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  enabled      Boolean @default(true)
+  sortOrder    Int     @default(0)
+  ticketCounter Int    @default(0)
+  ticketCycle  Int     @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   @@index([guildId])
 }
@@ -64,6 +66,8 @@ model Ticket {
   guild         Guild        @relation(fields: [guildId], references: [id], onDelete: Cascade)
   channelId     String       @unique
   openerId      String
+  reasonId      String?
+  cycle         Int          @default(0)
   reason        String?
   status        TicketStatus @default(OPEN)
   claimedById   String?
@@ -74,8 +78,9 @@ model Ticket {
   updatedAt     DateTime     @updatedAt
   messages      TicketMessage[]
 
-  @@unique([guildId, number])
+  @@unique([guildId, reasonId, cycle, number])
   @@index([guildId, status])
+  @@index([guildId, reasonId, status])
 }
 
 model TicketMessage {

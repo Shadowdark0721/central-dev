@@ -93,14 +93,23 @@ function previewJson(path: string, method: string): unknown | undefined {
     return { id: "e-new", emoji: "1️⃣", roleId: "r-new" };
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/tickets\/summary$/)) {
-    return { open: 7, claimed: 2, closed: 41, total: 50 };
+    return {
+      open: 7,
+      claimed: 2,
+      closed: 41,
+      total: 50,
+      byReason: [
+        { reasonId: "re-1", label: "Soporte", emoji: "🛠", counter: 4, open: 3, numbers: [2, 3, 4] },
+        { reasonId: "re-2", label: "Reporte", emoji: "🚨", counter: 2, open: 1, numbers: [1] },
+      ],
+    };
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/tickets$/)) {
     return {
       items: [
-        { id: "t-1", number: 41, reason: "Soporte general", openerId: "u-1", status: "OPEN", createdAt: new Date().toISOString() },
-        { id: "t-2", number: 40, reason: "Reporte", openerId: "u-2", status: "CLAIMED", createdAt: new Date().toISOString() },
-        { id: "t-3", number: 39, reason: "Duda", openerId: "u-3", status: "CLOSED", createdAt: new Date().toISOString() },
+        { id: "t-1", number: 4, reason: "Soporte", openerId: "u-1", status: "OPEN", createdAt: new Date().toISOString() },
+        { id: "t-2", number: 2, reason: "Reporte", openerId: "u-2", status: "CLAIMED", createdAt: new Date().toISOString() },
+        { id: "t-3", number: 1, reason: "Soporte", openerId: "u-3", status: "CLOSED", createdAt: new Date().toISOString() },
       ],
       total: 3,
       page: 1,
@@ -109,7 +118,7 @@ function previewJson(path: string, method: string): unknown | undefined {
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/tickets\/[^/]+$/)) {
     return {
-      id: "t-1", number: 41, reason: "Soporte general", openerId: "u-1", status: "OPEN",
+      id: "t-1", number: 4, reason: "Soporte", openerId: "u-1", status: "OPEN",
       createdAt: new Date().toISOString(),
       messages: [
         { id: "tm-1", authorId: "u-1", content: "Hola, tengo un problema", sentAt: new Date().toISOString() },

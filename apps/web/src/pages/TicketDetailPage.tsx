@@ -46,7 +46,9 @@ export function TicketDetailPage() {
       <header className="app-row" style={{ justifyContent: "space-between" }}>
         <div>
           <p className="text-meta">Ticket</p>
-          <h1 className="text-h1">#{ticket.number}</h1>
+          <h1 className="text-h1">
+            {ticket.reason ?? "Ticket"} #{ticket.number}
+          </h1>
           <p className="text-body">
             {ticket.reason ?? "Sin razon"} · Abierto por{" "}
             <span className="text-mono">{ticket.openerId}</span>

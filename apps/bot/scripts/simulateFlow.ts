@@ -382,14 +382,24 @@ async function main() {
   });
   check("ticket creado OPEN", ticket1?.status === "OPEN", JSON.stringify(ticket1));
   check("ticket number 1", ticket1?.number === 1, `got ${ticket1?.number}`);
-  const guildAfterOpen = await prisma.guild.findUnique({
-    where: { id: GUILD_ID },
+  check("ticket en ciclo 1", ticket1?.cycle === 1, `got ${ticket1?.cycle}`);
+  const reasonAfterOpen = await prisma.ticketReason.findUnique({
+    where: { id: reason.id },
   });
-  check("ticketNumber incrementado", guildAfterOpen?.ticketNumber === 1);
+  check(
+    "contador de panel en 1",
+    reasonAfterOpen?.ticketCounter === 1,
+    `got ${reasonAfterOpen?.ticketCounter}`,
+  );
   const ticketChannelRow = ticket1
     ? channels.get(ticket1.channelId)
     : undefined;
   check("canal ticket creado", Boolean(ticketChannelRow));
+  check(
+    "canal con nombre del panel",
+    ticketChannelRow?.name === "soporte-general-1",
+    `got ${ticketChannelRow?.name}`,
+  );
   check(
     "canal ticket con controles",
     ticketChannelRow?.sent.some(
@@ -397,19 +407,71 @@ async function main() {
     ),
   );
 
+  console.log("=== NUMERACION CONSECUTIVA POR PANEL ===");
+  for (let i = 0; i < 2; i++) {
+    await emitInteraction({
+      customId: "ticket-panel",
+      values: [reason.id],
+      member: openerMember,
+      channel: panelChannel,
+      isStringSelectMenu: () => true,
+    });
+  }
+  const t2 = await prisma.ticket.findFirst({
+    where: { guildId: GUILD_ID, number: 2 },
+  });
+  const t3 = await prisma.ticket.findFirst({
+    where: { guildId: GUILD_ID, number: 3 },
+  });
+  check("segundo ticket numero 2", t2?.number === 2, `got ${t2?.number}`);
+  check("tercer ticket numero 3", t3?.number === 3, `got ${t3?.number}`);
+  const closeChannel1 = channels.get(ticket1!.channelId);
+  await emitInteraction({
+    customId: "ticket-close",
+    member: adminMember,
+    channel: closeChannel1,
+    isButton: () => true,
+  });
+  const closed1 = await prisma.ticket.findUnique({ where: { id: ticket1!.id } });
+  check("ticket 1 cerrado", closed1?.status === "CLOSED");
+  await emitInteraction({
+    customId: "ticket-panel",
+    values: [reason.id],
+    member: openerMember,
+    channel: panelChannel,
+    isStringSelectMenu: () => true,
+  });
+  const t4 = await prisma.ticket.findFirst({
+    where: { guildId: GUILD_ID, number: 4 },
+  });
+  check(
+    "sigue en 4 aunque el 1 este cerrado",
+    t4?.number === 4,
+    `got ${t4?.number}`,
+  );
+  const reasonAfterFour = await prisma.ticketReason.findUnique({
+    where: { id: reason.id },
+  });
+  check(
+    "contador de panel en 4",
+    reasonAfterFour?.ticketCounter === 4,
+    `got ${reasonAfterFour?.ticketCounter}`,
+  );
+
   console.log("=== TRANSCRIPCION (con adjuntos y avatares) ===");
+  const t2Channel = channels.get(t2!.channelId);
   const transcriptService = new TranscriptService();
-  pushUserMessage(ticketChannelRow, openerMember, "Hola, tengo un problema", [
+  pushUserMessage(t2Channel, openerMember, "Hola, tengo un problema", [
     { name: "logs.txt", url: "https://cdn.example/logs.txt" },
   ]);
-  pushUserMessage(ticketChannelRow, adminMember, "Revisando tu caso...");
+  pushUserMessage(t2Channel, adminMember, "Revisando tu caso...");
   const storedCount = await transcriptService.fetchAndStoreMessages(
-    ticketChannelRow,
-    ticket1!.id,
+    t2Channel,
+    t2!.id,
   );
   check("mensajes almacenados", storedCount >= 2, `got ${storedCount}`);
   const storedMsgs = await prisma.ticketMessage.findMany({
-    where: { ticketId: ticket1!.id },
+    where: { ticketId: t2!.id },
   });
   const userMsgs = storedMsgs.filter(
     (m) => m.authorId === OPENER_ID || m.authorId === ADMIN_ID,
@@ -425,7 +487,7 @@ async function main() {
     ),
   );
   const html = buildTranscriptHtml(
-    { number: ticket1!.number, openerId: OPENER_ID, reason: reason.label },
+    { number: t2!.number, openerId: OPENER_ID, reason: reason.label },
     storedMsgs.map((m) => ({
       authorId: m.authorId,
       authorName: m.authorName,
@@ -438,7 +500,7 @@ async function main() {
   check("html con adjunto", html.includes("logs.txt"));
   check("html con avatar", html.includes("cdn.example/av_"));
   const txt = buildTranscriptTxt(
-    { number: ticket1!.number, openerId: OPENER_ID, reason: reason.label },
+    { number: t2!.number, openerId: OPENER_ID, reason: reason.label },
     storedMsgs.map((m) => ({
       authorId: m.authorId,
       authorName: m.authorName,
@@ -450,7 +512,7 @@ async function main() {
   check("txt con adjunto", txt.includes("[Adjunto] logs.txt"));
 
   console.log("=== RECLAMAR (handler boton, admin) ===");
-  const claimChannel = channels.get(ticket1!.channelId);
+  const claimChannel = channels.get(t2!.channelId);
   const { replies: claimReplies } = await emitInteraction({
     customId: "ticket-claim",
     member: adminMember,
@@ -458,7 +520,7 @@ async function main() {
     isButton: () => true,
   });
   const ticketAfterClaim = await prisma.ticket.findUnique({
-    where: { id: ticket1!.id },
+    where: { id: t2!.id },
   });
   check("ticket CLAIMED", ticketAfterClaim?.status === "CLAIMED");
   check("reply reclamado", claimReplies.some((r) => r.includes("reclamado")));
@@ -472,7 +534,7 @@ async function main() {
     isButton: () => true,
   });
   const ticketAfterClose = await prisma.ticket.findUnique({
-    where: { id: ticket1!.id },
+    where: { id: t2!.id },
   });
   check("ticket CLOSED", ticketAfterClose?.status === "CLOSED");
   check("transcriptUrl seteado", Boolean(ticketAfterClose?.transcriptUrl));
@@ -482,21 +544,33 @@ async function main() {
   );
   check(
     "transcripcion html publicada",
-    filesSent.some((f: any) => f.name === `ticket-${ticket1!.number}.html`),
+    filesSent.some(
+      (f: any) =>
+        f.name === `ticket-soporte-general-${t2!.number}.html`,
+    ),
     JSON.stringify(filesSent.map((f: any) => f.name)),
   );
   check(
     "transcripcion txt publicada",
-    filesSent.some((f: any) => f.name === `ticket-${ticket1!.number}.txt`),
+    filesSent.some(
+      (f: any) =>
+        f.name === `ticket-soporte-general-${t2!.number}.txt`,
+    ),
   );
   const htmlFromFile = filesSent.find(
-    (f: any) => f.name === `ticket-${ticket1!.number}.html`,
+    (f: any) => f.name === `ticket-soporte-general-${t2!.number}.html`,
   );
-  const htmlContent = Buffer.from(htmlFromFile.attachment ?? "", "utf8").toString();
+  const htmlContent = Buffer.from(
+    htmlFromFile.attachment ?? "",
+    "utf8",
+  ).toString();
   const txtFromFile = filesSent.find(
-    (f: any) => f.name === `ticket-${ticket1!.number}.txt`,
+    (f: any) => f.name === `ticket-soporte-general-${t2!.number}.txt`,
   );
-  const txtContent = Buffer.from(txtFromFile.attachment ?? "", "utf8").toString();
+  const txtContent = Buffer.from(
+    txtFromFile.attachment ?? "",
+    "utf8",
+  ).toString();
   check("html file con openerName", htmlContent.includes("Shadow"));
   check("txt file con adjunto", txtContent.includes("[Adjunto] logs.txt"));
 
@@ -508,10 +582,74 @@ async function main() {
     isButton: () => true,
   });
   const ticketAfterReopen = await prisma.ticket.findUnique({
-    where: { id: ticket1!.id },
+    where: { id: t2!.id },
   });
   check("ticket OPEN tras reabrir", ticketAfterReopen?.status === "OPEN");
   check("reply reabierto", reopenReplies.some((r) => r.includes("reabierto")));
+
+  console.log("=== REINICIO AL CERRAR TODO EL PANEL ===");
+  await emitInteraction({
+    customId: "ticket-close",
+    member: adminMember,
+    channel: claimChannel,
+    isButton: () => true,
+  });
+  for (const ticket of [t3, t4]) {
+    if (!ticket) continue;
+    const ch = channels.get(ticket.channelId);
+    if (!ch) continue;
+    await emitInteraction({
+      customId: "ticket-close",
+      member: adminMember,
+      channel: ch,
+      isButton: () => true,
+    });
+  }
+  let activeCount = 0;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    activeCount = await prisma.ticket.count({
+      where: {
+        guildId: GUILD_ID,
+        status: { in: ["OPEN", "CLAIMED"] },
+      },
+    });
+    if (activeCount === 0) break;
+    await wait(100);
+  }
+  check("panel sin tickets activos", activeCount === 0, `got ${activeCount}`);
+  const { replies: resetReplies } = await emitInteraction({
+    customId: "ticket-panel",
+    values: [reason.id],
+    member: openerMember,
+    channel: panelChannel,
+    isStringSelectMenu: () => true,
+  });
+  const resetChannelId = resetReplies
+    .map((reply) => reply.match(/<#([^>]+)>/)?.[1])
+    .find(Boolean);
+  const ticketAfterReset = resetChannelId
+    ? await prisma.ticket.findUnique({
+        where: { channelId: resetChannelId },
+      })
+    : null;
+  check(
+    "reinicia en 1 tras cerrar todos",
+    ticketAfterReset?.number === 1,
+    `got ${ticketAfterReset?.number}`,
+  );
+  check(
+    "reinicio arranca ciclo nuevo",
+    ticketAfterReset?.cycle === 2,
+    `got ${ticketAfterReset?.cycle}`,
+  );
+  const reasonAfterReset = await prisma.ticketReason.findUnique({
+    where: { id: reason.id },
+  });
+  check(
+    "contador de panel reiniciado a 1",
+    reasonAfterReset?.ticketCounter === 1,
+    `got ${reasonAfterReset?.ticketCounter}`,
+  );
 
   console.log("=== AUTOROLES: publicar mensaje + reaccion ===");
   const published = await reactionRoleService.publish(guildRef, autoroleChannel.id, {

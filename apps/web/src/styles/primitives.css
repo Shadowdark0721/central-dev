@@ -399,6 +399,42 @@
 .chip--info    { background: var(--info-soft);    border-color: rgba(56, 189, 248, 0.32); color: var(--info); }
 .chip--accent  { background: var(--accent-soft);  border-color: rgba(239, 68, 68, 0.40); color: var(--accent); }
 
+.reason-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-soft);
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 17px;
+}
+
+.ticket-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1px solid var(--border-soft);
+  background: rgba(0, 0, 0, 0.18);
+  color: var(--text-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+}
+
+.ticket-num--active {
+  border-color: rgba(239, 68, 68, 0.40);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .tabs {
   display: inline-flex;
   align-items: center;

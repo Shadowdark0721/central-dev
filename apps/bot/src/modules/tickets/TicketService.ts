@@ -15,8 +15,8 @@ import {
   DANGER_COLOR,
   EMBED_COLOR,
   SUCCESS_COLOR,
-  TICKET_CHANNEL_PREFIX,
   TICKET_OPEN_LIMIT_PER_USER,
+  ticketChannelSlug,
 } from "@central-dev/shared";
 import type { TranscriptService } from "./TranscriptService.js";
 import { logger } from "../../logger.js";
@@ -67,12 +67,26 @@ export class TicketService {
     }
 
     const guildRow = await this.ensureGuild(guild.id);
-    const updated = await prisma.guild.update({
-      where: { id: guild.id },
-      data: { ticketNumber: { increment: 1 } },
-      select: { ticketNumber: true },
+    const activeTickets = await prisma.ticket.count({
+      where: {
+        guildId: guild.id,
+        reasonId: reason.id,
+        status: { in: ["OPEN", "CLAIMED"] },
+      },
     });
-    const number = updated.ticketNumber;
+    if (activeTickets === 0) {
+      await prisma.ticketReason.update({
+        where: { id: reason.id },
+        data: { ticketCounter: 0, ticketCycle: { increment: 1 } },
+      });
+    }
+    const updatedReason = await prisma.ticketReason.update({
+      where: { id: reason.id },
+      data: { ticketCounter: { increment: 1 } },
+      select: { ticketCounter: true, ticketCycle: true },
+    });
+    const number = updatedReason.ticketCounter;
+    const cycle = updatedReason.ticketCycle;
 
     const adminRoles = await prisma.adminRole.findMany({
       where: { guildId: guild.id },
@@ -116,16 +130,16 @@ export class TicketService {
 
     const categoryId = reason.categoryId ?? guildRow.ticketCategoryId;
     const channel = await guild.channels.create({
-      name: `${TICKET_CHANNEL_PREFIX}${number}`,
+      name: `${ticketChannelSlug(reason.label)}-${number}`,
       type: ChannelType.GuildText,
       parent: categoryId ?? undefined,
-      topic: `Ticket #${number} · ${opener.displayName}`,
+      topic: `${reason.label} #${number} · ${opener.displayName}`,
       permissionOverwrites: overwrites,
     });
 
     const embed = new EmbedBuilder()
       .setColor(EMBED_COLOR)
-      .setTitle(`Ticket #${number}`)
+      .setTitle(`${reason.label} #${number}`)
       .setDescription(
         guildRow.welcomeMessage ??
           "Bienvenido a tu ticket. Describe tu problema y espera al equipo.",
@@ -150,9 +164,11 @@ export class TicketService {
     await prisma.ticket.create({
       data: {
         number,
+        cycle,
         guildId: guild.id,
         channelId: channel.id,
         openerId: opener.id,
+        reasonId: reason.id,
         reason: reason.label,
         status: "OPEN",
       },
@@ -177,17 +193,20 @@ export class TicketService {
     return new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
         .setCustomId("ticket-close")
-        .setLabel("Cerrar")
+        .setLabel("Cerrar ticket")
+        .setEmoji("🔒")
         .setStyle(ButtonStyle.Danger)
         .setDisabled(status === "CLOSED"),
       new ButtonBuilder()
         .setCustomId("ticket-claim")
-        .setLabel("Reclamar")
-        .setStyle(ButtonStyle.Primary)
+        .setLabel(status === "CLAIMED" ? "Reclamado" : "Reclamar ticket")
+        .setEmoji(status === "CLAIMED" ? "✅" : "🤝")
+        .setStyle(ButtonStyle.Success)
         .setDisabled(status !== "OPEN"),
       new ButtonBuilder()
         .setCustomId("ticket-reopen")
-        .setLabel("Reabrir")
+        .setLabel("Reabrir ticket")
+        .setEmoji("🔓")
         .setStyle(ButtonStyle.Secondary)
         .setDisabled(status !== "CLOSED"),
     );
@@ -268,7 +287,7 @@ export class TicketService {
 
     const closeEmbed = new EmbedBuilder()
       .setColor(SUCCESS_COLOR)
-      .setTitle(`Ticket #${ticket.number} cerrado`)
+      .setTitle(`${ticket.reason ?? "Ticket"} #${ticket.number} cerrado`)
       .setDescription(
         guildRow.closeMessage ??
           "Ticket cerrado. Gracias por tu paciencia.",
@@ -283,7 +302,10 @@ export class TicketService {
 
     await channel.delete("Ticket cerrado").catch(() => undefined);
 
-    return { ok: true, message: `Ticket #${ticket.number} cerrado.` };
+    return {
+      ok: true,
+      message: `${ticket.reason ?? "Ticket"} #${ticket.number} cerrado.`,
+    };
   }
 
   async claim(
@@ -329,13 +351,16 @@ export class TicketService {
         embeds: [
           new EmbedBuilder()
             .setColor(EMBED_COLOR)
-            .setTitle(`Ticket #${ticket.number} reclamado`)
-            .setDescription(`Lo atiende <@${member.id}>`),
+            .setTitle(`${ticket.reason ?? "Ticket"} #${ticket.number} reclamado`)
+            .setDescription(`Reclamado por <@${member.id}>`),
         ],
       })
       .catch(() => undefined);
 
-    return { ok: true, message: `Ticket #${ticket.number} reclamado.` };
+    return {
+      ok: true,
+      message: `${ticket.reason ?? "Ticket"} #${ticket.number} reclamado.`,
+    };
   }
 
   async reopen(
@@ -380,11 +405,14 @@ export class TicketService {
         embeds: [
           new EmbedBuilder()
             .setColor(DANGER_COLOR)
-            .setTitle(`Ticket #${ticket.number} reabierto`),
+            .setTitle(`${ticket.reason ?? "Ticket"} #${ticket.number} reabierto`),
         ],
       })
       .catch(() => undefined);
 
-    return { ok: true, message: `Ticket #${ticket.number} reabierto.` };
+    return {
+      ok: true,
+      message: `${ticket.reason ?? "Ticket"} #${ticket.number} reabierto.`,
+    };
   }
 }

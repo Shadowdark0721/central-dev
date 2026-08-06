@@ -10,6 +10,7 @@ import {
   buildTranscriptHtml,
   buildTranscriptTxt,
   normalizeTranscriptAttachments,
+  ticketChannelSlug,
 } from "@central-dev/shared";
 import { logger } from "../../logger.js";
 
@@ -87,6 +88,8 @@ export class TranscriptService {
     } catch {
       void 0;
     }
+    const label = ticket.reason ?? "Ticket";
+    const slug = ticketChannelSlug(label);
     const html = buildTranscriptHtml({ ...ticket, openerName }, messages);
     const txt = buildTranscriptTxt({ ...ticket, openerName }, messages);
 
@@ -98,13 +101,13 @@ export class TranscriptService {
         );
         if (target?.isTextBased()) {
           await target.send({
-            content: `Transcripcion de ticket #${ticket.number}`,
+            content: `Transcripcion de ${label} #${ticket.number}`,
             files: [
               new AttachmentBuilder(Buffer.from(html, "utf8"), {
-                name: `ticket-${ticket.number}.html`,
+                name: `ticket-${slug}-${ticket.number}.html`,
               }),
               new AttachmentBuilder(Buffer.from(txt, "utf8"), {
-                name: `ticket-${ticket.number}.txt`,
+                name: `ticket-${slug}-${ticket.number}.txt`,
               }),
             ],
           });

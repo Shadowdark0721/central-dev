@@ -49,19 +49,43 @@ export async function ticketRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [requireGuildAdmin] },
     async (request) => {
       const { guildId } = request.params as { guildId: string };
-      const [open, claimed, closed, total] = await Promise.all([
-        prisma.ticket.count({
-          where: { guildId, status: "OPEN" },
-        }),
-        prisma.ticket.count({
-          where: { guildId, status: "CLAIMED" },
-        }),
-        prisma.ticket.count({
-          where: { guildId, status: "CLOSED" },
-        }),
-        prisma.ticket.count({ where: { guildId } }),
-      ]);
-      return { open, claimed, closed, total };
+      const [open, claimed, closed, total, reasons, tickets] =
+        await Promise.all([
+          prisma.ticket.count({
+            where: { guildId, status: "OPEN" },
+          }),
+          prisma.ticket.count({
+            where: { guildId, status: "CLAIMED" },
+          }),
+          prisma.ticket.count({
+            where: { guildId, status: "CLOSED" },
+          }),
+          prisma.ticket.count({ where: { guildId } }),
+          prisma.ticketReason.findMany({
+            where: { guildId },
+            orderBy: { sortOrder: "asc" },
+          }),
+          prisma.ticket.findMany({
+            where: { guildId },
+            select: { reasonId: true, number: true, status: true },
+          }),
+        ]);
+      const byReason = reasons.map((reason) => {
+        const active = tickets.filter(
+          (ticket) =>
+            ticket.reasonId === reason.id &&
+            (ticket.status === "OPEN" || ticket.status === "CLAIMED"),
+        );
+        return {
+          reasonId: reason.id,
+          label: reason.label,
+          emoji: reason.emoji,
+          counter: reason.ticketCounter,
+          open: active.length,
+          numbers: active.map((ticket) => ticket.number).sort((a, b) => a - b),
+        };
+      });
+      return { open, claimed, closed, total, byReason };
     },
   );
 
