@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { prisma } from "@central-dev/db";
+import { prisma, Prisma } from "@central-dev/db";
 import { configUpdateSchema } from "@central-dev/shared";
 import { requireGuildAdmin } from "../plugins/auth.js";
 
@@ -9,21 +9,28 @@ async function loadConfig(guildId: string) {
     update: {},
     create: { id: guildId },
   });
-  const [adminRoles, staffRoles, closeRoles] = await Promise.all([
-    prisma.adminRole.findMany({ where: { guildId } }),
-    prisma.staffRole.findMany({ where: { guildId } }),
-    prisma.closeRole.findMany({ where: { guildId } }),
-  ]);
+  const [adminRoles, staffRoles, closeRoles, applicationReviewRoles, applicationAnnounceRoles] =
+    await Promise.all([
+      prisma.adminRole.findMany({ where: { guildId } }),
+      prisma.staffRole.findMany({ where: { guildId } }),
+      prisma.closeRole.findMany({ where: { guildId } }),
+      prisma.applicationReviewRole.findMany({ where: { guildId } }),
+      prisma.applicationAnnounceRole.findMany({ where: { guildId } }),
+    ]);
   return {
     ...guild,
     adminRoleIds: adminRoles.map((role) => role.roleId),
     staffRoleIds: staffRoles.map((role) => role.roleId),
     closeRoleIds: closeRoles.map((role) => role.roleId),
+    applicationReviewRoleIds: applicationReviewRoles.map((role) => role.roleId),
+    applicationAnnounceRoleIds: applicationAnnounceRoles.map(
+      (role) => role.roleId,
+    ),
   };
 }
 
 async function syncRoleTable(
-  kind: "admin" | "staff" | "close",
+  kind: "admin" | "staff" | "close" | "applicationReview" | "applicationAnnounce",
   guildId: string,
   roleIds: string[],
 ) {
@@ -46,9 +53,27 @@ async function syncRoleTable(
     ]);
     return;
   }
+  if (kind === "close") {
+    await prisma.$transaction([
+      prisma.closeRole.deleteMany({ where: { guildId } }),
+      prisma.closeRole.createMany({
+        data: uniqueRoleIds.map((roleId) => ({ guildId, roleId })),
+      }),
+    ]);
+    return;
+  }
+  if (kind === "applicationReview") {
+    await prisma.$transaction([
+      prisma.applicationReviewRole.deleteMany({ where: { guildId } }),
+      prisma.applicationReviewRole.createMany({
+        data: uniqueRoleIds.map((roleId) => ({ guildId, roleId })),
+      }),
+    ]);
+    return;
+  }
   await prisma.$transaction([
-    prisma.closeRole.deleteMany({ where: { guildId } }),
-    prisma.closeRole.createMany({
+    prisma.applicationAnnounceRole.deleteMany({ where: { guildId } }),
+    prisma.applicationAnnounceRole.createMany({
       data: uniqueRoleIds.map((roleId) => ({ guildId, roleId })),
     }),
   ]);
@@ -76,16 +101,34 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
           .send({ error: parsed.error.issues[0]?.message ?? "Datos invalidos" });
       }
       const data = parsed.data;
-      const { adminRoleIds, staffRoleIds, closeRoleIds, ...fields } = data;
+      const {
+        adminRoleIds,
+        staffRoleIds,
+        closeRoleIds,
+        applicationReviewRoleIds,
+        applicationAnnounceRoleIds,
+        ...fields
+      } = data;
 
       if (adminRoleIds) await syncRoleTable("admin", guildId, adminRoleIds);
       if (staffRoleIds) await syncRoleTable("staff", guildId, staffRoleIds);
       if (closeRoleIds) await syncRoleTable("close", guildId, closeRoleIds);
+      if (applicationReviewRoleIds)
+        await syncRoleTable("applicationReview", guildId, applicationReviewRoleIds);
+      if (applicationAnnounceRoleIds)
+        await syncRoleTable("applicationAnnounce", guildId, applicationAnnounceRoleIds);
 
       if (Object.keys(fields).length > 0) {
+        const updateData: Record<string, unknown> = { ...fields };
+        if ("applicationQuestions" in updateData) {
+          updateData.applicationQuestions =
+            updateData.applicationQuestions === null
+              ? Prisma.DbNull
+              : (updateData.applicationQuestions as unknown[]);
+        }
         await prisma.guild.update({
           where: { id: guildId },
-          data: fields,
+          data: updateData,
         });
       }
 
