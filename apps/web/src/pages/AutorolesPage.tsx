@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import type {
   JoinRoleDTO,
@@ -178,17 +178,13 @@ export function AutorolesPage() {
         ) : (
           <div className="app-stack">
             <Field label="Mensaje activo">
-              <select
-                className="select"
-                value={activeMessageId ?? ""}
-                onChange={(event) => setActiveMessageId(event.target.value || null)}
-              >
-                {messages.map((message) => (
-                  <option key={message.id} value={message.id}>
-                    {message.embedTitle ?? "Sin titulo"} ({message.channelId})
-                  </option>
-                ))}
-              </select>
+              <div className="discord-picker">
+                <ActiveMessageSelect
+                  value={activeMessageId}
+                  onChange={setActiveMessageId}
+                  messages={messages}
+                />
+              </div>
             </Field>
 
             <NewEntryForm
@@ -283,5 +279,92 @@ function NewEntryForm({
         </Button>
       </div>
     </Card>
+  );
+}
+
+function ActiveMessageSelect({
+  value,
+  onChange,
+  messages,
+}: {
+  value: string | null;
+  onChange: (value: string | null) => void;
+  messages: ReactionRoleMessageDTO[];
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const el = triggerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const maxHeight = Math.max(160, Math.min(360, window.innerHeight - rect.bottom - 8));
+      setPos({ top: rect.bottom + 6, left: rect.left, width: rect.width, maxHeight });
+    };
+    measure();
+    const onDoc = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      window.removeEventListener("scroll", measure, true);
+    };
+  }, [open]);
+
+  const current = messages.find((m) => m.id === value);
+
+  return (
+    <div ref={ref} className="discord-picker">
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={`discord-picker__trigger ${open ? "discord-picker__trigger--open" : ""}`}
+      >
+        <span className="discord-picker__leading-icon">#</span>
+        <span className="discord-picker__trigger-name">
+          {current?.embedTitle ?? "Sin titulo"}
+        </span>
+        <span className="discord-picker__trigger-type">Mensaje</span>
+        <span className="discord-picker__caret" aria-hidden>v</span>
+      </button>
+      {open && pos && (
+        <div
+          className="discord-picker__dropdown liquid-glass liquid-glass--before"
+          style={{ top: pos.top, left: pos.left, width: pos.width }}
+        >
+          <div className="discord-picker__scroll" style={{ maxHeight: pos.maxHeight }}>
+            <div className="discord-picker__group">
+              <p className="discord-picker__group-label">MENSAJES</p>
+              {messages.map((message) => (
+                <button
+                  key={message.id}
+                  type="button"
+                  onClick={() => {
+                    onChange(message.id);
+                    setOpen(false);
+                  }}
+                  className={`discord-picker__option ${message.id === value ? "discord-picker__option--active" : ""}`}
+                >
+                  <span className="discord-picker__leading-icon">#</span>
+                  <span className="discord-picker__option-name">
+                    {message.embedTitle ?? "Sin titulo"}
+                  </span>
+                  {message.id === value && (
+                    <span className="discord-picker__option-check">ok</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

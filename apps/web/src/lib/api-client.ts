@@ -2,10 +2,137 @@ interface ApiErrorBody {
   error?: string;
 }
 
+interface PreviewChannels {
+  channels: Array<{ id: string; name: string; type: string; parentId?: string | null; parentName?: string | null }>;
+  roles: Array<{ id: string; name: string; color: number; managed?: boolean }>;
+}
+
+function previewGuildId(): string {
+  if (typeof window === "undefined") return "0";
+  return window.location.pathname.match(/\/g\/(\d+)/)?.[1] ?? "123456789012345678";
+}
+
+function previewResources(): PreviewChannels {
+  const guildId = previewGuildId();
+  return {
+    channels: [
+      { id: "1111111", name: "General", type: "text", parentId: "1000000", parentName: "Texto" },
+      { id: "1111112", name: "Bienvenidas", type: "text", parentId: "1000000", parentName: "Texto" },
+      { id: "1111113", name: "Anuncios", type: "news", parentId: "1000000", parentName: "Texto" },
+      { id: "1111114", name: "General", type: "voice", parentId: "1000001", parentName: "Voces" },
+      { id: "1111115", name: "Sala 1", type: "voice", parentId: "1000001", parentName: "Voces" },
+      { id: "1000000", name: "Texto", type: "category" },
+      { id: "1000001", name: "Voces", type: "category" },
+      { id: "1000002", name: "Tickets", type: "category" },
+      { id: "1000003", name: "Staff", type: "category" },
+      { id: "2000000", name: "abrir-ticket", type: "text", parentId: "1000002", parentName: "Tickets" },
+      { id: "2000001", name: "cerrar-ticket", type: "text", parentId: "1000002", parentName: "Tickets" },
+      { id: "2000002", name: "transcripciones", type: "text", parentId: "1000003", parentName: "Staff" },
+      { id: "3000000", name: "logs", type: "forum" },
+    ].map((c) => ({ ...c, position: 0 })),
+    roles: [
+      { id: "r-mod", name: "Moderador", color: 0xef4444 },
+      { id: "r-admin", name: "Admin", color: 0xdc2626 },
+      { id: "r-staff", name: "Staff", color: 0x16a34a },
+      { id: "r-vip", name: "VIP", color: 0xeab308 },
+      { id: "r-bot", name: "Central Dev", color: 0x6366f1, managed: true },
+      { id: "r-youtube", name: "YouTube", color: 0xef4444, managed: true },
+    ].map((r) => ({ ...r, position: 0 })),
+  };
+}
+
+function isPreview(): boolean {
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).has("preview");
+}
+
+function previewJson(path: string): unknown | undefined {
+  if (!isPreview()) return undefined;
+  const guildId = previewGuildId();
+  const r = previewResources();
+
+  if (path === "/api/me") {
+    return { sub: "0", username: "preview", avatar: null, guilds: [{ id: guildId, name: "Servidor de Prueba", icon: null, botReady: true, botCanManage: true }] };
+  }
+  const configMatch = path.match(/^\/api\/guilds\/([^/]+)\/config$/);
+  if (configMatch) {
+    return {
+      guildId: configMatch[1]!,
+      panelChannelId: "2000000",
+      panelMessageId: "msg-1",
+      ticketCategoryId: "1000002",
+      transcriptChannelId: "2000002",
+      adminRoleIds: ["r-mod", "r-admin"],
+      welcomeMessage: "Bienvenido, un staff te atendera pronto.",
+      closeMessage: "Tu ticket fue cerrado.",
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/resources$/)) {
+    return r;
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/autorole$/)) {
+    return { enabled: true, roleId: "r-staff" };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/reaction-messages$/)) {
+    return [
+      { id: "m-1", embedTitle: "Selecciona tus roles", channelId: "2000000" },
+    ];
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/reaction-messages\/[^/]+\/entries$/)) {
+    return [
+      { id: "e-1", emoji: "1️⃣", roleId: "r-vip" },
+      { id: "e-2", emoji: "2️⃣", roleId: "r-staff" },
+    ];
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/tickets\/summary$/)) {
+    return { open: 7, claimed: 2, closed: 41, total: 50 };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/tickets$/)) {
+    return {
+      items: [
+        { id: "t-1", number: 41, reason: "Soporte general", openerId: "u-1", status: "OPEN", createdAt: new Date().toISOString() },
+        { id: "t-2", number: 40, reason: "Reporte", openerId: "u-2", status: "CLAIMED", createdAt: new Date().toISOString() },
+        { id: "t-3", number: 39, reason: "Duda", openerId: "u-3", status: "CLOSED", createdAt: new Date().toISOString() },
+      ],
+      total: 3,
+      page: 1,
+      pageSize: 25,
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/tickets\/[^/]+$/)) {
+    return {
+      id: "t-1", number: 41, reason: "Soporte general", openerId: "u-1", status: "OPEN",
+      createdAt: new Date().toISOString(),
+      messages: [
+        { id: "tm-1", authorId: "u-1", content: "Hola, tengo un problema", sentAt: new Date().toISOString() },
+        { id: "tm-2", authorId: "u-99", content: "Ya te ayudo", sentAt: new Date().toISOString() },
+      ],
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/transcripts$/)) {
+    return { items: [], total: 0 };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/reasons$/)) {
+    return [
+      { id: "re-1", label: "Soporte", emoji: "🛠", enabled: true, sortOrder: 0, description: "Ayuda general", roleId: "r-mod", categoryId: "1000002" },
+      { id: "re-2", label: "Reporte", emoji: "🚨", enabled: true, sortOrder: 1, description: "Reportar jugador", roleId: "r-admin", categoryId: "1000002" },
+    ];
+  }
+  return undefined;
+}
+
 async function request<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
+  const mocked = previewJson(path);
+  if (mocked !== undefined) {
+    if (init?.method && init.method !== "GET") {
+      return mocked as T;
+    }
+    return mocked as T;
+  }
+
   const res = await fetch(path, {
     credentials: "include",
     headers: {

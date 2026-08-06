@@ -15,11 +15,22 @@ const TYPE_ICON: Record<string, string> = {
   directory: "d",
 };
 
+const TYPE_LABEL: Record<string, string> = {
+  text: "Texto",
+  voice: "Voz",
+  category: "Categoria",
+  news: "Anuncios",
+  forum: "Foro",
+  stage: "Escenario",
+  directory: "Directorio",
+};
+
 interface DiscordPickerBaseProps {
   guildId: string;
   kind: "channel" | "role";
   placeholder?: string;
   channelTypes?: string[];
+  emptyLabel?: string;
 }
 
 type DiscordPickerProps = DiscordPickerBaseProps &
@@ -57,23 +68,32 @@ function colorHex(color: number): string {
   return `#${color.toString(16).padStart(6, "0")}`;
 }
 
+let pickerSeq = 0;
+function nextPickerId(): string {
+  pickerSeq += 1;
+  return `lg-dp-${pickerSeq}`;
+}
+
 export function DiscordPicker(props: DiscordPickerProps) {
-  const { guildId, kind, placeholder, channelTypes } = props;
+  const { guildId, kind, placeholder, channelTypes, emptyLabel } = props;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [pos, setPos] = useState<DropdownPos | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const idRef = useRef<string | null>(null);
+  if (idRef.current === null) idRef.current = nextPickerId();
+  const pickerId = idRef.current;
   const { resources, error } = useGuildResources(guildId);
 
   const measure = useCallback(() => {
-    const el = inputRef.current;
+    const el = triggerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const spaceBelow = window.innerHeight - rect.bottom - 8;
-    const maxHeight = Math.max(120, spaceBelow);
+    const maxHeight = Math.max(160, Math.min(360, spaceBelow));
     setPos({
-      top: rect.bottom + 4,
+      top: rect.bottom + 6,
       left: rect.left,
       width: rect.width,
       maxHeight,
@@ -85,7 +105,7 @@ export function DiscordPicker(props: DiscordPickerProps) {
       const root = rootRef.current;
       const target = event.target as Node;
       if (root && !root.contains(target)) {
-        const dropdown = document.getElementById("lg-discord-picker-dropdown");
+        const dropdown = document.getElementById(`${pickerId}-dropdown`);
         if (dropdown && dropdown.contains(target)) return;
         setOpen(false);
       }
@@ -93,11 +113,16 @@ export function DiscordPicker(props: DiscordPickerProps) {
     const onScroll = () => {
       if (open) measure();
     };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && open) setOpen(false);
+    };
     document.addEventListener("mousedown", onDocClick);
     window.addEventListener("scroll", onScroll, true);
+    document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("mousedown", onDocClick);
       window.removeEventListener("scroll", onScroll, true);
+      document.removeEventListener("keydown", onKey);
     };
   }, [open, measure]);
 
@@ -107,24 +132,33 @@ export function DiscordPicker(props: DiscordPickerProps) {
 
   const openDropdown = () => {
     measure();
-    setOpen(true);
+    setOpen((value) => !value);
+    setQuery("");
   };
+
+  const allPool = useMemo<Pickable[]>(() => {
+    if (!resources) return [];
+    if (kind === "role") return resources.roles;
+    return resources.channels;
+  }, [resources, kind]);
 
   const pool = useMemo<Pickable[]>(() => {
     if (!resources) return [];
     if (kind === "role") {
-      return resources.roles.filter((role) => !role.name.includes("@everyone"));
+      return (allPool as GuildRoleInfo[]).filter(
+        (role) => !role.name.includes("@everyone"),
+      );
     }
-    return resources.channels.filter((channel) =>
+    return (allPool as GuildChannelInfo[]).filter((channel) =>
       channelTypes ? channelTypes.includes(channel.type) : true,
     );
-  }, [resources, kind, channelTypes]);
+  }, [allPool, kind, channelTypes]);
 
   const byId = useMemo(() => {
     const map = new Map<string, Pickable>();
-    for (const item of pool) map.set(item.id, item);
+    for (const item of allPool) map.set(item.id, item);
     return map;
-  }, [pool]);
+  }, [allPool]);
 
   const selectedIds = useMemo(
     () => (props.multiple ? props.value : props.value ? [props.value] : []),
@@ -141,20 +175,16 @@ export function DiscordPicker(props: DiscordPickerProps) {
   const filteredChannels = useMemo(() => {
     if (kind !== "channel") return [] as GuildChannelInfo[];
     if (!queryLower) return pool as GuildChannelInfo[];
-    return (pool as GuildChannelInfo[]).filter(
-      (item) =>
-        item.name.toLowerCase().includes(queryLower) ||
-        item.id.includes(queryLower),
+    return (pool as GuildChannelInfo[]).filter((item) =>
+      item.name.toLowerCase().includes(queryLower),
     );
   }, [kind, pool, queryLower]);
 
   const filteredRoles = useMemo(() => {
     if (kind !== "role") return [] as GuildRoleInfo[];
     if (!queryLower) return pool as GuildRoleInfo[];
-    return (pool as GuildRoleInfo[]).filter(
-      (item) =>
-        item.name.toLowerCase().includes(queryLower) ||
-        item.id.includes(queryLower),
+    return (pool as GuildRoleInfo[]).filter((item) =>
+      item.name.toLowerCase().includes(queryLower),
     );
   }, [kind, pool, queryLower]);
 
@@ -201,62 +231,68 @@ export function DiscordPicker(props: DiscordPickerProps) {
         ? props.value.filter((value) => value !== id)
         : [...props.value, id];
       props.onChange(next);
-      setQuery("");
     } else {
       props.onChange(id);
       setOpen(false);
-      setQuery("");
     }
   };
 
   const showDropdown = open && pos;
+  const singleSelected = !props.multiple ? selectedItems[0] : undefined;
+  const displayTrigger =
+    emptyLabel ??
+    placeholder ??
+    (kind === "channel" ? "Seleccionar canal" : "Seleccionar rol");
 
   return (
     <div ref={rootRef} className="discord-picker">
-      <div className="discord-picker__field">
-        <span className="discord-picker__icon" aria-hidden>
-          {kind === "role" ? "r" : "#"}
-        </span>
-        <input
-          ref={inputRef}
-          value={props.multiple ? query : props.value}
-          onChange={(event) => {
-            if (props.multiple) {
-              setQuery(event.target.value);
-            } else {
-              props.onChange(event.target.value);
-            }
-          }}
-          onFocus={openDropdown}
-          onClick={openDropdown}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              const target =
-                kind === "channel" ? filteredChannels[0] : filteredRoles[0];
-              if (target) toggle(target.id);
-              else if (props.multiple) {
-                const manual = query.trim();
-                if (manual) {
-                  props.onChange([...props.value, manual]);
-                  setQuery("");
-                }
-              }
-            }
-            if (event.key === "Escape") setOpen(false);
-          }}
-          placeholder={
-            placeholder ?? (kind === "channel" ? "Elegir canal..." : "Elegir rol...")
-          }
-          className="discord-picker__input"
-        />
-        {props.multiple && (
-          <span className="discord-picker__hint">Enter para agregar</span>
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={openDropdown}
+        className={`discord-picker__trigger ${open ? "discord-picker__trigger--open" : ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+      >
+        {singleSelected ? (
+          <>
+            <Leading item={singleSelected} kind={kind} />
+            <span className="discord-picker__trigger-name">
+              {singleSelected.name}
+            </span>
+            <span className="discord-picker__trigger-type">
+              {kind === "channel"
+                ? TYPE_LABEL[(singleSelected as GuildChannelInfo).type] ??
+                  (singleSelected as GuildChannelInfo).type
+                : (singleSelected as GuildRoleInfo).managed
+                  ? "Bot"
+                  : "Rol"}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="discord-picker__trigger-placeholder">
+              {displayTrigger}
+            </span>
+            <span className="discord-picker__caret" aria-hidden>
+              v
+            </span>
+          </>
         )}
-      </div>
+        {singleSelected && (
+          <span className="discord-picker__caret" aria-hidden>
+            v
+          </span>
+        )}
+      </button>
 
-      {selectedItems.length > 0 && (
+      {props.multiple && (
         <div className="discord-picker__chips">
+          {selectedItems.length === 0 && !hasUnknown && (
+            <span className="discord-picker__hint">
+              {displayTrigger}
+            </span>
+          )}
           {selectedItems.map((item) => (
             <Chip
               key={item.id}
@@ -265,50 +301,55 @@ export function DiscordPicker(props: DiscordPickerProps) {
               onRemove={() => toggle(item.id)}
             />
           ))}
-        </div>
-      )}
-      {hasUnknown && (
-        <div className="discord-picker__chips">
-          {selectedIds
-            .filter((id) => !byId.has(id))
-            .map((id) => (
-              <span key={id} className="chip">
-                <span className="text-mono">{id}</span>
-                <button
-                  type="button"
-                  onClick={() => toggle(id)}
-                  aria-label="Quitar"
-                  style={{
-                    background: "transparent",
-                    border: 0,
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                  }}
-                >
-                  x
-                </button>
-              </span>
-            ))}
+          {hasUnknown &&
+            selectedIds
+              .filter((id) => !byId.has(id))
+              .map((id) => (
+                <span key={id} className="chip">
+                  <span className="text-mono">{id}</span>
+                  <button
+                    type="button"
+                    onClick={() => toggle(id)}
+                    aria-label="Quitar"
+                    className="discord-picker__chip-x"
+                  >
+                    x
+                  </button>
+                </span>
+              ))}
         </div>
       )}
 
       {showDropdown && (
         <div
-          id="lg-discord-picker-dropdown"
+          id={`${pickerId}-dropdown`}
           className="discord-picker__dropdown liquid-glass liquid-glass--before"
           style={{ top: pos.top, left: pos.left, width: pos.width }}
+          role="listbox"
         >
+          <div className="discord-picker__search">
+            <span aria-hidden>#</span>
+            <input
+              autoFocus
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={
+                kind === "channel" ? "Buscar canal..." : "Buscar rol..."
+              }
+              className="discord-picker__search-input"
+            />
+          </div>
           <div
             className="discord-picker__scroll"
             style={{ maxHeight: pos.maxHeight }}
           >
             {error && !resources && (
               <p className="discord-picker__empty discord-picker__empty--warn">
-                {error}. Escribi el ID manualmente o fija que el bot este online.
+                {error}. Verifica que el bot este online.
               </p>
             )}
             {!resources && !error && (
-              <p className="discord-picker__empty">Cargando canales y roles...</p>
+              <p className="discord-picker__empty">Cargando...</p>
             )}
             {resources &&
               (kind === "channel" ? filteredChannels : filteredRoles).length === 0 && (
@@ -318,7 +359,7 @@ export function DiscordPicker(props: DiscordPickerProps) {
               channelGroups.map((group) => (
                 <GroupRow
                   key={group.label}
-                  label={group.label}
+                  label={group.label.toUpperCase()}
                   items={group.items}
                   selectedIds={selectedIds}
                   kind="channel"
@@ -329,7 +370,7 @@ export function DiscordPicker(props: DiscordPickerProps) {
               roleGroups.map((group) => (
                 <GroupRow
                   key={group.label}
-                  label={group.label}
+                  label={group.label.toUpperCase()}
                   items={group.items}
                   selectedIds={selectedIds}
                   kind="role"
@@ -382,10 +423,11 @@ function GroupRow({
             type="button"
             onClick={() => onToggle(item.id)}
             className={`discord-picker__option ${selected ? "discord-picker__option--active" : ""}`}
+            role="option"
+            aria-selected={selected}
           >
             <Leading item={item} kind={kind} />
             <span className="discord-picker__option-name">{item.name}</span>
-            <span className="discord-picker__option-id text-mono">{item.id}</span>
             {selected && <span className="discord-picker__option-check">ok</span>}
           </button>
         );
@@ -407,28 +449,16 @@ function Chip({
     <span className="chip chip--accent">
       {kind === "role" && item.color ? (
         <span
-          style={{
-            width: 8,
-            height: 8,
-            borderRadius: "50%",
-            background: colorHex(item.color),
-            display: "inline-block",
-          }}
+          className="discord-picker__chip-dot"
+          style={{ background: colorHex(item.color) }}
         />
       ) : null}
-      <span style={{ maxWidth: 192, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        {item.name}
-      </span>
+      <span className="discord-picker__chip-name">{item.name}</span>
       <button
         type="button"
         onClick={onRemove}
         aria-label="Quitar"
-        style={{
-          background: "transparent",
-          border: 0,
-          color: "var(--text-muted)",
-          cursor: "pointer",
-        }}
+        className="discord-picker__chip-x"
       >
         x
       </button>
@@ -438,47 +468,18 @@ function Chip({
 
 function Leading({ item, kind }: { item: DisplayItem; kind: "channel" | "role" }) {
   if (kind === "role") {
-    if (item.color) {
-      return (
-        <span
-          style={{
-            width: 12,
-            height: 12,
-            borderRadius: "50%",
-            flex: "none",
-            background: colorHex(item.color),
-          }}
-        />
-      );
-    }
     return (
       <span
+        className="discord-picker__leading-dot"
         style={{
-          width: 12,
-          height: 12,
-          borderRadius: "50%",
-          flex: "none",
-          background: "rgba(255, 255, 255, 0.15)",
+          background: item.color ? colorHex(item.color) : "rgba(255, 255, 255, 0.18)",
         }}
       />
     );
   }
   const icon = item.type ? TYPE_ICON[item.type] : "#";
   return (
-    <span
-      style={{
-        width: 22,
-        height: 22,
-        flex: "none",
-        borderRadius: 6,
-        background: "transparent",
-        display: "grid",
-        placeItems: "center",
-        fontSize: 12,
-        fontWeight: 700,
-        color: "var(--text-faint)",
-      }}
-    >
+    <span className="discord-picker__leading-icon">
       {icon}
     </span>
   );
