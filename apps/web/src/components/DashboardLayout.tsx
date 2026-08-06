@@ -6,6 +6,7 @@ import { DiscordUser } from "./DiscordUser";
 const TICKETS_NAV = [
   { to: "", label: "Inicio", end: true, key: "home" },
   { to: "tickets", label: "Tickets", end: false, key: "tickets" },
+  { to: "postulaciones", label: "Postulaciones", end: false, key: "postulaciones" },
   { to: "transcripts", label: "Transcripciones", end: false, key: "transcripts" },
   { to: "config", label: "Configuracion", end: false, key: "config" },
 ] as const;

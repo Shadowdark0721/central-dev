@@ -66,9 +66,101 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
       adminRoleIds: ["r-mod", "r-admin"],
       staffRoleIds: ["r-staff"],
       closeRoleIds: ["r-mod"],
+      announcementChannelId: "1111113",
+      applicationRoleId: "r-staff",
+      applicationQuestions: [
+        { label: "Por que quieres ser staff?", placeholder: "Cuentanos tu motivacion", required: true, maxLength: 1024 },
+        { label: "Cuanta experiencia tienes?", placeholder: "Anos o proyectos", required: true, maxLength: 1024 },
+        { label: "Horario disponible", placeholder: null, required: false, maxLength: 256 },
+      ],
+      applicationAcceptImageUrl: "https://example.com/aceptado.png",
+      applicationRejectImageUrl: "https://example.com/rechazado.png",
+      applicationReviewRoleIds: ["r-mod"],
+      applicationAnnounceRoleIds: ["r-admin"],
       welcomeMessage: "Bienvenido, un staff te atendera pronto.",
       closeMessage: "Tu ticket fue cerrado.",
     };
+  }
+  const applicationsMatch = path.match(/^\/api\/guilds\/[^/]+\/applications$/);
+  if (applicationsMatch) {
+    if (method === "POST" && path.endsWith("/announce")) {
+      return { ok: true, total: 2, assigned: 2, dmSent: 2, announced: 2 };
+    }
+    if (method === "POST" && path.endsWith("/terminate")) {
+      return { ok: true, total: 1, dmSent: 1 };
+    }
+    return {
+      items: [
+        {
+          id: "app-1",
+          guildId,
+          ticketId: "t-1",
+          userId: "111111111111111111",
+          userName: "Alice",
+          userAvatarUrl: null,
+          reasonId: "re-app",
+          reasonLabel: "Postulacion",
+          answers: [
+            { label: "Por que quieres ser staff?", answer: "Quiero ayudar a la comunidad y moderar los canales." },
+            { label: "Cuanta experiencia tienes?", answer: "He moderado dos servidores durante un ano." },
+          ],
+          status: "PENDING",
+          decidedById: null,
+          decidedAt: null,
+          announced: false,
+          notified: false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        {
+          id: "app-2",
+          guildId,
+          ticketId: "t-2",
+          userId: "222222222222222222",
+          userName: "Bob",
+          userAvatarUrl: null,
+          reasonId: "re-app",
+          reasonLabel: "Postulacion",
+          answers: [
+            { label: "Por que quieres ser staff?", answer: "Me gusta el servidor y quiero colaborar." },
+          ],
+          status: "ACCEPTED",
+          decidedById: "r-mod",
+          decidedAt: new Date().toISOString(),
+          announced: false,
+          notified: false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        {
+          id: "app-3",
+          guildId,
+          ticketId: "t-3",
+          userId: "333333333333333333",
+          userName: "Carol",
+          userAvatarUrl: null,
+          reasonId: "re-app",
+          reasonLabel: "Postulacion",
+          answers: [
+            { label: "Por que quieres ser staff?", answer: "Sin experiencia previa." },
+          ],
+          status: "REJECTED",
+          decidedById: "r-mod",
+          decidedAt: new Date().toISOString(),
+          announced: false,
+          notified: false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+      total: 3,
+    };
+  }
+  const applicationDecide = path.match(
+    /^\/api\/guilds\/[^/]+\/applications\/[^/]+\/decide$/,
+  );
+  if (applicationDecide) {
+    return { ok: true };
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/resources$/)) {
     return r;
