@@ -1,19 +1,21 @@
 # Handoff
 
 ## Objetivo
-Postulacion staff: formulario en texto + mention; Otro al final del panel.
+Postulacion: aprobar/rechazar sin ID (detectar canal) + context menus Apps.
 
 ## Estado
-- En `main` / Render **live** (`7a3a253`): al abrir ticket de postulacion el bot etiqueta al opener y pega `STAFF_MODERATOR_APPLICATION_FORM` (sin modal).
-- Controles claim/close tambien se envian en tickets de postulacion.
-- Supabase: orden Soporte..Verificacion, Postulacion (4), Otro (5).
-- Hay que **sincronizar el panel** en el dashboard para que Discord muestre el orden nuevo.
+- Codigo listo: `decideByChannel`, slash sin option id, Apps Message: Aprobar/Rechazar/Anunciar.
+- Al abrir ticket de postulacion se crea `Application` PENDING.
+- Pendiente commit+push y Render (deployCommands al boot registra menus).
 
 ## Archivos en vuelo
-Ninguno.
+- `apps/bot/src/commands/application.ts`, `commands/index.ts`
+- `apps/bot/src/modules/applications/ApplicationService.ts`
+- `apps/bot/src/modules/tickets/TicketService.ts`
+- `memory.md`, `handoff.md`
 
 ## Intentos fallidos
-Ninguno.
+- TS2345 en events: execute tipado solo Message; ampliado a union User|Message.
 
 ## Siguiente paso
-Sync panel desde dashboard; probar abrir "Postulacion a staff" en prod.
+Push main; tras live probar Apps > Aprobar/Rechazar en canal de postulacion.

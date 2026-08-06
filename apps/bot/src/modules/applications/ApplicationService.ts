@@ -350,6 +350,53 @@ export class ApplicationService {
     });
   }
 
+  async decideByChannel(
+    channelId: string,
+    decision: "approve" | "reject",
+    actorId: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const ticket = await prisma.ticket.findUnique({
+      where: { channelId },
+    });
+    if (!ticket) {
+      return { ok: false, message: "Este canal no es un ticket." };
+    }
+
+    let application = await prisma.application.findUnique({
+      where: { ticketId: ticket.id },
+    });
+
+    if (!application) {
+      const reason = ticket.reasonId
+        ? await prisma.ticketReason.findUnique({
+            where: { id: ticket.reasonId },
+          })
+        : null;
+      const looksLikeApplication =
+        reason?.isApplication === true ||
+        (ticket.reason ?? "").toLowerCase().includes("postul");
+      if (!looksLikeApplication) {
+        return {
+          ok: false,
+          message: "Este ticket no es una postulacion.",
+        };
+      }
+      application = await prisma.application.create({
+        data: {
+          guildId: ticket.guildId,
+          ticketId: ticket.id,
+          userId: ticket.openerId,
+          reasonId: ticket.reasonId,
+          reasonLabel: ticket.reason ?? "Postulacion",
+          answers: [] as unknown as Prisma.InputJsonValue,
+          status: "PENDING",
+        },
+      });
+    }
+
+    return this.decide(application.id, decision, actorId);
+  }
+
   async decide(
     applicationId: string,
     decision: "approve" | "reject",

@@ -199,6 +199,19 @@ export class TicketService {
     });
 
     if (reason.isApplication && this.applicationService) {
+      await prisma.application.upsert({
+        where: { ticketId: ticket.id },
+        update: {},
+        create: {
+          guildId: guild.id,
+          ticketId: ticket.id,
+          userId: opener.id,
+          reasonId: reason.id,
+          reasonLabel: reason.label,
+          answers: [] as never,
+          status: "PENDING",
+        },
+      });
       await this.applicationService.start(
         guild,
         channel,

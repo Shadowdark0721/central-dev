@@ -10,7 +10,11 @@ import {
 } from "./ticket.js";
 import { autoroleCommands } from "./autorole.js";
 import { setupCommands } from "./setup.js";
-import { applicationCommands } from "./application.js";
+import {
+  applicationCommands,
+  applicationContextMenus,
+  type ApplicationContextMenuHandler,
+} from "./application.js";
 
 export interface CommandHandler {
   name: string;
@@ -18,7 +22,9 @@ export interface CommandHandler {
   execute: (interaction: ChatInputCommandInteraction) => Promise<void>;
 }
 
-export type ContextMenuHandler = TicketContextMenuHandler;
+export type ContextMenuHandler =
+  | TicketContextMenuHandler
+  | ApplicationContextMenuHandler;
 
 export const commands = new Map<string, CommandHandler>();
 
@@ -33,4 +39,5 @@ for (const command of [
 
 export const contextMenuCommands: ContextMenuHandler[] = [
   ...ticketContextMenus,
+  ...applicationContextMenus,
 ];
