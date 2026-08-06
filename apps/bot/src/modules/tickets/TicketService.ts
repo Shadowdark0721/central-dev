@@ -19,12 +19,16 @@ import {
   ticketChannelSlug,
 } from "@central-dev/shared";
 import type { TranscriptService } from "./TranscriptService.js";
+import type { ApplicationService } from "../applications/ApplicationService.js";
 import { logger } from "../../logger.js";
 
 export type ReplyFn = (content: string) => Promise<unknown>;
 
 export class TicketService {
-  constructor(private transcriptService?: TranscriptService) {}
+  constructor(
+    private transcriptService?: TranscriptService,
+    private applicationService?: ApplicationService,
+  ) {}
 
   async ensureGuild(guildId: string) {
     return prisma.guild.upsert({
@@ -172,9 +176,8 @@ export class TicketService {
       ...(ping ? { content: ping } : {}),
       embeds: [embed],
     });
-    await channel.send({ components: [this.buildControls("OPEN")] });
 
-    await prisma.ticket.create({
+    const ticket = await prisma.ticket.create({
       data: {
         number,
         cycle,
@@ -186,6 +189,16 @@ export class TicketService {
         status: "OPEN",
       },
     });
+
+    if (reason.isApplication && this.applicationService) {
+      await this.applicationService.start(guild, channel, {
+        id: ticket.id,
+        number,
+        label: reason.label,
+      });
+    } else {
+      await channel.send({ components: [this.buildControls("OPEN")] });
+    }
 
     await prisma.auditLog
       .create({

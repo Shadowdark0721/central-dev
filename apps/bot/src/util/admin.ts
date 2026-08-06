@@ -35,3 +35,23 @@ export async function canCloseTicket(member: GuildMember): Promise<boolean> {
   });
   return closeRoles.some((role) => member.roles.cache.has(role.roleId));
 }
+
+export async function canReviewApplications(
+  member: GuildMember,
+): Promise<boolean> {
+  if (await isGuildAdmin(member)) return true;
+  const roles = await prisma.applicationReviewRole.findMany({
+    where: { guildId: member.guild.id },
+  });
+  return roles.some((role) => member.roles.cache.has(role.roleId));
+}
+
+export async function canAnnounceApplications(
+  member: GuildMember,
+): Promise<boolean> {
+  if (await isGuildAdmin(member)) return true;
+  const roles = await prisma.applicationAnnounceRole.findMany({
+    where: { guildId: member.guild.id },
+  });
+  return roles.some((role) => member.roles.cache.has(role.roleId));
+}

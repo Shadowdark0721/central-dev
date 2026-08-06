@@ -12,6 +12,7 @@ import { prisma } from "@central-dev/db";
 import { commands } from "../commands/index.js";
 import { isGuildAdmin, canClaimTicket, canCloseTicket } from "../util/admin.js";
 import {
+  applicationService,
   joinRoleService,
   panelService,
   reactionRoleService,
@@ -66,6 +67,17 @@ export function registerEvents(client: Client): void {
 
       if (interaction.isButton()) {
         const customId = interaction.customId;
+        if (customId.startsWith("application-start:")) {
+          if (
+            !interaction.inGuild() ||
+            !interaction.member ||
+            !interaction.channel?.isTextBased()
+          ) {
+            return;
+          }
+          await applicationService.onStart(interaction);
+          return;
+        }
         if (
           customId === "ticket-close" ||
           customId === "ticket-close-confirm" ||
@@ -162,6 +174,16 @@ export function registerEvents(client: Client): void {
           }
           const result = await ticketService.reopen(channel, member);
           await interaction.editReply({ content: result.message });
+        }
+        return;
+      }
+
+      if (interaction.isModalSubmit()) {
+        if (interaction.customId.startsWith("application-form:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await applicationService.onSubmit(interaction);
         }
         return;
       }

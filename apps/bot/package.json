@@ -10,6 +10,7 @@
     "./sync": "./dist/sync.js",
     "./setup": "./dist/setup.js",
     "./autoroles": "./dist/autoroles.js",
+    "./applications": "./dist/applications.js",
     "./clientStore": "./dist/clientStore.js",
     "./guildResources": "./dist/guildResources.js"
   },
