@@ -53,7 +53,7 @@ export function TranscriptsPage() {
               </div>
               {ticket.transcriptUrl ? (
                 <a
-                  href={`/api${ticket.transcriptUrl}`}
+                  href={ticket.transcriptUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-400"

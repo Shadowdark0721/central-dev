@@ -54,7 +54,7 @@ export function TicketDetailPage() {
 
       {ticket.transcriptUrl && ticket.status === "CLOSED" && (
         <a
-          href={`/api${ticket.transcriptUrl}`}
+          href={ticket.transcriptUrl}
           target="_blank"
           rel="noreferrer"
           className="mt-4 inline-flex items-center gap-2 rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-400"

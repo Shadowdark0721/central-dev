@@ -139,7 +139,7 @@ export class TicketService {
 
     const ping = pingRoles.map((roleId) => `<@&${roleId}>`).join(" ");
     await channel.send({
-      content: ping,
+      ...(ping ? { content: ping } : {}),
       embeds: [embed],
     });
 

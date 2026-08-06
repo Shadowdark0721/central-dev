@@ -4,27 +4,36 @@ Decisiones estables. Sin secretos. Se actualiza solo con cambios estables.
 
 ## Stack
 
-- Monorepo pnpm: `apps/bot` (discord.js), `apps/api` (Fastify), `apps/web` (React+Vite+Tailwind), `packages/db` (Prisma), `packages/shared`.
+- Monorepo pnpm: `apps/bot` (discord.js v14.27), `apps/api` (Fastify v5.11), `apps/web` (React 19 + Vite 7 + Tailwind 4), `packages/db` (Prisma 6.19), `packages/shared` (constantes, DTOs, zod, transcript HTML).
 - TypeScript estricto, ESM, Node 24.
 - Base de datos: Prisma 6 con `prisma.config.ts`. SQLite en dev local, Supabase/Postgres en produccion.
-- Discord: discord.js v14. Intents: Guilds, GuildMessages, MessageContent (privilegiado), GuildMembers (privilegiado), GuildMessageReactions.
-- Auth dashboard: Discord OAuth2 scopes `identify` + `guilds` (sin email).
+- Discord: discord.js v14. Intents: Guilds, GuildMessages, MessageContent (privilegiado), GuildMembers (privilegiado), GuildMessageReactions. Partial de Message/Channel/Reaction/User.
+- Auth dashboard: Discord OAuth2 scopes `identify` + `guilds` (sin email). Sesion JWT en cookie httpOnly (jose, 1h). Admin = permiso ManageGuild/Admin en el servidor, o `ADMIN_ROLE_IDS`.
+- Logs: pino.
 
 ## Convenciones del workspace
 
 - `packages/db` usa `prisma.config.ts` (no clave `prisma` en package.json). El `.env` vive en la raiz y se carga desde la config.
-- `.npmrc` con `ignore-scripts=true` (regla pnpm-only): `prisma generate` se corre manual con `pnpm --filter @central-dev/db exec prisma generate`.
+- `.npmrc` con `ignore-scripts=true` (regla pnpm-only): `prisma generate` se corre manual con `pnpm db:generate`.
 - Prohibido comentarios en codigo y emojis (regla no-comments-no-emoji). Prohibido npm/yarn, solo pnpm.
-- Commits con humor, sin emojis, push a main al llegar el siguiente mensaje (git-phase-commits).
-- Secretos solo en `.env` (gitignore) y env vars de Render. Gitleaks en pre-commit.
+- Commits con humor, sin emojis, push a main al llegar el siguiente mensaje (git-phase-commits). Hook pre-commit con gitleaks en `.githooks/` (`core.hooksPath` configurado; el hook no-op si gitleaks no esta instalado).
+- Secretos solo en `.env` (gitignore) y env vars de Render.
+- `ADMIN_ROLE_IDS` (env) acepta IDs de usuario O de rol: el bot valida contra el ID del miembro y contra sus roles; la API lo valida contra el ID de usuario de la sesion.
+- `apps/api` importa `@central-dev/bot/sync` y `/boot` via exports del package.json del bot.
+- `apps/api` sirve el dashboard compilado (`apps/web/dist`) con @fastify/static; en dev, Vite corre en 5173 y proxya `/api` a 8080.
+- Fastify v5: `logger` SOLO acepta config object, no una instancia de pino (error FST_ERR_LOG_INVALID_LOGGER_CONFIG). Usar `logger: { name: "..." }`.
 
 ## IDs de servicios (sin secretos)
 
 - Repo: `github.com/ShadowDark696/central-dev` (privado).
-- Discord App prod: App ID / Client ID `1534781480939688138`, Public Key `cf3c98b74305ec204702cd75e719a8aba685476cb5fd75f0dcefedaba7f5cfb3`.
-- Discord App test (staging): App ID / Client ID `1534792803966648320`, Public Key `317614ca3c794efd52e8bb08ced8e92a49409d43b452323951b7d6c107439264`.
+- Discord App ID / Client ID: `1534781480939688138`.
 - Supabase Project Ref: `lljiyafofhjqlwkssbdt`.
 - URL Supabase: `https://lljiyafofhjqlwkssbdt.supabase.co`.
+
+## Env
+
+- `.env` local tiene tanto `DISCORD_*` (bot principal) como `TEST_DISCORD_*` (bot de pruebas). El codigo lee `DISCORD_*`; `TEST_*` queda documentado en `.env.example` para un bot de tests.
+- `START_BOT=true` en el proceso unificado (bot + API en Render); `apps/bot/src/index.ts` corre el bot standalone.
 
 ## Reglas globales de Cursor
 
@@ -32,7 +41,8 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 
 ## Pendientes del usuario
 
-Nada pendiente que el usuario deba darme a mano: todo (Guild ID, rol de moderacion, canales, API key de UptimeRobot) es configurable en runtime, no fijo.
-
-- El bot descubre el/los Guild(s) automaticamente al entrar; Guild ID, rol de moderacion, canales y razones se configuran via `/config` (Discord) o el dashboard web.
-- MCP de UptimeRobot: configurado con el launcher oficial `mcp-remote` + API key en `C:\Users\Usuario\.cursor\mcp.json`. Requiere recargar MCP en Cursor para que aplique.
+- Guild ID del servidor de Discord y rol de moderacion para ping de tickets.
+- Invitar el bot al servidor (permisos minimos).
+- Aprobar login del MCP de Supabase y reconectar MCP de UptimeRobot.
+- Setear `PUBLIC_URL` real en `.env` (hoy placeholder).
+- Deploy en Render (web service) + migracion a Supabase.

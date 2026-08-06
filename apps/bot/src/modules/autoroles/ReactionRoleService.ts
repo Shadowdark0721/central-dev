@@ -1,6 +1,7 @@
 import { prisma } from "@central-dev/db";
 import {
   PermissionFlagsBits,
+  type EmojiIdentifierResolvable,
   type GuildMember,
   type MessageReaction,
   type PartialMessageReaction,
@@ -8,6 +9,7 @@ import {
   type User,
 } from "discord.js";
 import { REACTION_ROLE_RATE_LIMIT_MS } from "@central-dev/shared";
+import { getClient } from "../../clientStore.js";
 
 type AnyReaction = MessageReaction | PartialMessageReaction;
 type AnyUser = User | PartialUser;
@@ -74,6 +76,7 @@ export class ReactionRoleService {
       update: { roleId },
       create: { messageId, emoji: parsed.key, roleId },
     });
+    await this.reactOnMessage(messageRow, messageId, parsed.reactable);
     return {
       ok: true,
       message: `Entrada ${parsed.key} -> <@&${roleId}> agregada.`,
@@ -91,7 +94,50 @@ export class ReactionRoleService {
     if (deleted.count === 0) {
       return { ok: false, message: "No existe esa entrada." };
     }
+    const messageRow = await prisma.reactionRoleMessage.findUnique({
+      where: { messageId },
+    });
+    if (messageRow) {
+      await this.unreactOnMessage(messageRow, messageId, parsed.key);
+    }
     return { ok: true, message: `Entrada ${parsed.key} eliminada.` };
+  }
+
+  private async reactOnMessage(
+    messageRow: { channelId: string },
+    messageId: string,
+    reactable: string | { name: string; id: string },
+  ): Promise<void> {
+    try {
+      const channel = await getClient().channels.fetch(messageRow.channelId);
+      if (channel?.isTextBased()) {
+        const message = await channel.messages.fetch(messageId);
+        await message.react(reactable as EmojiIdentifierResolvable);
+      }
+    } catch {
+      return;
+    }
+  }
+
+  private async unreactOnMessage(
+    messageRow: { channelId: string },
+    messageId: string,
+    key: string,
+  ): Promise<void> {
+    try {
+      const channel = await getClient().channels.fetch(messageRow.channelId);
+      if (channel?.isTextBased()) {
+        const message = await channel.messages.fetch(messageId);
+        const reaction = message.reactions.cache.find(
+          (item) => emojiKey(item) === key,
+        );
+        if (reaction) {
+          await reaction.remove();
+        }
+      }
+    } catch {
+      return;
+    }
   }
 
   private async apply(

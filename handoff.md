@@ -2,49 +2,54 @@
 
 ## Objetivo
 
-Construir `central-dev`, un monorepo TypeScript que controla un servidor de Discord (sistema de tickets + autoroles), con bot discord.js, API Fastify y dashboard React, desplegado en Render con base de datos Supabase. Todo configurable en runtime, nada fijo. Dos entornos: prod y staging (bots de Discord separados, misma base de codigo).
+Construir `central-dev`, un monorepo TypeScript que controla un servidor de Discord (sistema de tickets + autoroles), con bot discord.js, API Fastify y dashboard React, desplegado en Render con base de datos Supabase. El plan `central_dev_architecture_c4451ff3.plan.md` es la guia; se pidio crearlo y ejecutarlo.
 
 ## Estado actual
 
 ### Funciona
-- Repo privado `ShadowDark696/central-dev` en GitHub, git local + remote en `main`.
-- Fundacion del monorepo: `pnpm-workspace.yaml`, `package.json` raiz, `tsconfig.base.json`, `.npmrc` (ignore-scripts), `.gitignore`, `.gitleaks.toml`, `.env.example`, `AGENTS.md`, `memory.md`, `handoff.md`.
-- `.env` local con secretos reales (gitignore).
-- `packages/db`: schema Prisma completo (Guild, AdminRole, TicketReason, Ticket, TicketMessage, GuildJoinRole, ReactionRoleMessage, ReactionRoleEntry, DashboardUser, AuditLog), `prisma.config.ts`, migracion inicial SQLite aplicada, cliente generado.
-- MCP de UptimeRobot: arreglado en `C:\Users\Usuario\.cursor\mcp.json` (launcher `mcp-remote` + API key). Pendiente de que el usuario recargue MCP en Cursor para verificar.
-- Otro agente (freebuff) esta construyendo en paralelo `apps/bot`, `apps/api` y `apps/web` en el mismo workspace.
-- Bot de test (staging) creado: App ID `1534792803966648320`, token y secret guardados en `.env` local como `TEST_*`.
+- Monorepo completo: `packages/db`, `packages/shared`, `apps/bot`, `apps/api`, `apps/web`.
+- Build total en verde (`pnpm -r build`): db, shared, bot, web (vite) y api (tsc).
+- API arranca y responde (smoke test con SQLite temporal): `/api/health` ok, sirve el dashboard compilado (200), `/api/auth/discord` redirige a Discord OAuth, `/api/me` devuelve 401 sin cookie.
+- Bot: comandos `/ticket panel|close|claim|reopen` y `/autorole join|reaction create|add|remove`; eventos de panel, reaction roles, entrada y borrado de canal; servicios PanelService/TicketService/TranscriptService/JoinRoleService/ReactionRoleService.
+- API: OAuth2 Discord (sin email), JWT en cookie, rutas config/reasons/tickets/summary/transcripts/panel-sync/autoroles.
+- Dashboard: login Discord, selector de servidor, KPIs, tickets con filtros, detalle, config con pestanas (general/razones/autoroles), transcripciones.
+- Repo en GitHub: 2 commits pusheados a `main` (5baf1ce fundacion, 7f59798 bot+api+web).
+- Plan actualizado: todos bot/autoroles/api/web = completed; deploy y tickets quedan pending.
+- `.githooks/pre-commit` con gitleaks (no-op si no esta instalado), `core.hooksPath` configurado.
 
 ### No funciona
-- Verificar que la construccion de freebuff compila (no probado aun).
+- Nada probado contra Discord real (falta invitar el bot, Guild ID, rol de moderacion).
+- Sin migracion ni deploy en Supabase/Render.
 
 ### Sin probar
-- Reconexion del MCP de UptimeRobot tras el fix (necesita recargar Cursor).
-- Bot contra servidor real.
-- Migracion contra Supabase.
-- Deploy en Render.
+- Bot con token real (login, despliegue de comandos con `pnpm bot:deploy`).
+- Flujo completo de tickets y autoroles en un servidor real.
+- Migracion Prisma contra Supabase.
+- OAuth callback completo (necesita PUBLIC_URL publica).
+- Deploy en Render + keep-alive UptimeRobot.
 
 ## Archivos en vuelo
 
-- `C:\Users\Usuario\.cursor\mcp.json` — modificado (fix uptimerobot).
-- `c:\Central Dev\packages\db\prisma\schema.prisma` — estable (migracion init aplicada).
-- `c:\Central Dev\.env` — secreto, no subir.
+- `c:\Central Dev\apps\api\src\server.ts` — fix pendiente de commitear: Fastify v5 no acepta instancia de pino en `logger`; se cambio a `logger: { name: "central-dev-api" }`. El commit 7f59798 sube la version con el bug (crash al arrancar); el fix esta en working tree SIN commitear.
+- `c:\Central Dev\.env` — secreto, no subir. Tiene `DISCORD_*` y `TEST_DISCORD_*` (bot de pruebas) y `PUBLIC_URL` placeholder.
+- `c:\Users\Usuario\.cursor\plans\central_dev_architecture_c4451ff3.plan.md` — plan con todos actualizados.
 
 ## Cambios de sesion
 
-- Se recibio el bot de test (staging): App ID `1534792803966648320`, token/secret guardados en `.env` como `TEST_*`. IDs no sensibles agregados a `memory.md` y al plan.
-- Se definio la estrategia de entornos: dos bots de Discord (prod y test), mismo codigo, config por env. Documentado en el plan (seccion 10b).
-- Se leyo `handoff.md`, `memory.md` y reglas globales al inicio.
-- Se diagnostico el MCP de UptimeRobot: el endpoint responde bien a `initialize` y `tools/list` con la API key, pero Cursor tiene un bug conocido (ignora headers cuando el servidor expone OAuth discovery). Se cambio la config a `mcp-remote` + header Bearer, que es el fix oficial de UptimeRobot para Cursor.
-- Se actualizo `memory.md` (pendientes del usuario resueltos; todo configurable).
-- Se reescribio `handoff.md`.
+- Se ejecuto el plan: se construyeron `packages/shared`, `apps/bot` (tickets + autoroles), `apps/api` (Fastify + OAuth2) y `apps/web` (React + Tailwind).
+- Se instalo `@types/node` en la raiz (faltaba para el tsconfig base).
+- Se crearon README.md, `.githooks/pre-commit` y scripts raiz `bot:dev`, `api:dev`, `web:dev`, `bot:deploy`, `db:studio`.
+- Se corrigio el build contra discord.js 14.27 (tipos nuevos: `TextBasedChannel` es union sin `send`, `MessageFlags` es enum numerico, `inGuild()` no estrecha `guild`).
+- El usuario anadio `TEST_DISCORD_*` a `.env`/`.env.example` (bot de pruebas) durante la pausa de sesion.
+- Smoke test de la API en verde; fix del logger de Fastify en working tree.
 
 ## Intentos fallidos
 
 - Enfoque: `adminRoleIds String[]` en SQLite | Resultado: P1012 | Por que: SQLite no soporta listas de primitivos; se reemplazo por modelo `AdminRole`.
-- Enfoque: definir `datasource.url` solo en `prisma.config.ts` | Resultado: P1012 | Por que: el validador exige `url = env(...)` en el schema; Prisma 6 inyecta el env desde `.env` de la raiz igualmente.
-- Enfoque: probar `Start-Process` con redireccion stdio para el launcher mcp-remote | Resultado: fallo de parametro en PowerShell | Por que: `RedirectStandardInput` con rutas con espacio; la config directa del endpoint ya confirmo que la API key es valida.
+- Enfoque: `logger: <instancia pino>` en Fastify v5 | Resultado: FST_ERR_LOG_INVALID_LOGGER_CONFIG al arrancar | Por que: v5 solo acepta config object; fix: `logger: { name: "central-dev-api" }`.
+- Enfoque: `skipDuplicates: true` en createMany | Resultado: error TS (type never) | Por que: no soportado en SQLite; fix: filtrar IDs existentes antes.
+- Enfoque: `fastify-plugin` para el hook de sesion | Resultado: modulo no instalado | Por que: se simplifico a `attachSessionHook(app)` directo en server.
 
 ## Siguiente paso
 
-Esperar que el usuario recargue MCP en Cursor y aprobar construccion de `apps/bot` (tickets + autoroles).
+Arrancar la fase de deploy: aprobar el login del MCP de Supabase para crear el proyecto y aplicar la migracion, luego desplegar el web service en Render (con el fix del logger ya commiteado) y crear el monitor keep-alive en UptimeRobot.

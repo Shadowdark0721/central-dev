@@ -17,7 +17,7 @@ const currentDir = dirname(fileURLToPath(import.meta.url));
 
 export async function buildServer() {
   const app = Fastify({
-    logger,
+    logger: { name: "central-dev-api" },
     trustProxy: true,
     bodyLimit: 1024 * 1024,
   });

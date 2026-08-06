@@ -9,6 +9,9 @@ export async function isGuildAdmin(member: GuildMember): Promise<boolean> {
   if (config.adminRoleIds.includes(member.id)) {
     return true;
   }
+  if (member.roles.cache.some((role) => config.adminRoleIds.includes(role.id))) {
+    return true;
+  }
   if (member.permissions.has(PermissionFlagsBits.ManageGuild)) {
     return true;
   }
