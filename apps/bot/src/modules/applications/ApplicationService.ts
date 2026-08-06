@@ -17,6 +17,7 @@ import {
   SUCCESS_COLOR,
   normalizeApplicationAnswers,
   normalizeApplicationQuestions,
+  STAFF_MODERATOR_APPLICATION_FORM,
 } from "@central-dev/shared";
 import type {
   ApplicationBatchResultDTO,
@@ -151,41 +152,21 @@ function buildAnswerEmbeds(
 
 export class ApplicationService {
   async start(
-    guild: Guild,
+    _guild: Guild,
     channel: TextChannel,
     ticket: { id: string; number: number; label: string },
+    openerId: string,
   ): Promise<void> {
-    const guildRow = await prisma.guild.findUnique({
-      where: { id: guild.id },
+    await channel.send({
+      content: [
+        `<@${openerId}>`,
+        `${ticket.label} #${ticket.number}`,
+        "Completa el formulario en este canal (copia, responde y envia).",
+        "",
+        STAFF_MODERATOR_APPLICATION_FORM,
+      ].join("\n"),
+      allowedMentions: { users: [openerId] },
     });
-    const questions = normalizeApplicationQuestions(
-      guildRow?.applicationQuestions,
-    );
-    const embed = new EmbedBuilder()
-      .setColor(EMBED_COLOR)
-      .setTitle(`${ticket.label} #${ticket.number} - Postulacion`)
-      .setDescription(
-        questions.length === 0
-          ? "El formulario de postulacion no esta configurado. Avisa al staff."
-          : [
-              "Completa el formulario de postulacion a moderador.",
-              `Son ${questions.length} preguntas en ${pageCount(questions.length)} parte(s).`,
-              "Tus respuestas se publicaran tal cual en este canal.",
-            ].join("\n"),
-      );
-
-    if (questions.length === 0) {
-      await channel.send({ embeds: [embed] });
-      return;
-    }
-
-    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`application-start:${ticket.id}`)
-        .setLabel("Comenzar formulario")
-        .setStyle(ButtonStyle.Primary),
-    );
-    await channel.send({ embeds: [embed], components: [row] });
   }
 
   async onStart(interaction: ButtonInteraction): Promise<void> {

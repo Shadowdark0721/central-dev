@@ -1,19 +1,22 @@
 # Handoff
 
 ## Objetivo
-Subir a produccion el formulario largo de postulacion a staff y sembrar datos en Supabase.
+Postulacion staff: formulario en texto (sin modal) + mencionar opener; razon encima de Otro.
 
 ## Estado
-- Pusheado a `main`: `c85ed61` (form multi-pagina) + `3681b37` (handoff).
-- Render deploy `dep-d9qhparbc2fs739shr80` en build (commit 3681b37).
-- Supabase seed OK: Guild `1534393063961788476` con 16 `applicationQuestions`; reason `staffapp0001` "Postulacion a staff" `isApplication=true`.
-- Codigo de prod usa paginado de modales (max 5 campos por pagina).
+- Codigo: `ApplicationService.start` manda `STAFF_MODERATOR_APPLICATION_FORM` + mention; controles de ticket siempre.
+- Defaults: Postulacion a staff antes de Otro; `isApplication` en seed de setup.
+- Supabase: sortOrder Postulacion=4, Otro=5 (al final).
+- Pendiente push/deploy + sync del panel en Discord para ver el orden.
 
 ## Archivos en vuelo
-Ninguno critico. Untracked locales: `apps/bot/scripts/.tmp_*`, `tmp_alter_channel_style.mjs` (no commitear).
+- `packages/shared/src/defaults.ts`
+- `apps/bot/src/modules/applications/ApplicationService.ts`
+- `apps/bot/src/modules/tickets/TicketService.ts`
+- `apps/bot/src/modules/setup/SetupService.ts`
 
 ## Intentos fallidos
-- INSERT TicketReason sin `updatedAt` fallo NOT NULL; reintento con timestamps OK.
+Ninguno en este cambio.
 
 ## Siguiente paso
-Esperar Render live; en Discord (bot prod) republicar panel si no aparece "Postulacion a staff"; probar flujo completo del form.
+Commit+push main, esperar Render live, sync panel (dashboard o setup).

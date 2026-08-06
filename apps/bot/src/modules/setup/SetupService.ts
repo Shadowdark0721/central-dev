@@ -155,6 +155,7 @@ export class SetupService {
             label: reason.label,
             description: reason.description,
             emoji: reason.emoji,
+            isApplication: reason.isApplication ?? false,
             categoryId: category.id,
             sortOrder: index,
           })),

@@ -4,6 +4,7 @@ export interface DefaultTicketReason {
   label: string;
   description: string;
   emoji: string;
+  isApplication?: boolean;
 }
 
 export const DEFAULT_TICKET_REASONS: DefaultTicketReason[] = [
@@ -28,11 +29,52 @@ export const DEFAULT_TICKET_REASONS: DefaultTicketReason[] = [
     emoji: "🛡️",
   },
   {
+    label: "Postulacion a staff",
+    description: "Solicita el rol de moderador completando el formulario.",
+    emoji: "📋",
+    isApplication: true,
+  },
+  {
     label: "Otro",
     description: "Cualquier cosa que no encaje en las demas.",
     emoji: "❓",
   },
 ];
+
+export const STAFF_MODERATOR_APPLICATION_FORM = [
+  "━━━━━━━━━━━━━━━━━━━━",
+  "POSTULACIÓN A MODERADOR",
+  "━━━━━━━━━━━━━━━━━━━━",
+  "",
+  "Usuario de Discord: ",
+  "Edad: ",
+  "País y zona horaria: ",
+  "Tiempo en Central Dev: ",
+  "",
+  "¿Cuántas horas al día puedes estar activo moderando?: ",
+  "",
+  "¿Has sido moderador en otro servidor antes? (¿Cuál y qué tan grande era?): ",
+  "",
+  "¿Por qué quieres ser moderador de Central Dev?: ",
+  "",
+  "¿Qué harías en estas situaciones?",
+  "1) Un usuario hace spam de invitaciones a otro servidor:",
+  "2) Dos miembros están discutiendo fuerte en un canal público:",
+  "3) Alguien comparte contenido NSFW en el chat general:",
+  "4) Un usuario reporta que otro le robó un script:",
+  "",
+  "¿Conoces las reglas del servidor?: ",
+  "",
+  "¿Tienes experiencia con bots de moderación (Dyno, Carl-bot, MEE6, etc.)?: ",
+  "",
+  "¿Estás dispuesto a seguir las decisiones del equipo aunque no estés 100% de acuerdo?: ",
+  "",
+  "¿Tienes algún conflicto previo con algún miembro o mod del server? (Sé honesto, no te descalifica):",
+  "",
+  "Mensaje adicional para el equipo (opcional):",
+  "",
+  "━━━━━━━━━━━━━━━━━━━━",
+].join("\n");
 
 export const DEFAULT_MODERATOR_APPLICATION_QUESTIONS: ApplicationQuestionDTO[] =
   [

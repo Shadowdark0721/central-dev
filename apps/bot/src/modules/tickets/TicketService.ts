@@ -199,14 +199,18 @@ export class TicketService {
     });
 
     if (reason.isApplication && this.applicationService) {
-      await this.applicationService.start(guild, channel, {
-        id: ticket.id,
-        number,
-        label: reason.label,
-      });
-    } else {
-      await channel.send({ components: [this.buildControls("OPEN")] });
+      await this.applicationService.start(
+        guild,
+        channel,
+        {
+          id: ticket.id,
+          number,
+          label: reason.label,
+        },
+        opener.id,
+      );
     }
+    await channel.send({ components: [this.buildControls("OPEN")] });
 
     await prisma.auditLog
       .create({
