@@ -2,43 +2,42 @@
 
 ## Objetivo
 
-Mejora integral de Central Dev (plan `central_dev_mejora_extrema_882d7551.plan.md`): auto-setup del bot, transcripciones con adjuntos/avatares en HTML y TXT, autoroles publicables desde el dashboard y rediseno de la UI. Codigo listo y desplegado; pendiente la verificacion con Discord real.
+Central Dev: bot de tickets + autoroles + dashboard. En curso: hacer funcionar el flujo real de tickets en el servidor de pruebas (Central Dev Tests) y ajustar las razones del panel. Trabajo de esta tanda: SOLO bot (el usuario pidio no tocar el dashboard).
 
 ## Estado actual
 
 ### Funciona
-- Build total en verde (`pnpm -r build`). Deploy LIVE en Render (commit `285b4e3`): `/api/health` 200, ruta `/setup` activa (401 sin sesion), tipografia Sora en el HTML.
-- Migracion de prod aplicada via Supabase Management API (columnas aditivas en `TicketMessage` y `ReactionRoleMessage`).
-- Auto-setup, transcripciones .html/.txt con adjuntos y avatares, autoroles publicables desde el dashboard, rediseno de UI: implementados (ver commits `12da742` a `285b4e3`).
-- Comandos slash REGISTRADOS en el servidor de pruebas: `GET /applications/1534781480939688138/guilds/1534393063961788476/commands` devuelve `ticket`, `autorole`, `setup`.
-- `DISCORD_GUILD_ID=1534393063961788476` seteado en `.env` (servidor "Central Dev Tests", unico donde esta el bot, con permisos completos).
-- Fix: script raiz `bot:deploy` ya funciona (`pnpm --filter @central-dev/bot run deploy`; antes chocaba con el comando nativo `pnpm deploy`). Commit `40defe6`.
+- Build verde. Deploy LIVE en Render. Comandos slash registrados en el servidor de pruebas (`ticket`, `autorole`, `setup`).
+- `/setup` ejecutado en el servidor: creo categoria `TICKETS` (1534912262928597022), `abrir-ticket` (1534912264006664382), `transcripciones` (1534912264967159959), panel publicado (mensaje 1534912266351415316), razones sembradas.
+- Razones del servidor actualizadas en DB de prod: borradas Ayuda API/Frontend/Base de Datos/Despliegue/Accesos/Pago; agregada `Verificacion Dev` (id verifdev0001, rol Dev Verificado 1534775187709493338, categoria VERIFICACION DEV 1534914579371524227 creada via API, emoji 🛡️). Quedaron 5: Soporte General, Reportar Bug, Solicitar Feature, Verificacion Dev, Otro.
+- Panel resincronizado via PATCH de la API de Discord con las 5 opciones (emoji incluidos). `DEFAULT_TICKET_REASONS` actualizado igual para servidores futuros.
+- Instrumentacion: el handler de interacciones (events/index.ts) ahora captura errores, los loguea con pino y responde efimero con el detalle real (antes: "Error en esta interacción" sin info). Commit `f05ae74`.
 
-### No funciona / pendiente de probar
-- Ejecutar `/setup` en Discord (falta confirmar que el bot de Render esta online: log "Bot listo" en Render; si `/setup` no responde, el bot no conecto).
-- Flujo real completo: abrir/cerrar ticket con transcripcion, reaction roles, login del dashboard.
-- `RENDER_API_KEY` del `.env` es de otra cuenta: no se pueden leer logs/deploys por API; mirarlos en el dashboard de Render.
+### No funciona / pendiente
+- ABRIR TICKET fallaba con "Error en esta interaccion". Evidencia: `ticketNumber=0`, 0 tickets, 0 canales ticket-* (el incremento nunca corrio). Panel verificado como nuestro y correcto. No se pudo leer el error real (sin acceso a logs). Con la instrumentacion nueva, el proximo intento muestra el detalle.
+- Confirmar si el error persiste tras redeploy y ver el mensaje efimero.
+- La `RENDER_API_KEY` del `.env` es de OTRA cuenta ("Central's workspace" tea-d9q0ufugekts73c99m40, sin servicios). El servicio central-dev-jcyi.onrender.com NO es accesible con esa key: no se pueden leer deploys ni logs por API. Los logs del bot se ven solo en el dashboard de Render (usuario). IDs de memory.md para Render son de la cuenta vieja (emmanuel@eia.edu.co).
 
 ### Sin probar
-- Transcripciones con adjuntos reales en produccion.
-- Reaction roles creando mensaje desde el dashboard en un servidor real.
+- Flujo completo: abrir/cerrar ticket con transcripcion .html/.txt, reaction roles, login del dashboard (usuario esta trabajando el dashboard aparte).
 
 ## Archivos en vuelo
 
-- `.env` (gitignored): `DISCORD_GUILD_ID` actualizado con el ID del servidor de pruebas.
-- Ningun archivo de codigo pendiente de commit.
+- `apps/bot/src/events/index.ts` y `packages/shared/src/defaults.ts` (commit f05ae74, pusheado).
+- `.env` (gitignored): `DISCORD_GUILD_ID=1534393063961788476`.
 
 ## Cambios de sesion
 
-- Desplegados los 3 comandos slash en el servidor de pruebas via `pnpm run deploy` (apps/bot) con token de produccion.
-- Fix `package.json` raiz: `bot:deploy` ahora corre con `run deploy`.
+- Deploy de comandos a la guild via `pnpm run deploy` (apps/bot) + fix del script raiz `bot:deploy` (commit 40defe6).
+- Manejo de errores de interacciones + razones nuevas + categoria VERIFICACION DEV + PATCH del panel (commit f05ae74).
+- Descubrimiento: el panel y la DB estan sanos; el fallo de open() ocurre ANTES del incremento de ticketNumber (posible falla de DB del pooler o interaccion no procesada; la instrumentacion lo va a revelar).
 
 ## Intentos fallidos
 
-- `pnpm bot:deploy` (script raiz) | ERR_PNPM_INVALID_DEPLOY_TARGET | `pnpm --filter ... deploy` invoca el comando nativo `pnpm deploy`. Solucion: agregar `run` al script.
-- Conectar al pooler de Supabase desde esta red | P1001 en puertos 5432/6543 | Puerto de DB bloqueado; la Management API de Supabase (HTTPS) funciona.
-- `RENDER_API_KEY` para monitorear deploys | 404 / `[]` | La key es de otra cuenta.
+- `pnpm bot:deploy` (script raiz) | ERR_PNPM_INVALID_DEPLOY_TARGET | pnpm deploy nativo. Fix: agregar `run`.
+- Leer logs/deploys de Render por API | key sin acceso al servicio (cuenta equivocada) | Los logs solo estan en el dashboard de Render.
+- Pooler de Supabase desde la red local | P1001 | Puerto 5432/6543 bloqueado; usar Management API (HTTPS).
 
 ## Siguiente paso
 
-Confirmar que el bot esta online en Render (logs: "Bot listo"), ejecutar `/setup` en "Central Dev Tests" y correr el checklist: abrir ticket, cerrar y verificar transcripcion .html/.txt, reaction roles, login del dashboard.
+Esperar a que termine el redeploy del commit f05ae74, reintentar abrir ticket en el panel de `#abrir-ticket` y leer el mensaje efimero (si falla, pegarlo aca). Si no aparece error, el fix era el restart del bot. Revisar tambien logs de Render (dashboard) alrededor de la hora del intento.
