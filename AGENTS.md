@@ -12,7 +12,7 @@ Lee TODOS los `.mdc` de esas carpetas al iniciar una sesion o bloque de trabajo.
 ## Reglas criticas (resumen)
 
 - `no-comments-no-emoji.mdc` — PROHIBIDO comentarios en codigo (`//`, `/* */`, `<!-- -->`, `#` en scripts) y PROHIBIDO emojis en codigo, UI, commits y respuestas del agente.
-- `pnpm-only.mdc` — NUNCA npm ni yarn. Solo pnpm. Lifecycle scripts desactivados (`.npmrc` con `ignore-scripts=true`). Arrancar con `pnpm exec`.
+- `pnpm-only.mdc` — NUNCA npm ni yarn. Solo pnpm. Lifecycle scripts desactivados (`.npmrc` con `ignore-scripts=true`). `minimum-release-age=1440` (24h) + `minimum-release-age-strict=true` en config global y `.npmrc` del proyecto. Arrancar con `pnpm exec`.
 - `git-phase-commits.mdc` — commits por fase, push a `main`. Al recibir el siguiente mensaje del usuario: primero commit+push de la fase anterior, despues aplicar lo nuevo. Sin force-push.
 - `git-commit-naming.mdc` — commits con humor, cortos, sin emojis, sin frases corporativas.
 - `project-memory.mdc` — `memory.md` en la raiz guarda decisiones estables (stack, IDs, convenciones). Leer al inicio; actualizar solo con cambios estables. Sin secretos.
