@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useGuildResources,
   type GuildChannelInfo,
@@ -13,16 +13,6 @@ const TYPE_ICON: Record<string, string> = {
   forum: "f",
   stage: "s",
   directory: "d",
-};
-
-const TYPE_LABEL: Record<string, string> = {
-  text: "Texto",
-  voice: "Voz",
-  category: "Categoria",
-  news: "Anuncios",
-  forum: "Foro",
-  stage: "Escenario",
-  directory: "Directorio",
 };
 
 interface DiscordPickerBaseProps {
@@ -46,12 +36,45 @@ type DiscordPickerProps = DiscordPickerBaseProps &
       }
   );
 
+type Pickable = GuildChannelInfo | GuildRoleInfo;
+
+interface DisplayItem {
+  id: string;
+  name: string;
+  color?: number;
+  type?: string;
+  managed?: boolean;
+}
+
+interface DropdownPos {
+  top: number;
+  left: number;
+  width: number;
+  maxHeight: number;
+}
+
 export function DiscordPicker(props: DiscordPickerProps) {
   const { guildId, kind, placeholder, channelTypes } = props;
   const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [pos, setPos] = useState<DropdownPos | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const { resources, error } = useGuildResources(guildId);
+
+  const measure = useCallback(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const maxHeight = Math.max(120, spaceBelow);
+    setPos({
+      top: rect.bottom + 4,
+      left: rect.left,
+      width: rect.width,
+      maxHeight,
+    });
+  }, []);
 
   useEffect(() => {
     const onDocClick = (event: MouseEvent) => {
@@ -59,90 +82,117 @@ export function DiscordPicker(props: DiscordPickerProps) {
         setOpen(false);
       }
     };
+    const onScroll = () => {
+      if (open) measure();
+    };
     document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, []);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [open, measure]);
 
-  const channels = useMemo(() => {
-    if (kind !== "channel" || !resources) return [];
+  useEffect(() => {
+    if (open) measure();
+  }, [open, measure, resources]);
+
+  const openDropdown = () => {
+    measure();
+    setOpen(true);
+  };
+
+  const pool = useMemo<Pickable[]>(() => {
+    if (!resources) return [];
+    if (kind === "role") {
+      return resources.roles.filter((role) => !role.name.includes("@everyone"));
+    }
     return resources.channels.filter((channel) =>
       channelTypes ? channelTypes.includes(channel.type) : true,
     );
-  }, [kind, resources, channelTypes]);
+  }, [resources, kind, channelTypes]);
 
-  const roles = useMemo(() => {
-    if (kind !== "role" || !resources) return [];
-    return resources.roles.filter(
-      (role) => !role.name.includes("@everyone"),
-    );
-  }, [kind, resources]);
-
-  const query = search.trim().toLowerCase();
-  const filteredChannels = useMemo(() => {
-    if (kind !== "channel") return [];
-    if (!query) return channels;
-    return channels.filter(
-      (channel) =>
-        channel.name.toLowerCase().includes(query) || channel.id.includes(query),
-    );
-  }, [kind, channels, query]);
-
-  const filteredRoles = useMemo(() => {
-    if (kind !== "role") return [];
-    if (!query) return roles;
-    return roles.filter(
-      (role) => role.name.toLowerCase().includes(query) || role.id.includes(query),
-    );
-  }, [kind, roles, query]);
+  const byId = useMemo(() => {
+    const map = new Map<string, Pickable>();
+    for (const item of pool) map.set(item.id, item);
+    return map;
+  }, [pool]);
 
   const selectedIds = useMemo(
     () => (props.multiple ? props.value : props.value ? [props.value] : []),
     [props.multiple, props.value],
   );
 
-  const selectedChannels = channels.filter((channel) =>
-    selectedIds.includes(channel.id),
-  );
-  const selectedRoles = roles.filter((role) => selectedIds.includes(role.id));
-  const selectedItems =
-    kind === "channel" ? selectedChannels : selectedRoles;
+  const selectedItems = selectedIds
+    .map((id) => byId.get(id))
+    .filter((item): item is Pickable => Boolean(item));
+
+  const hasUnknown = selectedIds.some((id) => !byId.has(id));
+
+  const queryLower = query.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    if (!queryLower) return pool;
+    return pool.filter(
+      (item) =>
+        item.name.toLowerCase().includes(queryLower) ||
+        item.id.includes(queryLower),
+    );
+  }, [pool, queryLower]);
+
+  const filteredChannels = useMemo(() => {
+    if (kind !== "channel") return [];
+    if (!queryLower) return pool as GuildChannelInfo[];
+    return (pool as GuildChannelInfo[]).filter(
+      (item) =>
+        item.name.toLowerCase().includes(queryLower) ||
+        item.id.includes(queryLower),
+    );
+  }, [kind, pool, queryLower]);
+
+  const filteredRoles = useMemo(() => {
+    if (kind !== "role") return [];
+    if (!queryLower) return pool as GuildRoleInfo[];
+    return (pool as GuildRoleInfo[]).filter(
+      (item) =>
+        item.name.toLowerCase().includes(queryLower) ||
+        item.id.includes(queryLower),
+    );
+  }, [kind, pool, queryLower]);
 
   const channelGroups = useMemo(() => {
     if (kind !== "channel") return [];
     const categories = new Map<string, GuildChannelInfo[]>();
     const uncategorized: GuildChannelInfo[] = [];
-    for (const channel of filteredChannels) {
-      if (channel.type === "category") continue;
-      if (channel.parentId && resources) {
-        const parent = resources.channels.find(
-          (entry) => entry.id === channel.parentId,
-        );
-        const key = parent ? parent.name : "";
-        if (!categories.has(key)) categories.set(key, []);
-        categories.get(key)!.push(channel);
+    for (const item of filteredChannels) {
+      if (item.type === "category") continue;
+      const parent = item.parentId ? byId.get(item.parentId) : undefined;
+      const label = parent?.name ?? "";
+      if (item.parentId && parent) {
+        if (!categories.has(label)) categories.set(label, []);
+        categories.get(label)!.push(item);
       } else {
-        uncategorized.push(channel);
+        uncategorized.push(item);
       }
     }
-    const groups: { label: string; items: GuildChannelInfo[] }[] = [];
+    const groups: { label: string; items: DisplayItem[] }[] = [];
     for (const [label, items] of categories) {
       groups.push({ label: label || "General", items });
     }
     groups.push({ label: "Sin categoria", items: uncategorized });
     return groups.filter((group) => group.items.length > 0);
-  }, [kind, filteredChannels, resources]);
+  }, [kind, filteredChannels, byId]);
 
   const roleGroups = useMemo(() => {
     if (kind !== "role") return [];
     const managed: GuildRoleInfo[] = [];
     const regular: GuildRoleInfo[] = [];
-    for (const role of filteredRoles) {
-      if (role.managed) managed.push(role);
-      else regular.push(role);
+    for (const item of filteredRoles) {
+      if (item.managed) managed.push(item);
+      else regular.push(item);
     }
     return [
-      { label: "Roles", items: regular },
-      { label: "Bot / integraciones", items: managed },
+      { label: "Roles", items: regular as DisplayItem[] },
+      { label: "Bot / integraciones", items: managed as DisplayItem[] },
     ].filter((group) => group.items.length > 0);
   }, [kind, filteredRoles]);
 
@@ -152,91 +202,103 @@ export function DiscordPicker(props: DiscordPickerProps) {
         ? props.value.filter((value) => value !== id)
         : [...props.value, id];
       props.onChange(next);
+      setQuery("");
     } else {
       props.onChange(id);
       setOpen(false);
-      setSearch("");
+      setQuery("");
     }
   };
 
-  const clear = () => {
-    if (props.multiple) props.onChange([]);
-    else {
-      props.onChange("");
-      setOpen(false);
-      setSearch("");
-    }
-  };
-
-  const hasSelection = selectedIds.length > 0;
-  const hasError = Boolean(error);
-  const loading = !resources && !hasError;
+  const showDropdown = open && pos;
 
   return (
-    <div ref={rootRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        className="mt-1.5 flex min-h-[38px] w-full items-center gap-2 rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2 text-left text-sm text-slate-200 transition hover:border-indigo-500/60 focus:border-indigo-500 focus:outline-none"
-      >
-        {selectedItems.length > 0 ? (
-          <div className="flex flex-1 flex-wrap gap-1.5">
-            {selectedItems.map((item) => (
-              <RenderChip key={item.id} item={item} kind={kind} />
-            ))}
-          </div>
-        ) : (
-          <span className="flex-1 text-slate-500">
-            {placeholder ??
-              (kind === "channel" ? "Elegir canal..." : "Elegir rol...")}
-          </span>
-        )}
-        <span className="text-xs text-slate-500">{open ? "^" : "v"}</span>
-      </button>
+    <div ref={rootRef} className="relative mt-1.5">
+      <input
+        ref={inputRef}
+        value={props.multiple ? "" : props.value}
+        onChange={(event) => {
+          if (!props.multiple) props.onChange(event.target.value);
+        }}
+        onFocus={openDropdown}
+        onClick={openDropdown}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            const target =
+              kind === "channel" ? filteredChannels[0] : filteredRoles[0];
+            if (target) toggle(target.id);
+            else if (props.multiple) {
+              const manual = query.trim();
+              if (manual) {
+                props.onChange([...props.value, manual]);
+                setQuery("");
+              }
+            }
+          }
+          if (event.key === "Escape") setOpen(false);
+        }}
+        placeholder={placeholder ?? (kind === "channel" ? "Elegir canal..." : "Elegir rol...")}
+        className="w-full rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
+      />
 
-      {hasSelection && (
-        <button
-          type="button"
-          onClick={clear}
-          className="absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-slate-700 text-[10px] text-slate-300 transition hover:bg-red-500/80 hover:text-white"
-          title="Limpiar"
-        >
-          x
-        </button>
+      {selectedItems.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {selectedItems.map((item) => (
+            <Chip
+              key={item.id}
+              item={item}
+              kind={kind}
+              onRemove={() => toggle(item.id)}
+            />
+          ))}
+        </div>
+      )}
+      {hasUnknown && (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {selectedIds
+            .filter((id) => !byId.has(id))
+            .map((id) => (
+              <span
+                key={id}
+                className="inline-flex items-center gap-1.5 rounded-full bg-slate-700/60 px-2 py-0.5 font-mono text-[10px] text-slate-300"
+              >
+                {id}
+                <button
+                  type="button"
+                  onClick={() => toggle(id)}
+                  className="text-slate-400 hover:text-red-300"
+                >
+                  x
+                </button>
+              </span>
+            ))}
+        </div>
       )}
 
-      {open && (
-        <div className="absolute left-0 right-0 z-20 mt-1 overflow-hidden rounded-xl border border-slate-700 bg-slate-950/95 shadow-2xl backdrop-blur">
-          <div className="border-b border-slate-800 p-2">
-            <input
-              autoFocus
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder={
-                kind === "channel"
-                  ? "Buscar canal o ID..."
-                  : "Buscar rol o ID..."
-              }
-              className="w-full rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
-            />
-          </div>
-          <div className="max-h-72 overflow-y-auto p-1">
-            {hasError && (
-              <p className="px-3 py-4 text-center text-xs text-amber-300">
-                {error}. Asegurate de que el bot este online y en el servidor.
+      {showDropdown && (
+        <div
+          className="fixed z-50 overflow-hidden rounded-xl border border-slate-700 bg-slate-950/95 shadow-2xl"
+          style={{ top: pos.top, left: pos.left, width: pos.width }}
+        >
+          <div
+            className="overflow-y-auto p-1"
+            style={{ maxHeight: pos.maxHeight }}
+          >
+            {error && !resources && (
+              <p className="px-3 py-3 text-center text-xs text-amber-300">
+                {error}. Escribi el ID manualmente o fija que el bot este online.
               </p>
             )}
-            {loading && (
-              <p className="px-3 py-4 text-center text-xs text-slate-500">
-                Cargando...
+            {!resources && !error && (
+              <p className="px-3 py-3 text-center text-xs text-slate-500">
+                Cargando canales y roles...
               </p>
             )}
             {resources &&
-              (kind === "channel"
-                ? filteredChannels
-                : filteredRoles
-              ).length === 0 && (
-                <p className="px-3 py-4 text-center text-xs text-slate-500">
+              (kind === "channel" ? filteredChannels : filteredRoles).length ===
+                0 && (
+                <p className="px-3 py-3 text-center text-xs text-slate-500">
                   Sin resultados
                 </p>
               )}
@@ -262,6 +324,21 @@ export function DiscordPicker(props: DiscordPickerProps) {
                   onToggle={toggle}
                 />
               ))}
+            {props.multiple && query.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  const manual = query.trim();
+                  if (manual && !props.value.includes(manual)) {
+                    props.onChange([...props.value, manual]);
+                  }
+                  setQuery("");
+                }}
+                className="mt-1 w-full rounded-lg border border-dashed border-slate-700 px-2 py-1.5 text-left font-mono text-xs text-indigo-300 transition hover:border-indigo-500/60"
+              >
+                Usar "{query.trim()}" como ID manual
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -277,7 +354,7 @@ function GroupRow({
   onToggle,
 }: {
   label: string;
-  items: (GuildChannelInfo | GuildRoleInfo)[];
+  items: DisplayItem[];
   selectedIds: string[];
   kind: "channel" | "role";
   onToggle: (id: string) => void;
@@ -300,8 +377,8 @@ function GroupRow({
                 : "text-slate-200 hover:bg-slate-800/70"
             }`}
           >
-            <RenderLeading item={item} kind={kind} />
-            <span className="flex-1 truncate">{item.name}</span>
+            <Leading item={item} kind={kind} />
+            <span className="min-w-0 flex-1 truncate">{item.name}</span>
             <span className="shrink-0 font-mono text-[10px] text-slate-600">
               {item.id}
             </span>
@@ -315,33 +392,40 @@ function GroupRow({
   );
 }
 
-function RenderChip({
+function Chip({
   item,
   kind,
+  onRemove,
 }: {
-  item: { id: string; name: string; color?: number; type?: string };
+  item: DisplayItem;
   kind: "channel" | "role";
+  onRemove: () => void;
 }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/15 px-2 py-0.5 text-xs text-indigo-200">
       {kind === "role" && item.color ? (
         <span
           className="inline-block h-2.5 w-2.5 rounded-full"
-          style={{
-            backgroundColor: `#${item.color.toString(16).padStart(6, "0")}`,
-          }}
+          style={{ backgroundColor: colorHex(item.color) }}
         />
       ) : null}
-      <span className="truncate">{item.name}</span>
+      <span className="max-w-48 truncate">{item.name}</span>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="text-indigo-300/70 transition hover:text-red-300"
+      >
+        x
+      </button>
     </span>
   );
 }
 
-function RenderLeading({
+function Leading({
   item,
   kind,
 }: {
-  item: { id: string; name: string; color?: number; type?: string };
+  item: DisplayItem;
   kind: "channel" | "role";
 }) {
   if (kind === "role") {
@@ -349,9 +433,7 @@ function RenderLeading({
       return (
         <span
           className="inline-block h-3 w-3 shrink-0 rounded-full"
-          style={{
-            backgroundColor: `#${item.color.toString(16).padStart(6, "0")}`,
-          }}
+          style={{ backgroundColor: colorHex(item.color) }}
         />
       );
     }
@@ -365,4 +447,8 @@ function RenderLeading({
       {icon}
     </span>
   );
+}
+
+function colorHex(color: number): string {
+  return `#${color.toString(16).padStart(6, "0")}`;
 }
