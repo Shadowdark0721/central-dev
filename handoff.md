@@ -2,16 +2,26 @@
 
 ## Objetivo
 
-Subir add/remove de miembros de ticket (slash + context menus) a produccion (Render) y al bot de tests (TEST_DISCORD_*).
+Subir add/remove de miembros de ticket (slash + context menus) a produccion y al bot de tests.
 
 ## Estado actual
 
-### En curso
-- Commit + push a main (Render/prod).
-- Deploy de comandos Discord tambien con credenciales TEST_*.
+### Hecho
+- Commit `ac6e243` en `main` (feature) + `deployEnv` helper. Push a origin/main.
+- Render prod: deploy de `ac6e243` en curso/auto (autoDeploy).
+- Comandos Discord registrados en **ambas** apps: `PROD_COMMANDS_OK 8` y `TEST_COMMANDS_OK 8` (slash + 4 context menus User/Message).
+
+### Como repetir deploy de comandos
+```bash
+pnpm --filter @central-dev/bot exec tsx scripts/deployEnv.ts prod
+pnpm --filter @central-dev/bot exec tsx scripts/deployEnv.ts test
+```
 
 ## Archivos en vuelo
-- Misma lista de la fase add/remove (ticket commands, TicketService, boot, registerCommands, etc).
+- Ninguno critico. Quedan untracked basura local `.tmp_*`.
+
+## Intentos fallidos
+- `tsx -e` con top-level await fallo (cjs). Se uso `scripts/deployEnv.ts`.
 
 ## Siguiente paso
-Confirmar deploy Render + comandos registrados en ambas apps Discord.
+Esperar Render live. Probar `/ticket add|remove` y Apps en prod y en el bot de tests.
