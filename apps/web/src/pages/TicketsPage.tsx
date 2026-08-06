@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import type { TicketListDTO, TicketStatusValue } from "@central-dev/shared";
+import type { TicketListDTO, TicketStatusValue, TicketSummaryDTO } from "@central-dev/shared";
 import { api } from "../lib/api-client";
 import { Spinner } from "../components/Spinner";
 import { StatusBadge } from "../components/StatusBadge";
 import { Tabs, type TabItem } from "../components/Tabs";
+import { Card } from "../components/Card";
+import { EmptyState } from "../components/EmptyState";
 
 const FILTERS: TabItem<TicketStatusValue | "">[] = [
   { id: "", label: "Todos" },
@@ -18,6 +20,7 @@ export function TicketsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const status = (searchParams.get("status") ?? "") as TicketStatusValue | "";
   const [data, setData] = useState<TicketListDTO | null>(null);
+  const [summary, setSummary] = useState<TicketSummaryDTO | null>(null);
 
   useEffect(() => {
     if (!guildId) return;
@@ -27,6 +30,51 @@ export function TicketsPage() {
       .then(setData)
       .catch(() => setData(null));
   }, [guildId, status]);
+
+  useEffect(() => {
+    if (!guildId) return;
+    api
+      .get<TicketSummaryDTO>(`/api/guilds/${guildId}/tickets/summary`)
+      .then(setSummary)
+      .catch(() => setSummary(null));
+  }, [guildId]);
+
+  const stats: Array<{
+    label: string;
+    value: number;
+    chip: string;
+    dotClass: string;
+    filterValue: TicketStatusValue | "";
+  }> = [
+    {
+      label: "Abiertos",
+      value: summary?.open ?? 0,
+      chip: "chip chip--warn",
+      dotClass: "glow-dot glow-dot--warn",
+      filterValue: "OPEN",
+    },
+    {
+      label: "Reclamados",
+      value: summary?.claimed ?? 0,
+      chip: "chip chip--info",
+      dotClass: "glow-dot",
+      filterValue: "CLAIMED",
+    },
+    {
+      label: "Cerrados",
+      value: summary?.closed ?? 0,
+      chip: "chip",
+      dotClass: "glow-dot glow-dot--off",
+      filterValue: "CLOSED",
+    },
+    {
+      label: "Total",
+      value: summary?.total ?? 0,
+      chip: "chip chip--accent",
+      dotClass: "glow-dot",
+      filterValue: "",
+    },
+  ];
 
   return (
     <div className="app-stack">
@@ -45,8 +93,38 @@ export function TicketsPage() {
         />
       </header>
 
+      <Card title="Resumen" subtitle="Cifras globales del sistema de tickets.">
+        <div className="app-grid app-grid--stats">
+          {stats.map((stat) => (
+            <button
+              key={stat.label}
+              type="button"
+              onClick={() =>
+                setSearchParams(stat.filterValue ? { status: stat.filterValue } : {})
+              }
+              className={`stat-card liquid-glass liquid-glass--before liquid-glass--hover ${status === stat.filterValue ? "liquid-glass--active" : ""}`}
+              style={{ textAlign: "left", cursor: "pointer", border: 0 }}
+            >
+              <div className="app-row" style={{ justifyContent: "space-between" }}>
+                <span className="stat-card__label">{stat.label}</span>
+                <span className={stat.chip}>
+                  <span className={stat.dotClass} />
+                </span>
+              </div>
+              <span className="stat-card__value">{stat.value}</span>
+              <span className="stat-card__delta">Filtrar →</span>
+            </button>
+          ))}
+        </div>
+      </Card>
+
       {!data ? (
         <Spinner />
+      ) : data.items.length === 0 ? (
+        <EmptyState
+          title="No hay tickets"
+          description="Aun no hay tickets con ese filtro."
+        />
       ) : (
         <div className="card liquid-glass" style={{ padding: 0, overflow: "hidden" }}>
           <div
@@ -59,7 +137,7 @@ export function TicketsPage() {
           >
             <span className="text-meta">{data.total} ticket(s) en total</span>
           </div>
-          <div className="lg-scroller" style={{ maxHeight: "calc(100vh - 280px)", overflow: "auto" }}>
+          <div className="lg-scroller" style={{ maxHeight: "calc(100vh - 360px)", overflow: "auto" }}>
             <table className="ticket-table">
               <thead>
                 <tr>
@@ -71,13 +149,6 @@ export function TicketsPage() {
                 </tr>
               </thead>
               <tbody>
-                {data.items.length === 0 && (
-                  <tr>
-                    <td colSpan={5} style={{ textAlign: "center", padding: 32, color: "var(--text-muted)" }}>
-                      No hay tickets con ese filtro.
-                    </td>
-                  </tr>
-                )}
                 {data.items.map((ticket) => (
                   <tr key={ticket.id}>
                     <td>

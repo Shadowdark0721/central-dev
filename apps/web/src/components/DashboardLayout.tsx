@@ -2,10 +2,13 @@ import { NavLink, Outlet, useParams } from "react-router-dom";
 import type { SessionUserDTO } from "@central-dev/shared";
 import { DiscordGuildIcon } from "./Avatar";
 
-const MODULE_NAV = [
+const TICKETS_NAV = [
   { to: "", label: "Inicio", end: true, key: "home" },
   { to: "tickets", label: "Tickets", end: false, key: "tickets" },
   { to: "transcripts", label: "Transcripciones", end: false, key: "transcripts" },
+] as const;
+
+const MODULES_NAV = [
   { to: "autoroles", label: "Autoroles", end: false, key: "autoroles" },
 ] as const;
 
@@ -63,7 +66,8 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
         </span>
 
         <nav className="app-stack" style={{ flex: 1, gap: 18 }}>
-          <NavSection label="Modulos" items={MODULE_NAV} />
+          <NavSection label="Tickets" items={TICKETS_NAV} />
+          <NavSection label="Modulos" items={MODULES_NAV} />
           <NavSection label="Ajustes" items={SETTINGS_NAV} />
         </nav>
 

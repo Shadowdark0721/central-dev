@@ -4,7 +4,6 @@ import type {
   GuildConfigDTO,
   JoinRoleDTO,
   ReactionRoleMessageDTO,
-  TicketSummaryDTO,
 } from "@central-dev/shared";
 import { api } from "../lib/api-client";
 import { Spinner } from "../components/Spinner";
@@ -17,7 +16,6 @@ import { useToast } from "../lib/toast";
 export function HomePage() {
   const { guildId } = useParams<{ guildId: string }>();
   const toast = useToast();
-  const [summary, setSummary] = useState<TicketSummaryDTO | null>(null);
   const [config, setConfig] = useState<GuildConfigDTO | null>(null);
   const [reactionMessages, setReactionMessages] = useState<ReactionRoleMessageDTO[]>([]);
   const [joinRole, setJoinRole] = useState<JoinRoleDTO | null>(null);
@@ -32,7 +30,6 @@ export function HomePage() {
   const load = useCallback(() => {
     if (!guildId) return;
     Promise.all([
-      api.get<TicketSummaryDTO>(`/api/guilds/${guildId}/tickets/summary`),
       api.get<GuildConfigDTO>(`/api/guilds/${guildId}/config`),
       api
         .get<ReactionRoleMessageDTO[]>(`/api/guilds/${guildId}/reaction-messages`)
@@ -41,8 +38,7 @@ export function HomePage() {
         .get<JoinRoleDTO>(`/api/guilds/${guildId}/autorole`)
         .catch(() => null as JoinRoleDTO | null),
     ])
-      .then(([summaryData, configData, messagesData, joinData]) => {
-        setSummary(summaryData);
+      .then(([configData, messagesData, joinData]) => {
         setConfig(configData);
         setReactionMessages(messagesData);
         setJoinRole(joinData);
@@ -83,16 +79,9 @@ export function HomePage() {
     }
   };
 
-  if (!summary || !config) {
+  if (!config) {
     return <Spinner />;
   }
-
-  const stats = [
-    { label: "Abiertos", value: summary.open, to: "tickets?status=OPEN" },
-    { label: "Reclamados", value: summary.claimed, to: "tickets?status=CLAIMED" },
-    { label: "Cerrados", value: summary.closed, to: "tickets?status=CLOSED" },
-    { label: "Total", value: summary.total, to: "tickets" },
-  ];
 
   const panelReady = Boolean(config.panelChannelId && config.panelMessageId);
   const configReady = Boolean(
@@ -110,21 +99,6 @@ export function HomePage() {
           Ejecutar setup
         </Button>
       </header>
-
-      <div className="app-grid app-grid--stats">
-        {stats.map((stat) => (
-          <Link
-            key={stat.label}
-            to={stat.to}
-            className="stat-card liquid-glass liquid-glass--before liquid-glass--hover"
-            style={{ textDecoration: "none" }}
-          >
-            <span className="stat-card__label">{stat.label}</span>
-            <span className="stat-card__value">{stat.value}</span>
-            <span className="stat-card__delta">Ver tickets →</span>
-          </Link>
-        ))}
-      </div>
 
       <div className="app-grid app-grid--2">
         <Card
@@ -197,6 +171,30 @@ export function HomePage() {
 
       <div className="app-grid app-grid--2">
         <Card
+          title="Modulos"
+          subtitle="Tickets, autoroles y transcripciones"
+        >
+          <ul className="app-stack" style={{ gap: 8, listStyle: "none", padding: 0, margin: 0 }}>
+            <li className="app-row" style={{ justifyContent: "space-between" }}>
+              <span className="card-title" style={{ fontSize: 14 }}>Tickets</span>
+              <Link to="tickets" className="btn btn--ghost btn--sm">Abrir →</Link>
+            </li>
+            <li className="app-row" style={{ justifyContent: "space-between" }}>
+              <span className="card-title" style={{ fontSize: 14 }}>Autoroles</span>
+              <Link to="autoroles" className="btn btn--ghost btn--sm">Abrir →</Link>
+            </li>
+            <li className="app-row" style={{ justifyContent: "space-between" }}>
+              <span className="card-title" style={{ fontSize: 14 }}>Transcripciones</span>
+              <Link to="transcripts" className="btn btn--ghost btn--sm">Abrir →</Link>
+            </li>
+            <li className="app-row" style={{ justifyContent: "space-between" }}>
+              <span className="card-title" style={{ fontSize: 14 }}>Configuracion</span>
+              <Link to="config" className="btn btn--ghost btn--sm">Abrir →</Link>
+            </li>
+          </ul>
+        </Card>
+
+        <Card
           title="Reaction roles"
           subtitle={`${reactionMessages.length} mensaje(s)`}
         >
@@ -225,29 +223,29 @@ export function HomePage() {
             </Link>
           </div>
         </Card>
-
-        <Card
-          title="Join role"
-          subtitle={joinRole?.enabled ? "Habilitado" : "Deshabilitado"}
-        >
-          {joinRole ? (
-            <p className="text-body">
-              Rol a asignar:{" "}
-              <span className="text-mono">{joinRole.roleId ?? "—"}</span>
-            </p>
-          ) : (
-            <EmptyState
-              title="Sin join role configurado"
-              description="Configura un rol para que se asigne automaticamente."
-            />
-          )}
-          <div className="app-row" style={{ justifyContent: "flex-end" }}>
-            <Link to="autoroles" className="btn btn--ghost btn--sm">
-              Configurar
-            </Link>
-          </div>
-        </Card>
       </div>
+
+      <Card
+        title="Join role"
+        subtitle={joinRole?.enabled ? "Habilitado" : "Deshabilitado"}
+      >
+        {joinRole ? (
+          <p className="text-body">
+            Rol a asignar:{" "}
+            <span className="text-mono">{joinRole.roleId ?? "—"}</span>
+          </p>
+        ) : (
+          <EmptyState
+            title="Sin join role configurado"
+            description="Configura un rol para que se asigne automaticamente."
+          />
+        )}
+        <div className="app-row" style={{ justifyContent: "flex-end" }}>
+          <Link to="autoroles" className="btn btn--ghost btn--sm">
+            Configurar
+          </Link>
+        </div>
+      </Card>
     </div>
   );
 }

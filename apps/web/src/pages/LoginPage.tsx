@@ -33,7 +33,7 @@ export function LoginPage() {
             fontWeight: 800,
             fontSize: 18,
             color: "var(--text-on-accent)",
-            background: "linear-gradient(135deg, rgba(129, 140, 248, 0.95), rgba(168, 85, 247, 0.85))",
+            background: "linear-gradient(135deg, rgba(239, 68, 68, 0.95), rgba(153, 27, 27, 0.95))",
             boxShadow: "var(--accent-glow)",
           }}
         >

@@ -467,17 +467,16 @@ function Leading({ item, kind }: { item: DisplayItem; kind: "channel" | "role" }
   return (
     <span
       style={{
-        width: 24,
-        height: 24,
+        width: 22,
+        height: 22,
         flex: "none",
-        borderRadius: 8,
-        background: "var(--bg-elev-1)",
-        border: "1px solid var(--border-soft)",
+        borderRadius: 6,
+        background: "transparent",
         display: "grid",
         placeItems: "center",
         fontSize: 12,
         fontWeight: 700,
-        color: "var(--text-secondary)",
+        color: "var(--text-faint)",
       }}
     >
       {icon}
