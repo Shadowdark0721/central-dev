@@ -6,11 +6,16 @@ import type {
 } from "@central-dev/shared";
 import { api } from "../lib/api-client";
 import { Spinner } from "../components/Spinner";
+import { Card } from "../components/Card";
+import { Button } from "../components/Button";
+import { Field, Input, TextArea } from "../components/Field";
+import { Tabs, type TabItem } from "../components/Tabs";
 import { DiscordPicker } from "../components/DiscordPicker";
+import { useToast } from "../lib/toast";
 
 type Tab = "general" | "reasons";
 
-const TABS: { id: Tab; label: string }[] = [
+const TABS: TabItem<Tab>[] = [
   { id: "general", label: "General" },
   { id: "reasons", label: "Razones de tickets" },
 ];
@@ -21,36 +26,20 @@ export function ConfigPage() {
   const [loaded, setLoaded] = useState(false);
 
   if (!loaded) {
-    return (
-      <LoadedGate
-        guildId={guildId ?? ""}
-        onReady={() => setLoaded(true)}
-      />
-    );
+    return <LoadedGate guildId={guildId ?? ""} onReady={() => setLoaded(true)} />;
   }
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <h1 className="text-xl font-bold text-white">Configuracion</h1>
-      <p className="mt-1 text-sm text-slate-400">
-        Ajustes generales y razones del panel de tickets.
-      </p>
-      <div className="mt-4 flex gap-2">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            onClick={() => setTab(item.id)}
-            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-              tab === item.id
-                ? "bg-indigo-500 text-white"
-                : "bg-slate-800/60 text-slate-300 hover:bg-slate-800"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-      <div className="mt-6">
+    <div className="app-stack">
+      <header className="app-stack" style={{ gap: 4 }}>
+        <p className="text-meta">Configuracion</p>
+        <h1 className="text-h1">Ajustes del servidor</h1>
+        <p className="text-body">
+          Ajustes generales y razones del panel de tickets.
+        </p>
+      </header>
+      <Tabs items={TABS} value={tab} onChange={setTab} ariaLabel="Secciones de configuracion" />
+      <div>
         {tab === "general" && <GeneralTab guildId={guildId ?? ""} />}
         {tab === "reasons" && <ReasonsTab guildId={guildId ?? ""} />}
       </div>
@@ -75,102 +64,60 @@ function LoadedGate({
   return <Spinner />;
 }
 
-function Field({
-  label,
-  value,
-  onChange,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-}) {
-  return (
-    <label className="block">
-      <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-        {label}
-      </span>
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
-      />
-    </label>
-  );
-}
-
-function TextArea({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="block">
-      <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-        {label}
-      </span>
-      <textarea
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        rows={3}
-        className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
-      />
-    </label>
-  );
-}
-
 function GeneralTab({ guildId }: { guildId: string }) {
+  const toast = useToast();
   const [config, setConfig] = useState<GuildConfigDTO | null>(null);
-  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     void api
       .get<GuildConfigDTO>(`/api/guilds/${guildId}/config`)
-      .then(setConfig);
-  }, [guildId]);
+      .then(setConfig)
+      .catch((err) =>
+        toast.error("No se pudo cargar la configuracion", String((err as Error).message)),
+      );
+  }, [guildId, toast]);
 
   if (!config) {
     return <Spinner />;
   }
 
   const save = async () => {
-    setStatus("");
+    setBusy(true);
     try {
       const updated = await api.put<GuildConfigDTO>(
         `/api/guilds/${guildId}/config`,
         config,
       );
       setConfig(updated);
-      setStatus("Guardado");
+      toast.success("Configuracion guardada");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Error");
+      toast.error("No se pudo guardar", String((err as Error).message));
+    } finally {
+      setBusy(false);
     }
   };
 
   const syncPanel = async () => {
-    setStatus("");
+    setBusy(true);
     try {
       const result = await api.post<{ ok: boolean; reason?: string }>(
         `/api/guilds/${guildId}/panel/sync`,
       );
-      setStatus(
-        result.ok
-          ? "Panel sincronizado en Discord"
-          : `No se pudo sincronizar: ${result.reason ?? "desconocido"}`,
-      );
+      if (result.ok) {
+        toast.success("Panel sincronizado en Discord");
+      } else {
+        toast.error("No se pudo sincronizar", String(result.reason ?? "desconocido"));
+      }
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Error");
+      toast.error("No se pudo sincronizar", String((err as Error).message));
+    } finally {
+      setBusy(false);
     }
   };
 
   const runSetup = async () => {
-    setStatus("");
+    setBusy(true);
     try {
       const result = await api.post<{
         ok: boolean;
@@ -180,73 +127,56 @@ function GeneralTab({ guildId }: { guildId: string }) {
         transcriptChannelId?: string;
       }>(`/api/guilds/${guildId}/setup`);
       if (!result.ok) {
-        setStatus(`No se pudo configurar: ${result.reason ?? "desconocido"}`);
+        toast.error("No se pudo configurar", String(result.reason ?? "desconocido"));
         return;
       }
-      const updated = await api.get<GuildConfigDTO>(
-        `/api/guilds/${guildId}/config`,
-      );
+      const updated = await api.get<GuildConfigDTO>(`/api/guilds/${guildId}/config`);
       setConfig(updated);
-      setStatus(
-        `Setup listo: panel en <#${result.panelChannelId ?? ""}>, ${result.reasonsSeeded ?? 0} razones sembradas`,
+      toast.success(
+        "Setup listo",
+        `Panel en #${result.panelChannelId ?? ""}, ${result.reasonsSeeded ?? 0} razones sembradas.`,
       );
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Error");
+      toast.error("No se pudo configurar", String((err as Error).message));
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="liquid-glass space-y-4 rounded-xl border border-slate-800 p-6">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block">
-          <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-            Canal del panel
-          </span>
+    <Card title="General" subtitle="Canales, mensajes y roles de administracion.">
+      <div className="app-grid app-grid--2">
+        <Field label="Canal del panel">
           <DiscordPicker
             guildId={guildId}
             kind="channel"
             channelTypes={["text", "news"]}
             value={config.panelChannelId ?? ""}
-            onChange={(value) =>
-              setConfig({ ...config, panelChannelId: value || null })
-            }
+            onChange={(value) => setConfig({ ...config, panelChannelId: value || null })}
             placeholder="Elegir canal..."
           />
-        </label>
-        <label className="block">
-          <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-            Categoria de tickets
-          </span>
+        </Field>
+        <Field label="Categoria de tickets">
           <DiscordPicker
             guildId={guildId}
             kind="channel"
             channelTypes={["category"]}
             value={config.ticketCategoryId ?? ""}
-            onChange={(value) =>
-              setConfig({ ...config, ticketCategoryId: value || null })
-            }
+            onChange={(value) => setConfig({ ...config, ticketCategoryId: value || null })}
             placeholder="Elegir categoria..."
           />
-        </label>
-        <label className="block">
-          <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-            Canal de transcripciones
-          </span>
+        </Field>
+        <Field label="Canal de transcripciones">
           <DiscordPicker
             guildId={guildId}
             kind="channel"
             channelTypes={["text", "news"]}
             value={config.transcriptChannelId ?? ""}
-            onChange={(value) =>
-              setConfig({ ...config, transcriptChannelId: value || null })
-            }
+            onChange={(value) => setConfig({ ...config, transcriptChannelId: value || null })}
             placeholder="Elegir canal..."
           />
-        </label>
-        <label className="block">
-          <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-            Roles admin
-          </span>
+        </Field>
+        <Field label="Roles admin">
           <DiscordPicker
             guildId={guildId}
             kind="role"
@@ -255,53 +185,51 @@ function GeneralTab({ guildId }: { guildId: string }) {
             onChange={(value) => setConfig({ ...config, adminRoleIds: value })}
             placeholder="Elegir roles..."
           />
-        </label>
+        </Field>
       </div>
-      <TextArea
-        label="Mensaje de bienvenida del ticket"
-        value={config.welcomeMessage ?? ""}
-        onChange={(value) =>
-          setConfig({ ...config, welcomeMessage: value || null })
-        }
-      />
-      <TextArea
-        label="Mensaje de cierre del ticket"
-        value={config.closeMessage ?? ""}
-        onChange={(value) =>
-          setConfig({ ...config, closeMessage: value || null })
-        }
-      />
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          onClick={save}
-          className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-400"
-        >
-          Guardar
-        </button>
-        <button
-          onClick={syncPanel}
-          className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-slate-800"
-        >
+      <Field label="Mensaje de bienvenida del ticket">
+        <TextArea
+          value={config.welcomeMessage ?? ""}
+          onChange={(event) =>
+            setConfig({ ...config, welcomeMessage: event.target.value || null })
+          }
+        />
+      </Field>
+      <Field label="Mensaje de cierre del ticket">
+        <TextArea
+          value={config.closeMessage ?? ""}
+          onChange={(event) =>
+            setConfig({ ...config, closeMessage: event.target.value || null })
+          }
+        />
+      </Field>
+      <div className="app-row" style={{ justifyContent: "flex-end" }}>
+        <Button variant="ghost" onClick={syncPanel} loading={busy}>
           Sincronizar panel
-        </button>
-        <button
-          onClick={runSetup}
-          className="rounded-lg bg-emerald-500/15 px-4 py-2 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
-        >
+        </Button>
+        <Button onClick={runSetup} loading={busy}>
           Configurar automaticamente
-        </button>
-        {status && <span className="text-xs text-slate-400">{status}</span>}
+        </Button>
+        <Button variant="primary" onClick={save} loading={busy}>
+          Guardar
+        </Button>
       </div>
-    </div>
+    </Card>
   );
 }
 
 function ReasonsTab({ guildId }: { guildId: string }) {
+  const toast = useToast();
   const [reasons, setReasons] = useState<ReasonDTO[] | null>(null);
-  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const reload = async () => {
-    setReasons(await api.get<ReasonDTO[]>(`/api/guilds/${guildId}/reasons`));
+    try {
+      const data = await api.get<ReasonDTO[]>(`/api/guilds/${guildId}/reasons`);
+      setReasons(data);
+    } catch (err) {
+      toast.error("No se pudieron cargar las razones", String((err as Error).message));
+    }
   };
 
   useEffect(() => {
@@ -313,138 +241,146 @@ function ReasonsTab({ guildId }: { guildId: string }) {
   }
 
   const patch = async (id: string, body: Partial<ReasonDTO>) => {
-    setStatus("");
+    setBusy(true);
     try {
       await api.put(`/api/guilds/${guildId}/reasons/${id}`, body);
       await reload();
-      setStatus("Razon actualizada");
+      toast.success("Razon actualizada");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Error");
+      toast.error("No se pudo actualizar", String((err as Error).message));
+    } finally {
+      setBusy(false);
     }
   };
 
   const create = async () => {
-    setStatus("");
+    setBusy(true);
     try {
       await api.post(`/api/guilds/${guildId}/reasons`, {
         label: "Nueva razon",
         sortOrder: reasons.length,
       });
       await reload();
-      setStatus("Razon creada");
+      toast.success("Razon creada");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Error");
+      toast.error("No se pudo crear", String((err as Error).message));
+    } finally {
+      setBusy(false);
     }
   };
 
   const remove = async (id: string) => {
-    setStatus("");
+    setBusy(true);
     try {
       await api.del(`/api/guilds/${guildId}/reasons/${id}`);
       await reload();
-      setStatus("Razon eliminada");
+      toast.success("Razon eliminada");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Error");
+      toast.error("No se pudo eliminar", String((err as Error).message));
+    } finally {
+      setBusy(false);
     }
   };
 
   const move = async (index: number, direction: -1 | 1) => {
     const target = index + direction;
-    if (target < 0 || target >= reasons.length) {
-      return;
-    }
-    setStatus("");
+    if (target < 0 || target >= reasons.length) return;
+    setBusy(true);
     const next = [...reasons];
-    const current = next[index];
-    const swapped = next[target];
+    const current = next[index]!;
+    const swapped = next[target]!;
     next[index] = { ...swapped, sortOrder: current.sortOrder };
     next[target] = { ...current, sortOrder: swapped.sortOrder };
     try {
       await Promise.all([
-        api.put(`/api/guilds/${guildId}/reasons/${next[index].id}`, {
-          sortOrder: next[index].sortOrder,
+        api.put(`/api/guilds/${guildId}/reasons/${next[index]!.id}`, {
+          sortOrder: next[index]!.sortOrder,
         }),
-        api.put(`/api/guilds/${guildId}/reasons/${next[target].id}`, {
-          sortOrder: next[target].sortOrder,
+        api.put(`/api/guilds/${guildId}/reasons/${next[target]!.id}`, {
+          sortOrder: next[target]!.sortOrder,
         }),
       ]);
       await reload();
-      setStatus("Orden actualizado");
+      toast.success("Orden actualizado");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Error");
+      toast.error("No se pudo reordenar", String((err as Error).message));
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="liquid-glass rounded-xl border border-slate-800 p-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-white">
-          Razones del panel de tickets
-        </h2>
-        <button
-          onClick={create}
-          className="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-400"
-        >
+    <Card
+      title="Razones del panel de tickets"
+      subtitle="Orden, etiquetas y rol a llamar para cada razon."
+      actions={
+        <Button variant="primary" onClick={create} loading={busy}>
           Agregar razon
-        </button>
-      </div>
-      <div className="mt-4 space-y-3">
+        </Button>
+      }
+    >
+      <div className="app-stack">
         {reasons.map((reason, index) => (
-          <div
-            key={reason.id}
-            className="rounded-lg border border-slate-800 bg-slate-950/40 p-4"
-          >
-            <div className="flex items-center gap-2">
-              <span className="text-lg leading-none">
-                {reason.emoji ?? "•"}
-              </span>
-              <p className="font-semibold text-white">{reason.label}</p>
-              <div className="ml-auto flex gap-1">
-                <button
-                  onClick={() => move(index, -1)}
-                  disabled={index === 0}
-                  className="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-400 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+          <Card key={reason.id} tight glass={false}>
+            <div className="app-row" style={{ justifyContent: "space-between" }}>
+              <div className="app-row">
+                <span style={{ fontSize: 18 }}>{reason.emoji ?? "•"}</span>
+                <span className="card-title" style={{ fontSize: 14 }}>
+                  {reason.label}
+                </span>
+                <span
+                  className={reason.enabled ? "chip chip--success" : "chip"}
+                >
+                  {reason.enabled ? "Habilitada" : "Deshabilitada"}
+                </span>
+              </div>
+              <div className="app-row">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void move(index, -1)}
+                  disabled={busy || index === 0}
                 >
                   Arriba
-                </button>
-                <button
-                  onClick={() => move(index, 1)}
-                  disabled={index === reasons.length - 1}
-                  className="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-400 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void move(index, 1)}
+                  disabled={busy || index === reasons.length - 1}
                 >
                   Abajo
-                </button>
+                </Button>
               </div>
             </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Field
-                label="Etiqueta"
-                value={reason.label}
-                onChange={(value) =>
-                  setReasons(
-                    reasons.map((item) =>
-                      item.id === reason.id ? { ...item, label: value } : item,
-                    ),
-                  )
-                }
-              />
-              <Field
-                label="Emoji"
-                value={reason.emoji ?? ""}
-                onChange={(value) =>
-                  setReasons(
-                    reasons.map((item) =>
-                      item.id === reason.id
-                        ? { ...item, emoji: value || null }
-                        : item,
-                    ),
-                  )
-                }
-              />
-              <label className="block">
-                <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Rol a llamar
-                </span>
+            <div className="app-grid app-grid--2">
+              <Field label="Etiqueta">
+                <Input
+                  value={reason.label}
+                  onChange={(event) =>
+                    setReasons(
+                      reasons.map((item) =>
+                        item.id === reason.id ? { ...item, label: event.target.value } : item,
+                      ),
+                    )
+                  }
+                />
+              </Field>
+              <Field label="Emoji">
+                <Input
+                  value={reason.emoji ?? ""}
+                  onChange={(event) =>
+                    setReasons(
+                      reasons.map((item) =>
+                        item.id === reason.id
+                          ? { ...item, emoji: event.target.value || null }
+                          : item,
+                      ),
+                    )
+                  }
+                />
+              </Field>
+              <Field label="Rol a llamar">
                 <DiscordPicker
                   guildId={guildId}
                   kind="role"
@@ -452,19 +388,14 @@ function ReasonsTab({ guildId }: { guildId: string }) {
                   onChange={(value) =>
                     setReasons(
                       reasons.map((item) =>
-                        item.id === reason.id
-                          ? { ...item, roleId: value || null }
-                          : item,
+                        item.id === reason.id ? { ...item, roleId: value || null } : item,
                       ),
                     )
                   }
                   placeholder="Elegir rol..."
                 />
-              </label>
-              <label className="block">
-                <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Categoria de tickets
-                </span>
+              </Field>
+              <Field label="Categoria de tickets">
                 <DiscordPicker
                   guildId={guildId}
                   kind="channel"
@@ -481,49 +412,48 @@ function ReasonsTab({ guildId }: { guildId: string }) {
                   }
                   placeholder="Elegir categoria..."
                 />
-              </label>
+              </Field>
             </div>
-            <TextArea
-              label="Descripcion"
-              value={reason.description ?? ""}
-              onChange={(value) =>
-                setReasons(
-                  reasons.map((item) =>
-                    item.id === reason.id
-                      ? { ...item, description: value || null }
-                      : item,
-                  ),
-                )
-              }
-            />
-            <div className="mt-3 flex items-center gap-3">
-              <button
-                onClick={() => patch(reason.id, reason)}
-                className="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-400"
+            <Field label="Descripcion">
+              <TextArea
+                value={reason.description ?? ""}
+                onChange={(event) =>
+                  setReasons(
+                    reasons.map((item) =>
+                      item.id === reason.id
+                        ? { ...item, description: event.target.value || null }
+                        : item,
+                    ),
+                  )
+                }
+              />
+            </Field>
+            <div className="app-row" style={{ justifyContent: "flex-end" }}>
+              <Button
+                variant="ghost"
+                onClick={() => void patch(reason.id, { enabled: !reason.enabled })}
+                disabled={busy}
               >
-                Guardar
-              </button>
-              <button
-                onClick={() => patch(reason.id, { enabled: !reason.enabled })}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  reason.enabled
-                    ? "bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
-                    : "bg-slate-800 text-slate-400 hover:bg-slate-700"
-                }`}
-              >
-                {reason.enabled ? "Habilitada" : "Deshabilitada"}
-              </button>
-              <button
-                onClick={() => remove(reason.id)}
-                className="rounded-lg bg-red-500/15 px-3 py-1.5 text-xs font-semibold text-red-300 transition hover:bg-red-500/25"
+                {reason.enabled ? "Deshabilitar" : "Habilitar"}
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => void remove(reason.id)}
+                disabled={busy}
               >
                 Eliminar
-              </button>
-              {status && <span className="text-xs text-slate-400">{status}</span>}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => void patch(reason.id, reason)}
+                loading={busy}
+              >
+                Guardar
+              </Button>
             </div>
-          </div>
+          </Card>
         ))}
       </div>
-    </div>
+    </Card>
   );
 }
