@@ -1,18 +1,18 @@
 # Handoff
 
 ## Objetivo
-Postulacion: aprobar/rechazar sin ID + context menus Apps.
+Republicar panel de tickets con Postulacion a staff + boton dashboard (sin tocar canales/categorias).
 
 ## Estado
-- En `main` / Render deploy `ad7e154`: slash `/postulacion aprobar|rechazar` usa el canal; Apps Message: Aprobar/Rechazar/Anunciar.
-- `decideByChannel` + create Application al abrir ticket de postulacion.
-- Terminar sigue solo en slash (`/postulacion terminar`) por limite de 5 message commands.
+- YA hecho en Discord prod: mensaje nuevo con 6 razones (Postulacion encima de Otro). Mensaje viejo borrado.
+- Codigo: `POST /panel/republish`, botones "Actualizar panel" / "Republicar mensaje" en Config general, y "Actualizar panel en Discord" en Razones.
+- Pendiente push/deploy del boton dashboard.
 
 ## Archivos en vuelo
-Ninguno.
+- `PanelService.republish`, `sync.ts`, `routes/panel.ts`, `ConfigPage.tsx`
 
 ## Intentos fallidos
-Ninguno en el deploy.
+Ninguno en el republish REST (OK).
 
 ## Siguiente paso
-Probar en Discord: click derecho mensaje > Apps > Aprobar/Rechazar dentro del canal de postulacion.
+Push main; usuario verifica select en Discord; usa botones del dashboard la proxima vez.

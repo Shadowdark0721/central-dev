@@ -16,6 +16,9 @@ import { parseEmoji } from "../autoroles/ReactionRoleService.js";
 export interface PanelSyncResult {
   ok: boolean;
   reason?: string;
+  action?: "edited" | "sent" | "republished";
+  reasonCount?: number;
+  messageId?: string;
 }
 
 export class PanelService {
@@ -49,7 +52,7 @@ export class PanelService {
     });
   }
 
-    async sync(guildId: string): Promise<PanelSyncResult> {
+  async sync(guildId: string): Promise<PanelSyncResult> {
     const guildRow = await prisma.guild.findUnique({ where: { id: guildId } });
     if (!guildRow?.panelChannelId) {
       return { ok: false, reason: "El canal del panel no esta configurado" };
@@ -91,6 +94,58 @@ export class PanelService {
       data: { panelMessageId: message.id },
     });
     return { ok: true };
+  }
+
+
+  async republish(guildId: string): Promise<PanelSyncResult> {
+    const guildRow = await prisma.guild.findUnique({ where: { id: guildId } });
+    if (!guildRow?.panelChannelId) {
+      return { ok: false, reason: "El canal del panel no esta configurado" };
+    }
+
+    const client = getClient();
+    let guild: Guild;
+    try {
+      guild = await client.guilds.fetch(guildId);
+    } catch (err) {
+      logger.error(err, "No se pudo cargar el servidor para republicar el panel");
+      return { ok: false, reason: "El bot no tiene acceso al servidor" };
+    }
+
+    const channel = await guild.channels.fetch(guildRow.panelChannelId);
+    if (!channel?.isTextBased()) {
+      return { ok: false, reason: "El canal del panel no es valido" };
+    }
+
+    const { embed, row } = await this.build(guild);
+    const components = row ? [row] : [];
+    const message = await channel.send({ embeds: [embed], components });
+    const oldMessageId = guildRow.panelMessageId;
+
+    await prisma.guild.update({
+      where: { id: guildId },
+      data: { panelMessageId: message.id },
+    });
+
+    if (oldMessageId && oldMessageId !== message.id) {
+      try {
+        const old = await channel.messages.fetch(oldMessageId);
+        await old.delete();
+      } catch {
+        logger.info("No se pudo borrar el mensaje viejo del panel");
+      }
+    }
+
+    const reasonCount = await prisma.ticketReason.count({
+      where: { guildId, enabled: true },
+    });
+
+    return {
+      ok: true,
+      action: "republished",
+      reasonCount,
+      messageId: message.id,
+    };
   }
 
   private async build(guild: Guild) {

@@ -101,16 +101,55 @@ function GeneralTab({ guildId }: { guildId: string }) {
   const syncPanel = async () => {
     setBusy(true);
     try {
-      const result = await api.post<{ ok: boolean; reason?: string }>(
-        `/api/guilds/${guildId}/panel/sync`,
-      );
+      const result = await api.post<{
+        ok: boolean;
+        reason?: string;
+        reasonCount?: number;
+        action?: string;
+      }>(`/api/guilds/${guildId}/panel/sync`);
       if (result.ok) {
-        toast.success("Panel sincronizado en Discord");
+        toast.success(
+          "Panel actualizado",
+          `Razones en el mensaje: ${result.reasonCount ?? "?"}.`,
+        );
       } else {
-        toast.error("No se pudo sincronizar", String(result.reason ?? "desconocido"));
+        toast.error(
+          "No se pudo actualizar el panel",
+          String(result.reason ?? "desconocido"),
+        );
       }
     } catch (err) {
-      toast.error("No se pudo sincronizar", String((err as Error).message));
+      toast.error(
+        "No se pudo actualizar el panel",
+        String((err as Error).message),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const republishPanel = async () => {
+    setBusy(true);
+    try {
+      const result = await api.post<{
+        ok: boolean;
+        reason?: string;
+        reasonCount?: number;
+        messageId?: string;
+      }>(`/api/guilds/${guildId}/panel/republish`);
+      if (result.ok) {
+        toast.success(
+          "Mensaje del panel republicado",
+          `Nuevo mensaje con ${result.reasonCount ?? "?"} razones. No se tocaron canales ni categorias.`,
+        );
+      } else {
+        toast.error(
+          "No se pudo republicar",
+          String(result.reason ?? "desconocido"),
+        );
+      }
+    } catch (err) {
+      toast.error("No se pudo republicar", String((err as Error).message));
     } finally {
       setBusy(false);
     }
@@ -308,7 +347,10 @@ function GeneralTab({ guildId }: { guildId: string }) {
       )}
       <div className="app-row" style={{ justifyContent: "flex-end" }}>
         <Button variant="ghost" onClick={syncPanel} loading={busy}>
-          Sincronizar panel
+          Actualizar panel
+        </Button>
+        <Button variant="ghost" onClick={republishPanel} loading={busy}>
+          Republicar mensaje
         </Button>
         <Button variant="ghost" onClick={applyPermissions} loading={busy}>
           Aplicar permisos
@@ -338,6 +380,35 @@ function ReasonsTab({ guildId }: { guildId: string }) {
       setReasons(data);
     } catch (err) {
       toast.error("No se pudieron cargar las razones", String((err as Error).message));
+    }
+  };
+
+  const syncPanelFromReasons = async () => {
+    setBusy(true);
+    try {
+      const result = await api.post<{
+        ok: boolean;
+        reason?: string;
+        reasonCount?: number;
+      }>(`/api/guilds/${guildId}/panel/republish`);
+      if (result.ok) {
+        toast.success(
+          "Panel republicado",
+          `El select en Discord ahora tiene ${result.reasonCount ?? "?"} razones.`,
+        );
+      } else {
+        toast.error(
+          "No se pudo actualizar Discord",
+          String(result.reason ?? "desconocido"),
+        );
+      }
+    } catch (err) {
+      toast.error(
+        "No se pudo actualizar Discord",
+        String((err as Error).message),
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -423,9 +494,18 @@ function ReasonsTab({ guildId }: { guildId: string }) {
       title="Razones del panel de tickets"
       subtitle="Orden, etiquetas y rol a llamar para cada razon."
       actions={
-        <Button variant="primary" onClick={create} loading={busy}>
-          Agregar razon
-        </Button>
+        <div className="app-row">
+          <Button
+            variant="ghost"
+            onClick={() => void syncPanelFromReasons()}
+            loading={busy}
+          >
+            Actualizar panel en Discord
+          </Button>
+          <Button variant="primary" onClick={create} loading={busy}>
+            Agregar razon
+          </Button>
+        </div>
       }
     >
       <div className="app-stack">
