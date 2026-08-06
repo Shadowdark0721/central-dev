@@ -1,0 +1,150 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Guild {
+  id                  String   @id
+  panelChannelId      String?
+  panelMessageId      String?
+  ticketCategoryId    String?
+  transcriptChannelId String?
+  welcomeMessage      String?
+  closeMessage        String?
+  ticketNumber        Int      @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  reasons             TicketReason[]
+  tickets             Ticket[]
+  joinRole            GuildJoinRole?
+  reactionMessages    ReactionRoleMessage[]
+  adminRoles          AdminRole[]
+}
+
+model AdminRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
+}
+
+model TicketReason {
+  id          String  @id @default(cuid())
+  guildId     String
+  guild       Guild   @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  label       String
+  description String?
+  emoji       String?
+  roleId      String?
+  categoryId  String?
+  enabled     Boolean @default(true)
+  sortOrder   Int     @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([guildId])
+}
+
+enum TicketStatus {
+  OPEN
+  CLAIMED
+  CLOSED
+}
+
+model Ticket {
+  id            String       @id @default(cuid())
+  number        Int
+  guildId       String
+  guild         Guild        @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  channelId     String       @unique
+  openerId      String
+  reason        String?
+  status        TicketStatus @default(OPEN)
+  claimedById   String?
+  closedById    String?
+  closedAt      DateTime?
+  transcriptUrl String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  messages      TicketMessage[]
+
+  @@unique([guildId, number])
+  @@index([guildId, status])
+}
+
+model TicketMessage {
+  id        String   @id
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId  String
+  content   String
+  sentAt    DateTime
+  createdAt DateTime @default(now())
+
+  @@index([ticketId, sentAt])
+}
+
+model GuildJoinRole {
+  id      String  @id @default(cuid())
+  guildId String
+  guild   Guild   @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+  enabled Boolean @default(true)
+
+  @@unique([guildId])
+}
+
+model ReactionRoleMessage {
+  id               String               @id @default(cuid())
+  guildId          String
+  guild            Guild                @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  channelId        String
+  messageId        String               @unique
+  embedTitle       String?
+  embedDescription String?
+  active           Boolean              @default(true)
+  createdAt        DateTime             @default(now())
+  entries          ReactionRoleEntry[]
+
+  @@index([guildId, active])
+}
+
+model ReactionRoleEntry {
+  id        String             @id @default(cuid())
+  messageId String
+  message   ReactionRoleMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  emoji     String
+  roleId    String
+  createdAt DateTime           @default(now())
+
+  @@unique([messageId, emoji])
+}
+
+model DashboardUser {
+  id          String    @id @default(cuid())
+  discordId   String    @unique
+  username    String
+  avatar      String?
+  isAdmin     Boolean   @default(false)
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  guildId    String?
+  actorId    String?
+  action     String
+  targetType String?
+  targetId   String?
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([guildId, createdAt])
+}
