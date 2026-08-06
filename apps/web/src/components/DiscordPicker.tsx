@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   useGuildResources,
   type GuildChannelInfo,
@@ -90,14 +91,25 @@ export function DiscordPicker(props: DiscordPickerProps) {
     const el = triggerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
+    const gap = 4;
     const spaceBelow = window.innerHeight - rect.bottom - 8;
-    const maxHeight = Math.max(160, Math.min(360, spaceBelow));
-    setPos({
-      top: rect.bottom + 6,
-      left: rect.left,
-      width: rect.width,
-      maxHeight,
-    });
+    const spaceAbove = rect.top - 8;
+    const openUp = spaceBelow < 140 && spaceAbove > spaceBelow;
+    const available = openUp ? spaceAbove : spaceBelow;
+    const maxHeight = Math.max(120, Math.min(220, available));
+    const width = Math.min(
+      Math.max(rect.width, 220),
+      Math.min(320, window.innerWidth - 16),
+    );
+    let left = rect.left;
+    if (left + width > window.innerWidth - 8) {
+      left = Math.max(8, window.innerWidth - width - 8);
+    }
+    if (left < 8) left = 8;
+    const top = openUp
+      ? Math.max(8, rect.top - gap - maxHeight - 44)
+      : rect.bottom + gap;
+    setPos({ top, left, width, maxHeight });
   }, []);
 
   useEffect(() => {
@@ -360,11 +372,18 @@ export function DiscordPicker(props: DiscordPickerProps) {
         </div>
       )}
 
-      {showDropdown && (
+      {showDropdown &&
+        typeof document !== "undefined" &&
+        createPortal(
         <div
           id={`${pickerId}-dropdown`}
           className="discord-picker__dropdown liquid-glass liquid-glass--before"
-          style={{ top: pos.top, left: pos.left, width: pos.width }}
+          style={{
+            top: pos.top,
+            left: pos.left,
+            width: pos.width,
+            maxHeight: pos.maxHeight + 44,
+          }}
           role="listbox"
         >
           <div className="discord-picker__search">
@@ -449,7 +468,8 @@ export function DiscordPicker(props: DiscordPickerProps) {
               )
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

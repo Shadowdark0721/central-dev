@@ -7,7 +7,7 @@ import {
 } from "discord.js";
 import { prisma } from "@central-dev/db";
 import { commands } from "../commands/index.js";
-import { isGuildAdmin } from "../util/admin.js";
+import { isGuildAdmin, canClaimTicket, canCloseTicket } from "../util/admin.js";
 import {
   joinRoleService,
   reactionRoleService,
@@ -62,9 +62,9 @@ export function registerEvents(client: Client): void {
           if (customId === "ticket-close") {
             const ticket = await ticketService.getByChannel(channel.id);
             const isOpener = ticket?.openerId === member.id;
-            if (!(await isGuildAdmin(member)) && !isOpener) {
+            if (!(await canCloseTicket(member)) && !isOpener) {
               await interaction.editReply({
-                content: "Solo quien abrio el ticket o un admin puede cerrarlo.",
+                content: "Solo quien abrio el ticket o un rol autorizado puede cerrarlo.",
               });
               return;
             }
@@ -78,16 +78,24 @@ export function registerEvents(client: Client): void {
               .catch(() => undefined);
             return;
           }
+          if (customId === "ticket-claim") {
+            if (!(await canClaimTicket(member))) {
+              await interaction.editReply({
+                content: "No tienes permisos para atender tickets.",
+              });
+              return;
+            }
+            const result = await ticketService.claim(channel, member);
+            await interaction.editReply({ content: result.message });
+            return;
+          }
           if (!(await isGuildAdmin(member))) {
             await interaction.editReply({
               content: "No tienes permisos para esto.",
             });
             return;
           }
-          const result =
-            customId === "ticket-claim"
-              ? await ticketService.claim(channel, member)
-              : await ticketService.reopen(channel, member);
+          const result = await ticketService.reopen(channel, member);
           await interaction.editReply({ content: result.message });
         }
         return;

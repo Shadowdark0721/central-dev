@@ -44,6 +44,8 @@ async function resetDb() {
   await prisma.$executeRawUnsafe(`DELETE FROM "ReactionRoleEntry";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "ReactionRoleMessage";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "GuildJoinRole";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "StaffRole";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "CloseRole";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "AdminRole";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "AuditLog";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "Guild";`);

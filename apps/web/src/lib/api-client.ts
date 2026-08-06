@@ -63,6 +63,8 @@ function previewJson(path: string, method: string): unknown | undefined {
       ticketCategoryId: "1000002",
       transcriptChannelId: "2000002",
       adminRoleIds: ["r-mod", "r-admin"],
+      staffRoleIds: ["r-staff"],
+      closeRoleIds: ["r-mod"],
       welcomeMessage: "Bienvenido, un staff te atendera pronto.",
       closeMessage: "Tu ticket fue cerrado.",
     };

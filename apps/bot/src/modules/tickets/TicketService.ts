@@ -91,6 +91,19 @@ export class TicketService {
     const adminRoles = await prisma.adminRole.findMany({
       where: { guildId: guild.id },
     });
+    const staffRoles = await prisma.staffRole.findMany({
+      where: { guildId: guild.id },
+    });
+    const closeRoles = await prisma.closeRole.findMany({
+      where: { guildId: guild.id },
+    });
+    const accessRoleIds = [
+      ...new Set([
+        ...adminRoles.map((role) => role.roleId),
+        ...staffRoles.map((role) => role.roleId),
+        ...closeRoles.map((role) => role.roleId),
+      ]),
+    ];
 
     const overwrites = [
       {
@@ -105,8 +118,8 @@ export class TicketService {
           PermissionFlagsBits.ReadMessageHistory,
         ],
       },
-      ...adminRoles.map((adminRole) => ({
-        id: adminRole.roleId,
+      ...accessRoleIds.map((roleId) => ({
+        id: roleId,
         allow: [
           PermissionFlagsBits.ViewChannel,
           PermissionFlagsBits.SendMessages,
@@ -152,6 +165,7 @@ export class TicketService {
     const pingRoles = [
       reason.roleId,
       ...adminRoles.map((adminRole) => adminRole.roleId),
+      ...staffRoles.map((staffRole) => staffRole.roleId),
     ].filter((roleId): roleId is string => Boolean(roleId));
 
     const ping = pingRoles.map((roleId) => `<@&${roleId}>`).join(" ");

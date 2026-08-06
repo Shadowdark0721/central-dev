@@ -23,9 +23,29 @@ model Guild {
   joinRole            GuildJoinRole?
   reactionMessages    ReactionRoleMessage[]
   adminRoles          AdminRole[]
+  staffRoles          StaffRole[]
+  closeRoles          CloseRole[]
 }
 
 model AdminRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
+}
+
+model StaffRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
+}
+
+model CloseRole {
   id      String @id @default(cuid())
   guildId String
   guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)

@@ -144,7 +144,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
   };
 
   return (
-    <Card title="General" subtitle="Canales, mensajes y roles de administracion.">
+    <Card title="General" subtitle="Canales, mensajes y roles de tickets.">
       <div className="app-grid app-grid--2">
         <Field label="Canal del panel">
           <DiscordPicker
@@ -176,13 +176,33 @@ function GeneralTab({ guildId }: { guildId: string }) {
             placeholder="Elegir canal..."
           />
         </Field>
-        <Field label="Roles admin">
+        <Field label="Roles admin" hint="Control total: atender, cerrar y reabrir.">
           <DiscordPicker
             guildId={guildId}
             kind="role"
             multiple
             value={config.adminRoleIds}
             onChange={(value) => setConfig({ ...config, adminRoleIds: value })}
+            placeholder="Elegir roles..."
+          />
+        </Field>
+        <Field label="Roles que atienden" hint="Pueden ver y reclamar tickets.">
+          <DiscordPicker
+            guildId={guildId}
+            kind="role"
+            multiple
+            value={config.staffRoleIds ?? []}
+            onChange={(value) => setConfig({ ...config, staffRoleIds: value })}
+            placeholder="Elegir roles..."
+          />
+        </Field>
+        <Field label="Roles que cierran" hint="Pueden cerrar tickets (ademas del opener).">
+          <DiscordPicker
+            guildId={guildId}
+            kind="role"
+            multiple
+            value={config.closeRoleIds ?? []}
+            onChange={(value) => setConfig({ ...config, closeRoleIds: value })}
             placeholder="Elegir roles..."
           />
         </Field>

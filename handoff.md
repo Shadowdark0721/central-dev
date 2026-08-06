@@ -2,51 +2,43 @@
 
 ## Objetivo
 
-Construir `central-dev`, un monorepo TypeScript que controla un servidor de Discord (sistema de tickets + autoroles), con bot discord.js, API Fastify y dashboard React, desplegado en Render con base de datos Supabase.
+Construir `central-dev`, monorepo TypeScript (bot discord.js + API Fastify + dashboard React) para tickets y autoroles en Discord, deploy en Render + Supabase.
 
 ## Estado actual
 
 ### Funciona
-- Monorepo completo + deploy Render LIVE (`https://central-dev-jcyi.onrender.com`).
-- Simulacion del bot 39/39 en verde (`apps/bot/scripts/simulateFlow.ts`), sin regresiones tras el rework de autoroles.
-- Build de los 5 paquetes en verde (`pnpm build`).
-- Rework del dashboard (pickers liquid glass, primitives) integrado con los fixes de esta sesion.
-- Corregidos 7 errores del rework de autoroles en vuelo (detallados en Cambios de sesion).
+- Monorepo + deploy Render LIVE (`https://central-dev-jcyi.onrender.com`).
+- Simulacion bot 50/50 en verde (`apps/bot/scripts/simulateFlow.ts`).
+- Build 5 paquetes en verde.
+- DiscordPicker: dropdown via `createPortal` a `document.body` (ya no se desancora por liquid-glass), altura ~220px, ancho max 320px.
+- Configuracion unida a la nav de Tickets (se quito seccion Ajustes).
+- Roles de tickets configurables: admin / atienden (staff) / cierran (close).
 
-### No funciona
-- Bot sin probar contra Discord real en flujo completo (falta ejecutar `/setup` de verdad y probar tickets/transcripciones/reaction roles en el servidor).
-- Login dashboard sin probar de punta a punta.
-- No pude leer logs de Render por API: la `RENDER_API_KEY` del `.env` es de otra cuenta. El usuario ve los logs en el dashboard de Render.
+### No funciona / sin probar en Discord real
+- Flujo completo con bot online en servidor real.
+- Login dashboard punta a punta.
+- Pickers reales con bot online.
+- Migracion `StaffRole`/`CloseRole` en Supabase prod (SQL listo en `migrations-postgres/20260806180000_ticket_role_perms`; falta aplicar via Management API).
 
-### Sin probar
-- Pickers con bot online en servidor real (el nuevo `GET /entries` y el picker de categorias).
-- Flujo completo tickets/autoroles en servidor real.
+## Archivos en vuelo (esta sesion, sin commit todavia)
 
-## Archivos en vuelo
-
-- `apps/api/src/routes/autoroles.ts` — nueva ruta `GET /entries`, fix del lookup de emoji.
-- `apps/web/src/components/DiscordPicker.tsx` — clear/manual ID en modo simple, categorias listables.
-- `apps/web/src/pages/AutorolesPage.tsx` — deps de `reload` corregidas.
-- `apps/web/src/lib/api-client.ts` — mock preview method-aware.
-
-## Cambios de sesion
-
-Los 7 errores arreglados (rework autoroles en vuelo):
-1. `apps/api/src/routes/autoroles.ts` POST `/entries`: extraia el emoji con `result.message.match(/\S+/)` (siempre "Entrada") y el fallback devolvia una entrada sin `id` (rompia `ReactionRoleEntryDTO`, key de React y el DELETE). Ahora busca con `findUnique({ messageId_emoji })` usando `result.key`.
-2. `apps/api/src/routes/autoroles.ts`: faltaba `GET /guilds/:guildId/reaction-messages/:messageId/entries` que llama `AutorolesPage` (404, las entradas nunca cargaban). Ruta agregada.
-3. `apps/bot/src/autoroles.ts` + `ReactionRoleService.addEntry`: raiz de (1); `ReactionEntryResult` ahora expone `key` (emoji normalizado) y `addEntry` lo devuelve.
-4. `apps/web/src/pages/AutorolesPage.tsx`: `reload` dependia de `activeMessageId` que el mismo muta (doble fetch en mount + re-fetch al cambiar mensaje). Ahora usa updater funcional.
-5. `apps/web/src/components/DiscordPicker.tsx` modo simple: no se podia limpiar la seleccion ni setear ID manual (fallback bot offline perdido, ver memory). Se agrego boton clear, vista del valor no resuelto y "Usar X como ID manual" en single.
-6. `apps/web/src/lib/api-client.ts`: el mock preview devolvia un array para `POST /entries` (y `undefined` para DELETE). Ahora es method-aware.
-7. `apps/web/src/components/DiscordPicker.tsx`: con `channelTypes={["category"]}` el dropdown quedaba vacio (los grupos hacian `continue` en categorias). Ahora se listan como grupo "Categorias".
-
-Verificacion: `pnpm build` OK (5 paquetes) y simulacion 39/39. Los 2 errores TS de la API eran dist del bot desactualizado; se resuelven al buildear el bot primero.
+- `apps/web/src/components/DiscordPicker.tsx` — portal + measure compacto
+- `apps/web/src/pages/AutorolesPage.tsx` — ActiveMessageSelect tambien portal
+- `apps/web/src/styles/primitives.css` — dropdown mas chico
+- `apps/web/src/components/DashboardLayout.tsx` — Config en Tickets
+- `apps/web/src/pages/ConfigPage.tsx` — pickers staff/close
+- `packages/db/prisma/schema*.prisma` + migraciones `ticket_role_perms`
+- `packages/shared` types/validators `staffRoleIds`/`closeRoleIds`
+- `apps/api/src/routes/guilds.ts` — sync de las 3 tablas de roles
+- `apps/bot/src/util/admin.ts` — `canClaimTicket` / `canCloseTicket`
+- `apps/bot/src/events/index.ts`, `TicketService`, `SetupService`
 
 ## Intentos fallidos
 
-- `prisma generate` con EPERM por DLL bloqueado (proceso node viejo). Retry funciono.
-- Pooler de Supabase no alcanzable desde esta red (puertos 5432/6543 bloqueados). Cambios de schema a prod se aplican via Supabase Management API (HTTPS 443).
+- `sim-flow.db` viejo sin StaffRole: reset recreando DB + migrate deploy.
 
 ## Siguiente paso
 
-- Esperar redeploy de Render y probar en el servidor real: `/setup`, abrir ticket, cerrar y ver transcripciones, reaccionar a un reaction role y verificar que el rol se asigna; y en el dashboard, que las entradas de reaction roles carguen y se puedan agregar/eliminar.
+1. Commit+push de esta fase (pickers + roles + nav).
+2. Aplicar SQL de `StaffRole`/`CloseRole` en Supabase prod.
+3. Redeploy Render y probar selectores + roles en servidor real.

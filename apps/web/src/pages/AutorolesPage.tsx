@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
 import type {
   JoinRoleDTO,
@@ -303,8 +304,13 @@ function ActiveMessageSelect({
       const el = triggerRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const maxHeight = Math.max(160, Math.min(360, window.innerHeight - rect.bottom - 8));
-      setPos({ top: rect.bottom + 6, left: rect.left, width: rect.width, maxHeight });
+      const spaceBelow = window.innerHeight - rect.bottom - 8;
+      const maxHeight = Math.max(120, Math.min(220, spaceBelow));
+      const width = Math.min(Math.max(rect.width, 220), Math.min(320, window.innerWidth - 16));
+      let left = rect.left;
+      if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - width - 8);
+      if (left < 8) left = 8;
+      setPos({ top: rect.bottom + 4, left, width, maxHeight });
     };
     measure();
     const onDoc = (event: MouseEvent) => {
@@ -335,10 +341,10 @@ function ActiveMessageSelect({
         <span className="discord-picker__trigger-type">Mensaje</span>
         <span className="discord-picker__caret" aria-hidden>v</span>
       </button>
-      {open && pos && (
+      {open && pos && typeof document !== "undefined" && createPortal(
         <div
           className="discord-picker__dropdown liquid-glass liquid-glass--before"
-          style={{ top: pos.top, left: pos.left, width: pos.width }}
+          style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }}
         >
           <div className="discord-picker__scroll" style={{ maxHeight: pos.maxHeight }}>
             <div className="discord-picker__group">
@@ -364,7 +370,8 @@ function ActiveMessageSelect({
               ))}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

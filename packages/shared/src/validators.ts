@@ -9,6 +9,8 @@ export const configUpdateSchema = z.object({
   closeMessage: z.string().max(2000).nullable().optional(),
   ticketNumber: z.number().int().nonnegative().optional(),
   adminRoleIds: z.array(z.string()).optional(),
+  staffRoleIds: z.array(z.string()).optional(),
+  closeRoleIds: z.array(z.string()).optional(),
 });
 
 export const reasonCreateSchema = z.object({

@@ -1,8 +1,5 @@
+import { PermissionFlagsBits, type GuildMember } from "discord.js";
 import { prisma } from "@central-dev/db";
-import {
-  PermissionFlagsBits,
-  type GuildMember,
-} from "discord.js";
 import { config } from "../env.js";
 
 export async function isGuildAdmin(member: GuildMember): Promise<boolean> {
@@ -21,4 +18,20 @@ export async function isGuildAdmin(member: GuildMember): Promise<boolean> {
   return adminRoles.some((adminRole) =>
     member.roles.cache.has(adminRole.roleId),
   );
+}
+
+export async function canClaimTicket(member: GuildMember): Promise<boolean> {
+  if (await isGuildAdmin(member)) return true;
+  const staffRoles = await prisma.staffRole.findMany({
+    where: { guildId: member.guild.id },
+  });
+  return staffRoles.some((role) => member.roles.cache.has(role.roleId));
+}
+
+export async function canCloseTicket(member: GuildMember): Promise<boolean> {
+  if (await isGuildAdmin(member)) return true;
+  const closeRoles = await prisma.closeRole.findMany({
+    where: { guildId: member.guild.id },
+  });
+  return closeRoles.some((role) => member.roles.cache.has(role.roleId));
 }

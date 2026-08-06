@@ -51,6 +51,19 @@ export class SetupService {
       const adminRoles = await prisma.adminRole.findMany({
         where: { guildId: guild.id },
       });
+      const staffRoles = await prisma.staffRole.findMany({
+        where: { guildId: guild.id },
+      });
+      const closeRoles = await prisma.closeRole.findMany({
+        where: { guildId: guild.id },
+      });
+      const accessRoleIds = [
+        ...new Set([
+          ...adminRoles.map((role) => role.roleId),
+          ...staffRoles.map((role) => role.roleId),
+          ...closeRoles.map((role) => role.roleId),
+        ]),
+      ];
 
       const panelChannelName = PANEL_CHANNEL_NAME.toLowerCase();
       const panelChannel =
@@ -81,8 +94,8 @@ export class SetupService {
               id: guild.roles.everyone.id,
               deny: [PermissionFlagsBits.ViewChannel],
             },
-            ...adminRoles.map((role) => ({
-              id: role.roleId,
+            ...accessRoleIds.map((roleId) => ({
+              id: roleId,
               allow: [
                 PermissionFlagsBits.ViewChannel,
                 PermissionFlagsBits.ReadMessageHistory,

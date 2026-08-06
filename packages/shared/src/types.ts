@@ -25,6 +25,8 @@ export interface GuildConfigDTO {
   closeMessage: string | null;
   ticketNumber: number;
   adminRoleIds: string[];
+  staffRoleIds: string[];
+  closeRoleIds: string[];
 }
 
 export interface ReasonDTO {
