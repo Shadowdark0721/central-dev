@@ -24,6 +24,7 @@ const ADMIN_ID = "u-admin-001";
 const BOT_ID = "u-bot-001";
 const DEV_ROLE_ID = "role-dev-001";
 const ADMIN_ROLE_ID = "role-admin-001";
+const STAFF_ROLE_ID = "role-staff-001";
 
 let pass = 0;
 let fail = 0;
@@ -70,6 +71,7 @@ function makeRole(id: string, name: string, opts: any = {}) {
 
 makeRole("role-everyone", "@everyone", { position: 0 });
 const adminRole = makeRole(ADMIN_ROLE_ID, "Admin", { position: 10 });
+makeRole(STAFF_ROLE_ID, "Staff", { position: 7 });
 makeRole(DEV_ROLE_ID, "Dev Verificado", { position: 5 });
 
 const members = new Map<string, any>();
@@ -391,6 +393,15 @@ async function main() {
   const panelMessages = panelChannel.sent;
   check("panel published", panelMessages.length >= 1);
   const reason = reasons[0];
+  await prisma.adminRole.create({
+    data: { guildId: GUILD_ID, roleId: ADMIN_ROLE_ID },
+  });
+  await prisma.staffRole.create({
+    data: { guildId: GUILD_ID, roleId: STAFF_ROLE_ID },
+  });
+  await prisma.closeRole.create({
+    data: { guildId: GUILD_ID, roleId: "role-close-001" },
+  });
 
   console.log("=== SETUP IDEMPOTENTE ===");
   const setupAgain = await setupService.run(guildRef);
@@ -442,6 +453,14 @@ async function main() {
     ticketChannelRow?.sent.some(
       (s: any) => (s.payload.components?.length ?? 0) > 0,
     ),
+  );
+  const openMsg = ticketChannelRow?.sent[0]?.message;
+  check(
+    "ping solo roles que atienden",
+    Boolean(openMsg?.content?.includes(`<@&${STAFF_ROLE_ID}>`)) &&
+      !openMsg?.content?.includes(`<@&${ADMIN_ROLE_ID}>`) &&
+      !openMsg?.content?.includes("<@&role-close-001>"),
+    JSON.stringify(openMsg?.content),
   );
 
   console.log("=== NUMERACION CONSECUTIVA POR PANEL ===");

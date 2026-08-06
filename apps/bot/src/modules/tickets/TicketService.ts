@@ -164,7 +164,6 @@ export class TicketService {
 
     const pingRoles = [
       reason.roleId,
-      ...adminRoles.map((adminRole) => adminRole.roleId),
       ...staffRoles.map((staffRole) => staffRole.roleId),
     ].filter((roleId): roleId is string => Boolean(roleId));
 

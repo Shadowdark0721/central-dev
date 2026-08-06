@@ -238,7 +238,9 @@ async function request<T>(
   const res = await fetch(path, {
     credentials: "include",
     headers: {
-      "Content-Type": "application/json",
+      ...(init?.body !== undefined
+        ? { "Content-Type": "application/json" }
+        : {}),
       ...init?.headers,
     },
     ...init,

@@ -22,6 +22,19 @@ export async function buildServer() {
     bodyLimit: 1024 * 1024,
   });
 
+  app.addContentTypeParser(
+    "application/json",
+    { parseAs: "buffer" },
+    (_request, body, done) => {
+      try {
+        const text = body.toString("utf8");
+        done(null, text.length > 0 ? JSON.parse(text) : {});
+      } catch (err) {
+        done(err as Error);
+      }
+    },
+  );
+
   await app.register(fastifyCookie);
   await app.register(fastifyCors, {
     origin: apiConfig.isProd ? apiConfig.publicUrl : true,

@@ -186,7 +186,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
             placeholder="Elegir roles..."
           />
         </Field>
-        <Field label="Roles que atienden" hint="Pueden ver y reclamar tickets.">
+        <Field label="Roles que atienden" hint="Pueden ver y reclamar tickets. Se les notifica al abrirse un ticket.">
           <DiscordPicker
             guildId={guildId}
             kind="role"
