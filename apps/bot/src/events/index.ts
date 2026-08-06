@@ -3,9 +3,11 @@ import {
   Events,
   type Client,
   type GuildMember,
+  type TextChannel,
 } from "discord.js";
 import { prisma } from "@central-dev/db";
 import { commands } from "../commands/index.js";
+import { isGuildAdmin } from "../util/admin.js";
 import {
   joinRoleService,
   reactionRoleService,
@@ -36,6 +38,57 @@ export function registerEvents(client: Client): void {
               await interaction.editReply({ content });
             },
           );
+        }
+        return;
+      }
+
+      if (interaction.isButton()) {
+        const customId = interaction.customId;
+        if (
+          customId === "ticket-close" ||
+          customId === "ticket-claim" ||
+          customId === "ticket-reopen"
+        ) {
+          if (
+            !interaction.inGuild() ||
+            !interaction.member ||
+            !interaction.channel?.isTextBased()
+          ) {
+            return;
+          }
+          const channel = interaction.channel as TextChannel;
+          const member = interaction.member as GuildMember;
+          await interaction.deferReply({ flags: "Ephemeral" });
+          if (customId === "ticket-close") {
+            const ticket = await ticketService.getByChannel(channel.id);
+            const isOpener = ticket?.openerId === member.id;
+            if (!(await isGuildAdmin(member)) && !isOpener) {
+              await interaction.editReply({
+                content: "Solo quien abrio el ticket o un admin puede cerrarlo.",
+              });
+              return;
+            }
+            const result = await ticketService.close(
+              interaction.guild!,
+              channel,
+              member,
+            );
+            await interaction
+              .editReply({ content: result.message })
+              .catch(() => undefined);
+            return;
+          }
+          if (!(await isGuildAdmin(member))) {
+            await interaction.editReply({
+              content: "No tienes permisos para esto.",
+            });
+            return;
+          }
+          const result =
+            customId === "ticket-claim"
+              ? await ticketService.claim(channel, member)
+              : await ticketService.reopen(channel, member);
+          await interaction.editReply({ content: result.message });
         }
         return;
       }

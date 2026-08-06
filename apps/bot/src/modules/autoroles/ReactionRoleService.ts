@@ -275,7 +275,7 @@ export class ReactionRoleService {
     }
 
     const entry = await prisma.reactionRoleEntry.findFirst({
-      where: { messageId: message.id, emoji: emojiKey(reaction) },
+      where: { message: { messageId: message.id }, emoji: emojiKey(reaction) },
       include: { message: true },
     });
     if (!entry || !entry.message.active) {

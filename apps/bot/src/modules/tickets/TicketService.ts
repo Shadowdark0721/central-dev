@@ -1,10 +1,14 @@
 import { prisma } from "@central-dev/db";
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   ChannelType,
   EmbedBuilder,
   PermissionFlagsBits,
   type Guild,
   type GuildMember,
+  type Message,
   type TextChannel,
 } from "discord.js";
 import {
@@ -63,13 +67,12 @@ export class TicketService {
     }
 
     const guildRow = await this.ensureGuild(guild.id);
-    const number = await prisma.$transaction(async (tx) => {
-      const updated = await tx.guild.update({
-        where: { id: guild.id },
-        data: { ticketNumber: { increment: 1 } },
-      });
-      return updated.ticketNumber;
+    const updated = await prisma.guild.update({
+      where: { id: guild.id },
+      data: { ticketNumber: { increment: 1 } },
+      select: { ticketNumber: true },
     });
+    const number = updated.ticketNumber;
 
     const adminRoles = await prisma.adminRole.findMany({
       where: { guildId: guild.id },
@@ -142,6 +145,7 @@ export class TicketService {
       ...(ping ? { content: ping } : {}),
       embeds: [embed],
     });
+    await channel.send({ components: [this.buildControls("OPEN")] });
 
     await prisma.ticket.create({
       data: {
@@ -167,6 +171,53 @@ export class TicketService {
       .catch(() => undefined);
 
     await reply(`Ticket abierto en <#${channel.id}>.`);
+  }
+
+  private buildControls(status: "OPEN" | "CLAIMED" | "CLOSED") {
+    return new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId("ticket-close")
+        .setLabel("Cerrar")
+        .setStyle(ButtonStyle.Danger)
+        .setDisabled(status === "CLOSED"),
+      new ButtonBuilder()
+        .setCustomId("ticket-claim")
+        .setLabel("Reclamar")
+        .setStyle(ButtonStyle.Primary)
+        .setDisabled(status !== "OPEN"),
+      new ButtonBuilder()
+        .setCustomId("ticket-reopen")
+        .setLabel("Reabrir")
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(status !== "CLOSED"),
+    );
+  }
+
+  private async refreshControls(channel: TextChannel, status: "OPEN" | "CLAIMED" | "CLOSED") {
+    try {
+      const fetched = await channel.messages.fetch({ limit: 10 });
+      for (const message of fetched.values()) {
+        if (this.isControlMessage(message)) {
+          await message.edit({ components: [this.buildControls(status)] });
+          return;
+        }
+      }
+    } catch {
+      void 0;
+    }
+  }
+
+  private isControlMessage(message: Message): boolean {
+    const rows = message.components as Array<{
+      components?: Array<{ customId?: string }>;
+    }>;
+    return rows.some(
+      (row) =>
+        Array.isArray(row.components) &&
+        row.components.some(
+          (component) => component.customId === "ticket-close",
+        ),
+    );
   }
 
   async close(
@@ -259,6 +310,7 @@ export class TicketService {
       where: { id: ticket.id },
       data: { status: "CLAIMED", claimedById: member.id },
     });
+    await this.refreshControls(channel, "CLAIMED");
 
     await prisma.auditLog
       .create({
@@ -309,6 +361,7 @@ export class TicketService {
         closedAt: null,
       },
     });
+    await this.refreshControls(channel, "OPEN");
 
     await prisma.auditLog
       .create({

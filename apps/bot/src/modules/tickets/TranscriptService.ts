@@ -80,8 +80,15 @@ export class TranscriptService {
       ),
       sentAt: message.sentAt,
     }));
-    const html = buildTranscriptHtml(ticket, messages);
-    const txt = buildTranscriptTxt(ticket, messages);
+    let openerName: string | null = null;
+    try {
+      const opener = await guild.members.fetch(ticket.openerId);
+      openerName = opener.displayName;
+    } catch {
+      void 0;
+    }
+    const html = buildTranscriptHtml({ ...ticket, openerName }, messages);
+    const txt = buildTranscriptTxt({ ...ticket, openerName }, messages);
 
     const guildRow = await prisma.guild.findUnique({ where: { id: guild.id } });
     if (guildRow?.transcriptChannelId) {
