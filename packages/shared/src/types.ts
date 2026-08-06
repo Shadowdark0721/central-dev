@@ -50,6 +50,8 @@ export interface TicketDTO {
   guildId: string;
   channelId: string;
   openerId: string;
+  openerName: string | null;
+  openerAvatarUrl: string | null;
   reasonId: string | null;
   reason: string | null;
   status: TicketStatusValue;

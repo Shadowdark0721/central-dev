@@ -5,6 +5,7 @@ import { api } from "../lib/api-client";
 import { Spinner } from "../components/Spinner";
 import { StatusBadge } from "../components/StatusBadge";
 import { Avatar } from "../components/Avatar";
+import { DiscordUser } from "../components/DiscordUser";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../lib/toast";
 
@@ -51,7 +52,12 @@ export function TicketDetailPage() {
           </h1>
           <p className="text-body">
             {ticket.reason ?? "Sin razon"} · Abierto por{" "}
-            <span className="text-mono">{ticket.openerId}</span>
+            <DiscordUser
+              userId={ticket.openerId}
+              name={ticket.openerName}
+              avatarUrl={ticket.openerAvatarUrl}
+              size="sm"
+            />
           </p>
         </div>
         <StatusBadge status={ticket.status} />
@@ -117,7 +123,7 @@ export function TicketDetailPage() {
                           rel="noreferrer"
                           className="timeline__attach"
                         >
-                          📎 {attachment.name}
+                          {attachment.name}
                         </a>
                       ))}
                     </div>

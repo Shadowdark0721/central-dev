@@ -2,43 +2,29 @@
 
 ## Objetivo
 
-Construir `central-dev`, monorepo TypeScript (bot discord.js + API Fastify + dashboard React) para tickets y autoroles en Discord, deploy en Render + Supabase.
+Picker estilo Discord anclado al trigger + perfil de usuario en dashboard (topbar/sidebar/tickets/transcripciones).
 
 ## Estado actual
 
 ### Funciona
-- Monorepo + deploy Render LIVE (`https://central-dev-jcyi.onrender.com`).
-- Simulacion bot 50/50 en verde (`apps/bot/scripts/simulateFlow.ts`).
-- Build 5 paquetes en verde.
-- DiscordPicker: dropdown via `createPortal` a `document.body` (ya no se desancora por liquid-glass), altura ~220px, ancho max 320px.
-- Configuracion unida a la nav de Tickets (se quito seccion Ajustes).
-- Roles de tickets configurables: admin / atienden (staff) / cierran (close).
+- `DiscordPicker` absolute bajo el trigger (sin portal, sin liquid-glass en dropdown). Playwright: dx=0, dropdown debajo del boton.
+- Perfil Discord: topbar + panel inferior del sidebar (`DiscordUser`), avatares en tickets/transcripciones/detalle.
+- API tickets enriquece `openerName` / `openerAvatarUrl` desde `TicketMessage`.
+- `Card` acepta `title` (antes solo `heading`; titulos no se veian).
+- Preview mocks con querystring strip + opener fields.
+- Typecheck web limpio tras rebuild de `@central-dev/shared`.
 
-### No funciona / sin probar en Discord real
-- Flujo completo con bot online en servidor real.
-- Login dashboard punta a punta.
-- Pickers reales con bot online.
-- Migracion `StaffRole`/`CloseRole` en Supabase prod (SQL listo en `migrations-postgres/20260806180000_ticket_role_perms`; falta aplicar via Management API).
+### Sin publicar
+- Cambios locales listos para commit/push a `main` (Render).
 
-## Archivos en vuelo (esta sesion, sin commit todavia)
-
-- `apps/web/src/components/DiscordPicker.tsx` — portal + measure compacto
-- `apps/web/src/pages/AutorolesPage.tsx` — ActiveMessageSelect tambien portal
-- `apps/web/src/styles/primitives.css` — dropdown mas chico
-- `apps/web/src/components/DashboardLayout.tsx` — Config en Tickets
-- `apps/web/src/pages/ConfigPage.tsx` — pickers staff/close
-- `packages/db/prisma/schema*.prisma` + migraciones `ticket_role_perms`
-- `packages/shared` types/validators `staffRoleIds`/`closeRoleIds`
-- `apps/api/src/routes/guilds.ts` — sync de las 3 tablas de roles
-- `apps/bot/src/util/admin.ts` — `canClaimTicket` / `canCloseTicket`
-- `apps/bot/src/events/index.ts`, `TicketService`, `SetupService`
+## Archivos en vuelo
+- `apps/web/src/components/DiscordPicker.tsx`, `DiscordUser.tsx`, `Card.tsx`, `DashboardLayout.tsx`
+- `apps/web/src/pages/{Tickets,Transcripts,TicketDetail,Autoroles}Page.tsx`
+- `apps/web/src/styles/primitives.css`, `apps/web/src/lib/{discord,api-client}.ts`
+- `apps/api/src/routes/tickets.ts`, `packages/shared/src/types.ts`
 
 ## Intentos fallidos
-
-- `sim-flow.db` viejo sin StaffRole: reset recreando DB + migrate deploy.
+- Portal + liquid-glass: dropdown flotaba mal en prod (`27132a4`).
 
 ## Siguiente paso
-
-1. Commit+push de esta fase (pickers + roles + nav).
-2. Aplicar SQL de `StaffRole`/`CloseRole` en Supabase prod.
-3. Redeploy Render y probar selectores + roles en servidor real.
+Commit + push; hard-refresh del dashboard live; revalidar selector en Config.

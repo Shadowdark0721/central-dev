@@ -46,8 +46,9 @@ function isPreview(): boolean {
   return new URLSearchParams(window.location.search).has("preview");
 }
 
-function previewJson(path: string, method: string): unknown | undefined {
+function previewJson(rawPath: string, method: string): unknown | undefined {
   if (!isPreview()) return undefined;
+  const path = rawPath.split("?")[0] ?? rawPath;
   const guildId = previewGuildId();
   const r = previewResources();
 
@@ -109,9 +110,63 @@ function previewJson(path: string, method: string): unknown | undefined {
   if (path.match(/^\/api\/guilds\/[^/]+\/tickets$/)) {
     return {
       items: [
-        { id: "t-1", number: 4, reason: "Soporte", openerId: "u-1", status: "OPEN", createdAt: new Date().toISOString() },
-        { id: "t-2", number: 2, reason: "Reporte", openerId: "u-2", status: "CLAIMED", createdAt: new Date().toISOString() },
-        { id: "t-3", number: 1, reason: "Soporte", openerId: "u-3", status: "CLOSED", createdAt: new Date().toISOString() },
+        {
+          id: "t-1",
+          number: 4,
+          cycle: 1,
+          guildId,
+          channelId: "2000001",
+          reasonId: "re-1",
+          reason: "Soporte",
+          openerId: "111111111111111111",
+          openerName: "Alice",
+          openerAvatarUrl: null,
+          status: "OPEN",
+          claimedById: null,
+          closedById: null,
+          closedAt: null,
+          transcriptUrl: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        {
+          id: "t-2",
+          number: 2,
+          cycle: 1,
+          guildId,
+          channelId: "2000001",
+          reasonId: "re-2",
+          reason: "Reporte",
+          openerId: "222222222222222222",
+          openerName: "Bob",
+          openerAvatarUrl: null,
+          status: "CLAIMED",
+          claimedById: "r-staff",
+          closedById: null,
+          closedAt: null,
+          transcriptUrl: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        {
+          id: "t-3",
+          number: 1,
+          cycle: 1,
+          guildId,
+          channelId: "2000001",
+          reasonId: "re-1",
+          reason: "Soporte",
+          openerId: "333333333333333333",
+          openerName: "Carol",
+          openerAvatarUrl: null,
+          status: "CLOSED",
+          claimedById: null,
+          closedById: "r-mod",
+          closedAt: new Date().toISOString(),
+          transcriptUrl: "https://example.com/t-3.html",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
       ],
       total: 3,
       page: 1,
@@ -120,11 +175,42 @@ function previewJson(path: string, method: string): unknown | undefined {
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/tickets\/[^/]+$/)) {
     return {
-      id: "t-1", number: 4, reason: "Soporte", openerId: "u-1", status: "OPEN",
+      id: "t-1",
+      number: 4,
+      cycle: 1,
+      guildId,
+      channelId: "2000001",
+      reasonId: "re-1",
+      reason: "Soporte",
+      openerId: "111111111111111111",
+      openerName: "Alice",
+      openerAvatarUrl: null,
+      status: "OPEN",
+      claimedById: null,
+      closedById: null,
+      closedAt: null,
+      transcriptUrl: null,
       createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
       messages: [
-        { id: "tm-1", authorId: "u-1", content: "Hola, tengo un problema", sentAt: new Date().toISOString() },
-        { id: "tm-2", authorId: "u-99", content: "Ya te ayudo", sentAt: new Date().toISOString() },
+        {
+          id: "tm-1",
+          authorId: "111111111111111111",
+          authorName: "Alice",
+          authorAvatarUrl: null,
+          content: "Hola, tengo un problema",
+          attachmentUrls: null,
+          sentAt: new Date().toISOString(),
+        },
+        {
+          id: "tm-2",
+          authorId: "999999999999999999",
+          authorName: "Staff",
+          authorAvatarUrl: null,
+          content: "Ya te ayudo",
+          attachmentUrls: null,
+          sentAt: new Date().toISOString(),
+        },
       ],
     };
   }

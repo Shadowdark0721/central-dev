@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
 import type {
   JoinRoleDTO,
@@ -296,7 +295,7 @@ function ActiveMessageSelect({
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
+  const [maxHeight, setMaxHeight] = useState(220);
 
   useEffect(() => {
     if (!open) return;
@@ -305,12 +304,7 @@ function ActiveMessageSelect({
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const spaceBelow = window.innerHeight - rect.bottom - 8;
-      const maxHeight = Math.max(120, Math.min(220, spaceBelow));
-      const width = Math.min(Math.max(rect.width, 220), Math.min(320, window.innerWidth - 16));
-      let left = rect.left;
-      if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - width - 8);
-      if (left < 8) left = 8;
-      setPos({ top: rect.bottom + 4, left, width, maxHeight });
+      setMaxHeight(Math.max(120, Math.min(220, spaceBelow)));
     };
     measure();
     const onDoc = (event: MouseEvent) => {
@@ -341,12 +335,9 @@ function ActiveMessageSelect({
         <span className="discord-picker__trigger-type">Mensaje</span>
         <span className="discord-picker__caret" aria-hidden>v</span>
       </button>
-      {open && pos && typeof document !== "undefined" && createPortal(
-        <div
-          className="discord-picker__dropdown liquid-glass liquid-glass--before"
-          style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }}
-        >
-          <div className="discord-picker__scroll" style={{ maxHeight: pos.maxHeight }}>
+      {open && (
+        <div className="discord-picker__dropdown">
+          <div className="discord-picker__scroll" style={{ maxHeight }}>
             <div className="discord-picker__group">
               <p className="discord-picker__group-label">MENSAJES</p>
               {messages.map((message) => (
@@ -370,8 +361,7 @@ function ActiveMessageSelect({
               ))}
             </div>
           </div>
-        </div>,
-        document.body,
+        </div>
       )}
     </div>
   );

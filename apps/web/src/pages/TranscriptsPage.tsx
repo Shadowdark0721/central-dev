@@ -6,6 +6,7 @@ import { Spinner } from "../components/Spinner";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../lib/toast";
+import { DiscordUser } from "../components/DiscordUser";
 
 export function TranscriptsPage() {
   const { guildId } = useParams<{ guildId: string }>();
@@ -45,17 +46,26 @@ export function TranscriptsPage() {
         <div className="app-stack">
           {tickets.map((ticket) => (
             <Card key={ticket.id} tight>
-              <div className="app-row" style={{ justifyContent: "space-between" }}>
-                <div>
-                  <p className="card-title" style={{ fontSize: 14 }}>
-                    Ticket #{ticket.number}
-                  </p>
-                  <p className="text-mono" style={{ color: "var(--text-faint)" }}>
-                    {ticket.reason ?? "Sin razon"} · cerrado el{" "}
-                    {ticket.closedAt
-                      ? new Date(ticket.closedAt).toLocaleString("es")
-                      : "—"}
-                  </p>
+              <div className="app-row" style={{ justifyContent: "space-between", gap: 16 }}>
+                <div className="app-row" style={{ gap: 12, minWidth: 0, flex: 1 }}>
+                  <DiscordUser
+                    userId={ticket.openerId}
+                    name={ticket.openerName}
+                    avatarUrl={ticket.openerAvatarUrl}
+                    size="md"
+                    monoId={false}
+                  />
+                  <div style={{ minWidth: 0 }}>
+                    <p className="card-title" style={{ fontSize: 14 }}>
+                      {ticket.reason ?? "Ticket"} #{ticket.number}
+                    </p>
+                    <p className="text-body" style={{ color: "var(--text-faint)", fontSize: 12 }}>
+                      Cerrado el{" "}
+                      {ticket.closedAt
+                        ? new Date(ticket.closedAt).toLocaleString("es")
+                        : "-"}
+                    </p>
+                  </div>
                 </div>
                 {ticket.transcriptUrl ? (
                   <div className="app-row">

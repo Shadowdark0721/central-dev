@@ -7,6 +7,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { Tabs, type TabItem } from "../components/Tabs";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
+import { DiscordUser } from "../components/DiscordUser";
 
 const FILTERS: TabItem<TicketStatusValue | "">[] = [
   { id: "", label: "Todos" },
@@ -143,7 +144,7 @@ export function TicketsPage() {
                   }}
                 >
                   <div className="app-row" style={{ gap: 8, minWidth: 0 }}>
-                    <span className="reason-emoji">{entry.emoji ?? "🎫"}</span>
+                    <span className="reason-emoji">{entry.emoji ?? "#"}</span>
                     <span className="text-body" style={{ fontWeight: 600 }}>
                       {entry.label}
                     </span>
@@ -208,12 +209,17 @@ export function TicketsPage() {
                   <tr key={ticket.id}>
                     <td>
                       <Link to={ticket.id} className="ticket-table__link">
-                        {ticket.reason ?? "Ticket"} #{ticket.number}
+                        {ticket.reason ?? "-"} #{ticket.number}
                       </Link>
                     </td>
                     <td>{ticket.reason ?? "—"}</td>
-                    <td className="text-mono" style={{ color: "var(--text-faint)" }}>
-                      {ticket.openerId}
+                    <td>
+                      <DiscordUser
+                        userId={ticket.openerId}
+                        name={ticket.openerName}
+                        avatarUrl={ticket.openerAvatarUrl}
+                        size="sm"
+                      />
                     </td>
                     <td>
                       <StatusBadge status={ticket.status} />

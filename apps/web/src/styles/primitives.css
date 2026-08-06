@@ -26,6 +26,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
   padding: 0 var(--space-7);
   border-bottom: 1px solid var(--border-hair);
 }
@@ -704,6 +705,12 @@
   gap: 8px;
   width: 100%;
   min-width: 0;
+  z-index: 1;
+}
+
+.discord-picker:focus-within,
+.discord-picker:has(.discord-picker__dropdown) {
+  z-index: 40;
 }
 
 .discord-picker__trigger {
@@ -891,16 +898,20 @@
 .discord-picker__chip-x:hover { color: var(--text-primary); }
 
 .discord-picker__dropdown {
-  position: fixed;
-  z-index: 90;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 50;
   border-radius: var(--r-md);
   border: 1px solid var(--border-strong);
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  min-width: 200px;
-  max-width: min(320px, calc(100vw - 16px));
-  box-shadow: 0 16px 40px -18px rgba(0, 0, 0, 0.75);
+  min-width: 0;
+  max-width: 100%;
+  background: rgba(10, 8, 14, 0.98);
+  box-shadow: 0 16px 40px -18px rgba(0, 0, 0, 0.85);
 }
 
 .discord-picker__scroll {
@@ -1125,3 +1136,54 @@
 .timeline__content { color: var(--text-secondary); font-size: 13px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
 .timeline__attach { color: var(--accent); font-size: 12px; text-decoration: none; }
 .timeline__attach:hover { text-decoration: underline; }
+
+
+.discord-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.discord-user__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.discord-user__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discord-user__id {
+  font-size: 10px;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discord-user-panel {
+  margin-top: auto;
+  padding: 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-hair);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+
+.ticket-table .discord-user {
+  max-width: 220px;
+}
+
+.card:has(.discord-picker__dropdown),
+.card-body:has(.discord-picker__dropdown) {
+  overflow: visible;
+  z-index: 5;
+}

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   useGuildResources,
   type GuildChannelInfo,
@@ -59,9 +58,6 @@ interface DisplayItem {
 }
 
 interface DropdownPos {
-  top: number;
-  left: number;
-  width: number;
   maxHeight: number;
 }
 
@@ -91,36 +87,16 @@ export function DiscordPicker(props: DiscordPickerProps) {
     const el = triggerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const gap = 4;
     const spaceBelow = window.innerHeight - rect.bottom - 8;
-    const spaceAbove = rect.top - 8;
-    const openUp = spaceBelow < 140 && spaceAbove > spaceBelow;
-    const available = openUp ? spaceAbove : spaceBelow;
-    const maxHeight = Math.max(120, Math.min(220, available));
-    const width = Math.min(
-      Math.max(rect.width, 220),
-      Math.min(320, window.innerWidth - 16),
-    );
-    let left = rect.left;
-    if (left + width > window.innerWidth - 8) {
-      left = Math.max(8, window.innerWidth - width - 8);
-    }
-    if (left < 8) left = 8;
-    const top = openUp
-      ? Math.max(8, rect.top - gap - maxHeight - 44)
-      : rect.bottom + gap;
-    setPos({ top, left, width, maxHeight });
+    const maxHeight = Math.max(120, Math.min(240, spaceBelow));
+    setPos({ maxHeight });
   }, []);
 
   useEffect(() => {
     const onDocClick = (event: MouseEvent) => {
       const root = rootRef.current;
       const target = event.target as Node;
-      if (root && !root.contains(target)) {
-        const dropdown = document.getElementById(`${pickerId}-dropdown`);
-        if (dropdown && dropdown.contains(target)) return;
-        setOpen(false);
-      }
+      if (root && !root.contains(target)) setOpen(false);
     };
     const onScroll = () => {
       if (open) measure();
@@ -372,18 +348,10 @@ export function DiscordPicker(props: DiscordPickerProps) {
         </div>
       )}
 
-      {showDropdown &&
-        typeof document !== "undefined" &&
-        createPortal(
+      {showDropdown && (
         <div
           id={`${pickerId}-dropdown`}
-          className="discord-picker__dropdown liquid-glass liquid-glass--before"
-          style={{
-            top: pos.top,
-            left: pos.left,
-            width: pos.width,
-            maxHeight: pos.maxHeight + 44,
-          }}
+          className="discord-picker__dropdown"
           role="listbox"
         >
           <div className="discord-picker__search">
@@ -468,12 +436,12 @@ export function DiscordPicker(props: DiscordPickerProps) {
               )
             )}
           </div>
-        </div>,
-        document.body,
+        </div>
       )}
     </div>
   );
 }
+
 
 function GroupRow({
   label,

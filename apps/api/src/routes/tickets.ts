@@ -5,6 +5,45 @@ import { requireGuildAdmin } from "../plugins/auth.js";
 
 const STATUSES: TicketStatusValue[] = ["OPEN", "CLAIMED", "CLOSED"];
 
+async function withOpenerProfiles<T extends { id: string; openerId: string }>(
+  items: T[],
+): Promise<
+  Array<T & { openerName: string | null; openerAvatarUrl: string | null }>
+> {
+  if (items.length === 0) return [];
+  const messages = await prisma.ticketMessage.findMany({
+    where: {
+      ticketId: { in: items.map((item) => item.id) },
+      authorId: { in: items.map((item) => item.openerId) },
+    },
+    select: {
+      ticketId: true,
+      authorId: true,
+      authorName: true,
+      authorAvatarUrl: true,
+    },
+    orderBy: { sentAt: "asc" },
+  });
+  const byTicket = new Map<
+    string,
+    { openerName: string | null; openerAvatarUrl: string | null }
+  >();
+  for (const message of messages) {
+    if (byTicket.has(message.ticketId)) continue;
+    const ticket = items.find((item) => item.id === message.ticketId);
+    if (!ticket || message.authorId !== ticket.openerId) continue;
+    byTicket.set(message.ticketId, {
+      openerName: message.authorName,
+      openerAvatarUrl: message.authorAvatarUrl,
+    });
+  }
+  return items.map((item) => ({
+    ...item,
+    openerName: byTicket.get(item.id)?.openerName ?? null,
+    openerAvatarUrl: byTicket.get(item.id)?.openerAvatarUrl ?? null,
+  }));
+}
+
 export async function ticketRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     "/guilds/:guildId/tickets",
@@ -30,7 +69,7 @@ export async function ticketRoutes(app: FastifyInstance): Promise<void> {
         ...(status ? { status } : {}),
       };
 
-      const [items, total] = await Promise.all([
+      const [rawItems, total] = await Promise.all([
         prisma.ticket.findMany({
           where,
           orderBy: { createdAt: "desc" },
@@ -39,6 +78,7 @@ export async function ticketRoutes(app: FastifyInstance): Promise<void> {
         }),
         prisma.ticket.count({ where }),
       ]);
+      const items = await withOpenerProfiles(rawItems);
 
       return { items, total, page, pageSize };
     },
@@ -107,7 +147,8 @@ export async function ticketRoutes(app: FastifyInstance): Promise<void> {
         where: { ticketId },
         orderBy: { sentAt: "asc" },
       });
-      return { ...ticket, messages };
+      const [enriched] = await withOpenerProfiles([ticket]);
+      return { ...enriched, messages };
     },
   );
 }

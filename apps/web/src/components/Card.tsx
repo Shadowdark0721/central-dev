@@ -1,6 +1,7 @@
 import type { HTMLAttributes, ReactNode } from "react";
 
-interface CardProps extends HTMLAttributes<HTMLDivElement> {
+interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
+  title?: ReactNode;
   heading?: ReactNode;
   subtitle?: ReactNode;
   actions?: ReactNode;
@@ -12,6 +13,7 @@ interface CardProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 export function Card({
+  title,
   heading,
   subtitle,
   actions,
@@ -23,9 +25,10 @@ export function Card({
   footer,
   ...rest
 }: CardProps) {
+  const resolvedHeading = heading ?? title;
   const base = [
     "card",
-    glass ? "liquid-glass" : "",
+    glass ? "liquid-glass liquid-glass--before" : "",
     elevated ? "card--elevated" : "",
     tight ? "card--tight" : "",
     className,
@@ -34,10 +37,10 @@ export function Card({
     .join(" ");
   return (
     <div className={base} {...rest}>
-      {(heading || actions) && (
+      {(resolvedHeading || actions) && (
         <div className="card-header">
           <div>
-            {heading && <div className="card-title">{heading}</div>}
+            {resolvedHeading && <div className="card-title">{resolvedHeading}</div>}
             {subtitle && <div className="card-subtitle">{subtitle}</div>}
           </div>
           {actions && <div className="app-row">{actions}</div>}

@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useParams } from "react-router-dom";
 import type { SessionUserDTO } from "@central-dev/shared";
 import { DiscordGuildIcon } from "./Avatar";
+import { DiscordUser } from "./DiscordUser";
 
 const TICKETS_NAV = [
   { to: "", label: "Inicio", end: true, key: "home" },
@@ -67,6 +68,14 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
           <NavSection label="Modulos" items={MODULES_NAV} />
         </nav>
 
+        <div className="discord-user-panel">
+          <DiscordUser
+            userId={user.sub}
+            name={user.username}
+            avatarHash={user.avatar}
+          />
+        </div>
+
         <div className="app-row" style={{ justifyContent: "space-between" }}>
           <a href="/guilds" className="btn btn--ghost btn--sm">Servidores</a>
           <a
@@ -87,9 +96,12 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
             {guild?.name ?? "Servidor"}
           </span>
         </div>
-        <div className="app-row">
-          <span className="text-meta">Hola, {user.username}</span>
-        </div>
+        <DiscordUser
+          userId={user.sub}
+          name={user.username}
+          avatarHash={user.avatar}
+          monoId={false}
+        />
       </header>
 
       <main className="app-main lg-scroller">
