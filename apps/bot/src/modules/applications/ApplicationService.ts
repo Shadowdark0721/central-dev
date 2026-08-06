@@ -29,7 +29,60 @@ const FIELD_VALUE_LIMIT = 1024;
 const FIELDS_PER_EMBED = 25;
 const EMBED_TOTAL_LIMIT = 6000;
 const EMBED_SAFE_TOTAL = EMBED_TOTAL_LIMIT - 500;
-const MODAL_QUESTION_LIMIT = 5;
+const MODAL_PAGE_SIZE = 5;
+
+type DraftAnswer = { label: string; answer: string };
+const formDrafts = new Map<string, DraftAnswer[]>();
+
+function draftKey(ticketId: string, userId: string): string {
+  return `${ticketId}:${userId}`;
+}
+
+function pageCount(total: number): number {
+  return Math.max(1, Math.ceil(total / MODAL_PAGE_SIZE));
+}
+
+function buildFormModal(options: {
+  ticketId: string;
+  page: number;
+  questions: ReturnType<typeof normalizeApplicationQuestions>;
+  username: string;
+}): ModalBuilder {
+  const start = options.page * MODAL_PAGE_SIZE;
+  const slice = options.questions.slice(start, start + MODAL_PAGE_SIZE);
+  const totalPages = pageCount(options.questions.length);
+  const modal = new ModalBuilder()
+    .setCustomId(`application-form:${options.ticketId}:${options.page}`)
+    .setTitle(
+      totalPages > 1
+        ? `Postulacion (${options.page + 1}/${totalPages})`.slice(0, 45)
+        : "Postulacion a moderador",
+    );
+
+  for (const [index, question] of slice.entries()) {
+    const absoluteIndex = start + index;
+    const input = new TextInputBuilder()
+      .setCustomId(`q${absoluteIndex}`)
+      .setLabel(question.label.slice(0, 45))
+      .setStyle(TextInputStyle.Paragraph)
+      .setRequired(question.required)
+      .setMaxLength(Math.min(question.maxLength ?? 1024, 1024));
+    if (question.placeholder) {
+      input.setPlaceholder(question.placeholder.slice(0, 100));
+    }
+    if (
+      absoluteIndex === 0 &&
+      question.label.toLowerCase().includes("usuario")
+    ) {
+      input.setValue(options.username.slice(0, 100));
+    }
+    modal.addComponents(
+      new ActionRowBuilder<TextInputBuilder>().addComponents(input),
+    );
+  }
+
+  return modal;
+}
 
 function splitLong(value: string): string[] {
   const chunks: string[] = [];
@@ -114,7 +167,11 @@ export class ApplicationService {
       .setDescription(
         questions.length === 0
           ? "El formulario de postulacion no esta configurado. Avisa al staff."
-          : "Completa el formulario para postularte. Tus respuestas se publicaran tal cual en este canal.",
+          : [
+              "Completa el formulario de postulacion a moderador.",
+              `Son ${questions.length} preguntas en ${pageCount(questions.length)} parte(s).`,
+              "Tus respuestas se publicaran tal cual en este canal.",
+            ].join("\n"),
       );
 
     if (questions.length === 0) {
@@ -159,33 +216,69 @@ export class ApplicationService {
       return;
     }
 
-    const modal = new ModalBuilder()
-      .setCustomId(`application-form:${ticketId}`)
-      .setTitle("Postulacion a staff");
+    formDrafts.delete(draftKey(ticketId, interaction.user.id));
+    await interaction.showModal(
+      buildFormModal({
+        ticketId,
+        page: 0,
+        questions,
+        username: interaction.user.username,
+      }),
+    );
+  }
 
-    for (const [index, question] of questions
-      .slice(0, MODAL_QUESTION_LIMIT)
-      .entries()) {
-      const input = new TextInputBuilder()
-        .setCustomId(`q${index}`)
-        .setLabel(question.label.slice(0, 45))
-        .setStyle(TextInputStyle.Paragraph)
-        .setRequired(question.required)
-        .setMaxLength(question.maxLength ?? 1024);
-      if (question.placeholder) {
-        input.setPlaceholder(question.placeholder.slice(0, 100));
-      }
-      modal.addComponents(
-        new ActionRowBuilder<TextInputBuilder>().addComponents(input),
-      );
+  async onContinue(interaction: ButtonInteraction): Promise<void> {
+    const parts = interaction.customId.split(":");
+    const ticketId = parts[1];
+    const page = Number(parts[2] ?? "0");
+    if (!ticketId || Number.isNaN(page)) {
+      await interaction.reply({
+        content: "No se pudo continuar el formulario.",
+        flags: "Ephemeral",
+      });
+      return;
+    }
+    if (!interaction.inGuild() || !interaction.guildId) {
+      await interaction.reply({
+        content: "Esto solo funciona dentro de un servidor.",
+        flags: "Ephemeral",
+      });
+      return;
     }
 
-    await interaction.showModal(modal);
+    const guildRow = await prisma.guild.findUnique({
+      where: { id: interaction.guildId },
+    });
+    const questions = normalizeApplicationQuestions(
+      guildRow?.applicationQuestions,
+    );
+    if (questions.length === 0) {
+      await interaction.reply({
+        content:
+          "El formulario de postulacion no esta configurado. Avisa al staff.",
+        flags: "Ephemeral",
+      });
+      return;
+    }
+
+    await interaction.showModal(
+      buildFormModal({
+        ticketId,
+        page,
+        questions,
+        username: interaction.user.username,
+      }),
+    );
   }
 
   async onSubmit(interaction: ModalSubmitInteraction): Promise<void> {
-    const ticketId = interaction.customId.replace("application-form:", "");
-    if (!interaction.inGuild() || !interaction.member) {
+    const parts = interaction.customId.split(":");
+    const ticketId = parts[1];
+    const page = Number(parts[2] ?? "0");
+    if (!ticketId || Number.isNaN(page)) {
+      return;
+    }
+    if (!interaction.inGuild() || !interaction.member || !interaction.guildId) {
       return;
     }
     const ticket = await prisma.ticket.findUnique({
@@ -215,12 +308,39 @@ export class ApplicationService {
     });
     const questions = normalizeApplicationQuestions(
       guildRow?.applicationQuestions,
-    )
-      .slice(0, MODAL_QUESTION_LIMIT);
-    const answers = questions.map((question, index) => ({
+    );
+    const start = page * MODAL_PAGE_SIZE;
+    const slice = questions.slice(start, start + MODAL_PAGE_SIZE);
+    const pageAnswers = slice.map((question, index) => ({
       label: question.label,
-      answer: interaction.fields.getTextInputValue(`q${index}`),
+      answer: interaction.fields.getTextInputValue(`q${start + index}`),
     }));
+
+    const key = draftKey(ticketId, interaction.user.id);
+    const previous = formDrafts.get(key) ?? [];
+    const merged = [...previous, ...pageAnswers];
+    formDrafts.set(key, merged);
+
+    const totalPages = pageCount(questions.length);
+    if (page + 1 < totalPages) {
+      const nextPage = page + 1;
+      await interaction.reply({
+        content: `Parte ${page + 1}/${totalPages} guardada. Continua con la siguiente.`,
+        flags: "Ephemeral",
+        components: [
+          new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder()
+              .setCustomId(`application-continue:${ticketId}:${nextPage}`)
+              .setLabel(`Continuar parte ${nextPage + 1}/${totalPages}`)
+              .setStyle(ButtonStyle.Primary),
+          ),
+        ],
+      });
+      return;
+    }
+
+    const answers = merged;
+    formDrafts.delete(key);
 
     await prisma.application.create({
       data: {

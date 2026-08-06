@@ -97,6 +97,17 @@ export function registerEvents(client: Client): void {
           await applicationService.onStart(interaction);
           return;
         }
+        if (customId.startsWith("application-continue:")) {
+          if (
+            !interaction.inGuild() ||
+            !interaction.member ||
+            !interaction.channel?.isTextBased()
+          ) {
+            return;
+          }
+          await applicationService.onContinue(interaction);
+          return;
+        }
         if (
           customId === "ticket-close" ||
           customId === "ticket-close-confirm" ||

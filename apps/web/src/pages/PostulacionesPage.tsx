@@ -109,8 +109,8 @@ function ConfigTab({ guildId }: { guildId: string }) {
   };
 
   const addQuestion = () => {
-    if (questions.length >= 5) {
-      toast.error("Maximo 5 preguntas", "El formulario acepta hasta 5 preguntas.");
+        if (questions.length >= 20) {
+        toast.error("Maximo 20 preguntas", "El formulario acepta hasta 20 preguntas.");
       return;
     }
     setQuestions([
@@ -245,7 +245,7 @@ function ConfigTab({ guildId }: { guildId: string }) {
 
       <Card
         title="Formulario"
-        subtitle="Hasta 5 preguntas. Las respuestas se publican tal cual en el ticket."
+        subtitle="Hasta 20 preguntas. Discord las muestra de a 5. Las respuestas se publican tal cual en el ticket."
         actions={
           <Button variant="primary" onClick={addQuestion} disabled={busy}>
             Agregar pregunta

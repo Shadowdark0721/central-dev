@@ -2,25 +2,30 @@
 
 ## Objetivo
 
-Boton en dashboard para guardar el estilo real de canales (nombres/emojis/permisos editados a mano en Discord) y usarlo al crear tickets / setup.
+Formulario completo de postulacion a moderador (16 preguntas, multi-modal de a 5) solo en el entorno de tests / SQLite local. Sin push a Render/prod.
 
 ## Estado actual
 
-### Listo para push
-- `Guild.channelStyle` Json en schema SQLite + postgres; columna aplicada en Supabase.
-- `POST /api/guilds/:guildId/channels/capture-style` captura categoria/panel/transcripciones (+ template de ticket si hay uno abierto).
-- Setup / aplicar permisos / open ticket usan la plantilla si existe.
-- Nombres de ticket por defecto: `{emoji}-{slug}-{number}`.
-- Dashboard: boton **Guardar estilo de canales** + resumen del estilo capturado.
+### Hecho local (NO pusheado a origin/main)
+- Multi-page modals: `application-form:ticketId:page` + boton `application-continue`.
+- Limite de preguntas 5 -> 20 (shared, validators, dashboard).
+- `DEFAULT_MODERATOR_APPLICATION_QUESTIONS` (16 preguntas del texto pedido).
+- Seed local SQLite: guild `1534393063961788476`, 16 preguntas, razon de postulacion marcada `isApplication`.
+
+### Prod
+- Sin cambios en GitHub/Render. Supabase de prod no tocado.
+
+## Como probar en tests
+1. Arrancar bot local con credenciales TEST (`DISCORD_TOKEN`/`CLIENT_ID` = TEST_*).
+2. Abrir ticket de "Postulacion a staff".
+3. Completar las 4 partes del formulario.
 
 ## Archivos en vuelo
-- `packages/db/prisma/schema.prisma` (+ postgres + migraciones)
-- `packages/shared/src/channelStyle.ts`, `naming.ts`, `types.ts`, `validators.ts`, `index.ts`
-- `apps/bot/src/modules/tickets/channelStyle.ts`, `TicketService.ts`
-- `apps/bot/src/modules/setup/SetupService.ts`, `setup.ts`
-- `apps/api/src/routes/setup.ts`, `guilds.ts`
-- `apps/web/src/pages/ConfigPage.tsx`
-- `memory.md`, `handoff.md`
+- `packages/shared/src/defaults.ts`, `application.ts`, `validators.ts`
+- `apps/bot/src/modules/applications/ApplicationService.ts`
+- `apps/bot/src/events/index.ts`
+- `apps/web/src/pages/PostulacionesPage.tsx`
+- `apps/bot/scripts/seedTestModApplication.ts`
 
 ## Siguiente paso
-Commit + push. Usuario: editar canales en Discord, abrir un ticket de muestra si quiere template de tickets, pulsar **Guardar estilo de canales**.
+Usuario prueba en bot de tests. Cuando diga ok, push a main/prod.

@@ -26,7 +26,7 @@ export function normalizeApplicationQuestions(
         typeof maxLength === "number" && maxLength > 0 ? maxLength : null,
     });
   }
-  return result.slice(0, 5);
+  return result.slice(0, 20);
 }
 
 export function normalizeApplicationAnswers(

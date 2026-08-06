@@ -22,7 +22,7 @@ export const configUpdateSchema = z.object({
   applicationRoleId: z.string().nullable().optional(),
   applicationQuestions: z
     .array(applicationQuestionSchema)
-    .max(5)
+    .max(20)
     .nullable()
     .optional(),
   applicationAcceptImageUrl: z.string().max(2000).nullable().optional(),
