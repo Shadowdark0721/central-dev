@@ -13,7 +13,7 @@
     "db:migrate": "pnpm --filter @central-dev/db migrate",
     "db:studio": "pnpm --filter @central-dev/db studio",
     "bot:dev": "pnpm --filter @central-dev/bot dev",
-    "bot:deploy": "pnpm --filter @central-dev/bot deploy",
+    "bot:deploy": "pnpm --filter @central-dev/bot run deploy",
     "api:dev": "pnpm --filter @central-dev/api dev",
     "web:dev": "pnpm --filter @central-dev/web dev"
   },
