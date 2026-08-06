@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import type { SessionUserDTO } from "@central-dev/shared";
 import { api } from "./lib/api-client";
+import { ToastProvider } from "./lib/toast";
+import { Spinner } from "./components/Spinner";
 import { LoginPage } from "./pages/LoginPage";
 import { GuildsPage } from "./pages/GuildsPage";
 import { DashboardLayout } from "./components/DashboardLayout";
@@ -12,11 +14,34 @@ import { ConfigPage } from "./pages/ConfigPage";
 import { TranscriptsPage } from "./pages/TranscriptsPage";
 import { AutorolesPage } from "./pages/AutorolesPage";
 
+const PREVIEW_USER: SessionUserDTO = {
+  sub: "000000000000000000",
+  username: "preview",
+  avatar: null,
+  guilds: [
+    {
+      id: "123456789012345678",
+      name: "Servidor de Prueba",
+      icon: null,
+      botReady: true,
+      botCanManage: true,
+    },
+  ],
+};
+
+function isPreview(): boolean {
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).has("preview");
+}
+
 export default function App() {
-  const [user, setUser] = useState<SessionUserDTO | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<SessionUserDTO | null>(
+    isPreview() ? PREVIEW_USER : null,
+  );
+  const [loading, setLoading] = useState(!isPreview());
 
   useEffect(() => {
+    if (isPreview()) return;
     api
       .get<SessionUserDTO>("/api/me")
       .then(setUser)
@@ -26,37 +51,42 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="grid min-h-screen place-items-center text-sm text-slate-400">
-        Cargando...
+      <div
+        className="lg-shell"
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+        }}
+      >
+        <Spinner />
       </div>
     );
   }
 
   return (
-    <Routes>
-      <Route
-        path="/login"
-        element={user ? <Navigate to="/" replace /> : <LoginPage />}
-      />
-      <Route
-        path="/"
-        element={
-          user ? <GuildsPage user={user} /> : <Navigate to="/login" replace />
-        }
-      />
-      <Route
-        path="/g/:guildId"
-        element={
-          user ? <DashboardLayout user={user} /> : <Navigate to="/login" replace />
-        }
-      >
-        <Route index element={<HomePage />} />
-        <Route path="tickets" element={<TicketsPage />} />
-        <Route path="tickets/:ticketId" element={<TicketDetailPage />} />
-        <Route path="config" element={<ConfigPage />} />
-        <Route path="transcripts" element={<TranscriptsPage />} />
-        <Route path="autoroles" element={<AutorolesPage />} />
-      </Route>
-    </Routes>
+    <ToastProvider>
+      <Routes>
+        <Route
+          path="/login"
+          element={user ? <Navigate to="/" replace /> : <LoginPage />}
+        />
+        <Route
+          path="/"
+          element={user ? <GuildsPage user={user} /> : <Navigate to="/login" replace />}
+        />
+        <Route
+          path="/g/:guildId"
+          element={user ? <DashboardLayout user={user} /> : <Navigate to="/login" replace />}
+        >
+          <Route index element={<HomePage />} />
+          <Route path="tickets" element={<TicketsPage />} />
+          <Route path="tickets/:ticketId" element={<TicketDetailPage />} />
+          <Route path="config" element={<ConfigPage />} />
+          <Route path="transcripts" element={<TranscriptsPage />} />
+          <Route path="autoroles" element={<AutorolesPage />} />
+        </Route>
+      </Routes>
+    </ToastProvider>
   );
 }

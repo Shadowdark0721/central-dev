@@ -8,13 +8,16 @@ import "./index.css";
 
 initLiquidGlass();
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <BrowserRouter>
-      <LiquidBackground />
-      <div className="relative z-10">
-        <App />
-      </div>
-    </BrowserRouter>
-  </StrictMode>,
-);
+const root = document.getElementById("root");
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <BrowserRouter>
+        <LiquidBackground />
+        <div className="lg-shell" style={{ position: "relative", zIndex: 1 }}>
+          <App />
+        </div>
+      </BrowserRouter>
+    </StrictMode>,
+  );
+}

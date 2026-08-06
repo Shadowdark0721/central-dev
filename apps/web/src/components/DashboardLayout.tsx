@@ -1,112 +1,141 @@
 import { NavLink, Outlet, useParams } from "react-router-dom";
 import type { SessionUserDTO } from "@central-dev/shared";
+import { DiscordGuildIcon } from "./Avatar";
 
 const MODULE_NAV = [
-  { to: "", label: "Inicio", end: true },
-  { to: "tickets", label: "Tickets", end: false },
-  { to: "transcripts", label: "Transcripciones", end: false },
-  { to: "autoroles", label: "Autoroles", end: false },
-];
+  { to: "", label: "Inicio", end: true, key: "home" },
+  { to: "tickets", label: "Tickets", end: false, key: "tickets" },
+  { to: "transcripts", label: "Transcripciones", end: false, key: "transcripts" },
+  { to: "autoroles", label: "Autoroles", end: false, key: "autoroles" },
+] as const;
 
 const SETTINGS_NAV = [
-  { to: "config", label: "Configuracion", end: false },
-];
+  { to: "config", label: "Configuracion", end: false, key: "config" },
+] as const;
 
 export function DashboardLayout({ user }: { user: SessionUserDTO }) {
   const { guildId } = useParams<{ guildId: string }>();
   const guild = user.guilds.find((g) => g.id === guildId);
+  const guildReady = guild?.botReady ?? false;
+  const guildCanManage = guild?.botCanManage ?? false;
+  const statusLabel = !guildReady
+    ? "Bot offline"
+    : !guildCanManage
+      ? "Sin permisos"
+      : "En linea";
+  const statusClass = !guildReady
+    ? "chip chip--danger"
+    : !guildCanManage
+      ? "chip chip--warn"
+      : "chip chip--success";
 
   return (
-    <div className="flex min-h-screen">
-      <aside className="liquid-glass flex w-60 shrink-0 flex-col border-r border-slate-800">
-        <div className="flex items-center gap-3 border-b border-slate-800 p-4">
-          {guild?.icon ? (
-            <img
-              src={`https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=64`}
-              alt=""
-              className="h-9 w-9 rounded-full"
-            />
-          ) : (
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-500 text-xs font-bold text-white">
-              {(guild?.name ?? "?").slice(0, 2).toUpperCase()}
-            </div>
-          )}
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-white">
+    <div className="app-shell">
+      <aside className="app-sidebar liquid-glass liquid-glass--before">
+        <div className="app-row" style={{ alignItems: "center", gap: 12 }}>
+          <DiscordGuildIcon
+            id={guild?.id ?? ""}
+            icon={guild?.icon ?? null}
+            name={guild?.name ?? "Servidor"}
+            size="md"
+          />
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="card-title" style={{ fontSize: 14 }}>
               {guild?.name ?? "Servidor"}
-            </p>
-            <p className="truncate text-xs text-slate-500">{guildId}</p>
+            </div>
+            <div className="text-mono" style={{ color: "var(--text-faint)" }}>
+              {guildId}
+            </div>
           </div>
         </div>
 
-        <nav className="flex-1 space-y-5 overflow-y-auto p-3">
-          <div>
-            <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-600">
-              Modulos
-            </p>
-            <div className="space-y-1">
-              {MODULE_NAV.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) =>
-                    `block rounded-lg px-3 py-2 text-sm transition ${
-                      isActive
-                        ? "bg-indigo-500/15 font-medium text-indigo-300"
-                        : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
-                    }`
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-            </div>
-          </div>
-          <div>
-            <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-600">
-              Ajustes
-            </p>
-            <div className="space-y-1">
-              {SETTINGS_NAV.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) =>
-                    `block rounded-lg px-3 py-2 text-sm transition ${
-                      isActive
-                        ? "bg-indigo-500/15 font-medium text-indigo-300"
-                        : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
-                    }`
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-            </div>
-          </div>
+        <span className={statusClass} style={{ alignSelf: "flex-start" }}>
+          <span
+            className={`glow-dot ${
+              !guildReady
+                ? "glow-dot--danger"
+                : !guildCanManage
+                  ? "glow-dot--warn"
+                  : ""
+            }`}
+          />
+          {statusLabel}
+        </span>
+
+        <nav className="app-stack" style={{ flex: 1, gap: 18 }}>
+          <NavSection label="Modulos" items={MODULE_NAV} />
+          <NavSection label="Ajustes" items={SETTINGS_NAV} />
         </nav>
 
-        <div className="border-t border-slate-800 p-3">
-          <NavLink
-            to="/"
-            className="block rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-slate-800/60 hover:text-slate-200"
-          >
-            Cambiar servidor
-          </NavLink>
+        <div className="app-row" style={{ justifyContent: "space-between" }}>
+          <a href="/guilds" className="btn btn--ghost btn--sm">Servidores</a>
           <a
             href="/api/auth/logout"
-            className="block rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-slate-800/60 hover:text-slate-200"
+            className="btn btn--ghost btn--sm"
+            style={{ color: "var(--text-muted)" }}
           >
             Cerrar sesion
           </a>
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 overflow-y-auto p-8">
-        <Outlet />
+      <header className="app-topbar liquid-glass">
+        <div className="app-row">
+          <span className="text-meta">Central Dev</span>
+          <span style={{ color: "var(--text-faint)" }}>·</span>
+          <span className="card-title" style={{ fontSize: 14 }}>
+            {guild?.name ?? "Servidor"}
+          </span>
+        </div>
+        <div className="app-row">
+          <span className="text-meta">Hola, {user.username}</span>
+        </div>
+      </header>
+
+      <main className="app-main lg-scroller">
+        <div className="app-container">
+          <Outlet />
+        </div>
       </main>
+    </div>
+  );
+}
+
+function NavSection<T extends { to: string; label: string; end: boolean; key: string }>({
+  label,
+  items,
+}: {
+  label: string;
+  items: readonly T[];
+}) {
+  return (
+    <div>
+      <p
+        className="text-meta"
+        style={{ padding: "0 12px 6px" }}
+      >
+        {label}
+      </p>
+      <div className="app-stack" style={{ gap: 2 }}>
+        {items.map((item) => (
+          <NavLink
+            key={item.key}
+            to={item.to}
+            end={item.end}
+            className={({ isActive }) =>
+              [
+                "nav-item",
+                isActive ? "nav-item--active" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")
+            }
+          >
+            <span className="nav-item__dot" />
+            {item.label}
+          </NavLink>
+        ))}
+      </div>
     </div>
   );
 }
