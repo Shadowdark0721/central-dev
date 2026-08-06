@@ -20,6 +20,8 @@ Decisiones estables. Sin secretos. Se actualiza solo con cambios estables.
 - Commits con humor, sin emojis, push a main al llegar el siguiente mensaje (git-phase-commits). Hook pre-commit con gitleaks en `.githooks/` (`core.hooksPath` configurado; el hook no-op si gitleaks no esta instalado).
 - Secretos solo en `.env` (gitignore) y env vars de Render.
 - `ADMIN_ROLE_IDS` (env) acepta IDs de usuario O de rol: el bot valida contra el ID del miembro y contra sus roles; la API lo valida contra el ID de usuario de la sesion.
+- La DB de produccion (Supabase) NO tiene tabla `_prisma_migrations` (se maneja con `db push`/ALTERs, no con `prisma migrate deploy`). Los cambios de schema en prod se aplican via Management API de Supabase (`POST /v1/projects/{ref}/database/query` con `SUPABASE_ACCESS_TOKEN`) o SQL editor. El puerto de base de datos (5432/6543) esta bloqueado desde la red local; solo HTTPS (443) sale.
+- `DEFAULT_TICKET_REASONS` (`packages/shared/src/defaults.ts`): 10 razones con emoji sembradas por el auto-setup (excepcion deliberada a la regla no-emoji, pedida por el plan).
 - `apps/api` importa `@central-dev/bot/sync`, `/boot` y `/guildResources` via exports del package.json del bot.
 - Dashboard: los inputs de IDs de Discord (canales, categorias, roles) se reemplazan por `DiscordPicker` (`apps/web/src/components/DiscordPicker.tsx`) + hook `useGuildResources` (`apps/web/src/lib/useGuildResources.ts`), que cargan `GET /api/guilds/:guildId/resources` (bot: `apps/bot/src/guildResources.ts`). Requiere el bot online en el servidor.
 - `apps/api` sirve el dashboard compilado (`apps/web/dist`) con @fastify/static; en dev, Vite corre en 5173 y proxya `/api` a 8080.
