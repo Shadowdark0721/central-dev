@@ -20,43 +20,47 @@ export function registerEvents(client: Client): void {
   });
 
   client.on(Events.InteractionCreate, async (interaction) => {
-    if (interaction.isStringSelectMenu()) {
-      if (interaction.customId === "ticket-panel") {
-        if (!interaction.inGuild() || !interaction.member) {
-          return;
-        }
-        const reasonId = interaction.values[0];
-        await interaction.deferReply({ flags: "Ephemeral" });
-        await ticketService.open(
-          interaction.guild!,
-          interaction.member as GuildMember,
-          reasonId,
-          async (content) => {
-            await interaction.editReply({ content });
-          },
-        );
-      }
-      return;
-    }
-
-    if (!interaction.isChatInputCommand()) {
-      return;
-    }
-
-    const command = commands.get(interaction.commandName);
-    if (!command) {
-      return;
-    }
-
     try {
+      if (interaction.isStringSelectMenu()) {
+        if (interaction.customId === "ticket-panel") {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          const reasonId = interaction.values[0];
+          await interaction.deferReply({ flags: "Ephemeral" });
+          await ticketService.open(
+            interaction.guild!,
+            interaction.member as GuildMember,
+            reasonId,
+            async (content) => {
+              await interaction.editReply({ content });
+            },
+          );
+        }
+        return;
+      }
+
+      if (!interaction.isChatInputCommand()) {
+        return;
+      }
+
+      const command = commands.get(interaction.commandName);
+      if (!command) {
+        return;
+      }
+
       await command.execute(interaction);
     } catch (err) {
+      const detail = err instanceof Error ? err.message : "Error desconocido";
       logger.error(
-        { command: interaction.commandName, err },
-        "Fallo la ejecucion del comando",
+        { err, interactionId: interaction.id },
+        "Fallo una interaccion",
       );
+      if (!interaction.isRepliable()) {
+        return;
+      }
       const payload = {
-        content: "Algo salio mal. Reintenta en unos segundos.",
+        content: `Algo salio mal: ${detail}. Reintenta; si persiste avisa al equipo.`,
         flags: "Ephemeral" as const,
       };
       if (interaction.replied || interaction.deferred) {
