@@ -8,6 +8,7 @@ import type {
 } from "@central-dev/shared";
 import { api } from "../lib/api-client";
 import { Spinner } from "../components/Spinner";
+import { DiscordPicker } from "../components/DiscordPicker";
 
 type Tab = "general" | "reasons" | "autoroles";
 
@@ -172,42 +173,64 @@ function GeneralTab({ guildId }: { guildId: string }) {
   return (
     <div className="liquid-glass space-y-4 rounded-xl border border-slate-800 p-6">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field
-          label="Canal del panel"
-          value={config.panelChannelId ?? ""}
-          onChange={(value) => setConfig({ ...config, panelChannelId: value })}
-          placeholder="ID del canal"
-        />
-        <Field
-          label="Categoria de tickets"
-          value={config.ticketCategoryId ?? ""}
-          onChange={(value) =>
-            setConfig({ ...config, ticketCategoryId: value })
-          }
-          placeholder="ID de categoria"
-        />
-        <Field
-          label="Canal de transcripciones"
-          value={config.transcriptChannelId ?? ""}
-          onChange={(value) =>
-            setConfig({ ...config, transcriptChannelId: value })
-          }
-          placeholder="ID del canal"
-        />
-        <Field
-          label="Roles admin (IDs separados por coma)"
-          value={config.adminRoleIds.join(", ")}
-          onChange={(value) =>
-            setConfig({
-              ...config,
-              adminRoleIds: value
-                .split(",")
-                .map((item) => item.trim())
-                .filter(Boolean),
-            })
-          }
-          placeholder="111..., 222..."
-        />
+        <label className="block">
+          <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Canal del panel
+          </span>
+          <DiscordPicker
+            guildId={guildId}
+            kind="channel"
+            channelTypes={["text", "news"]}
+            value={config.panelChannelId ?? ""}
+            onChange={(value) =>
+              setConfig({ ...config, panelChannelId: value || null })
+            }
+            placeholder="Elegir canal..."
+          />
+        </label>
+        <label className="block">
+          <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Categoria de tickets
+          </span>
+          <DiscordPicker
+            guildId={guildId}
+            kind="channel"
+            channelTypes={["category"]}
+            value={config.ticketCategoryId ?? ""}
+            onChange={(value) =>
+              setConfig({ ...config, ticketCategoryId: value || null })
+            }
+            placeholder="Elegir categoria..."
+          />
+        </label>
+        <label className="block">
+          <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Canal de transcripciones
+          </span>
+          <DiscordPicker
+            guildId={guildId}
+            kind="channel"
+            channelTypes={["text", "news"]}
+            value={config.transcriptChannelId ?? ""}
+            onChange={(value) =>
+              setConfig({ ...config, transcriptChannelId: value || null })
+            }
+            placeholder="Elegir canal..."
+          />
+        </label>
+        <label className="block">
+          <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Roles admin
+          </span>
+          <DiscordPicker
+            guildId={guildId}
+            kind="role"
+            multiple
+            value={config.adminRoleIds}
+            onChange={(value) => setConfig({ ...config, adminRoleIds: value })}
+            placeholder="Elegir roles..."
+          />
+        </label>
       </div>
       <TextArea
         label="Mensaje de bienvenida del ticket"
@@ -338,32 +361,47 @@ function ReasonsTab({ guildId }: { guildId: string }) {
                   )
                 }
               />
-              <Field
-                label="Rol a llamar (ID)"
-                value={reason.roleId ?? ""}
-                onChange={(value) =>
-                  setReasons(
-                    reasons.map((item) =>
-                      item.id === reason.id
-                        ? { ...item, roleId: value || null }
-                        : item,
-                    ),
-                  )
-                }
-              />
-              <Field
-                label="Categoria (ID)"
-                value={reason.categoryId ?? ""}
-                onChange={(value) =>
-                  setReasons(
-                    reasons.map((item) =>
-                      item.id === reason.id
-                        ? { ...item, categoryId: value || null }
-                        : item,
-                    ),
-                  )
-                }
-              />
+              <label className="block">
+                <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                  Rol a llamar
+                </span>
+                <DiscordPicker
+                  guildId={guildId}
+                  kind="role"
+                  value={reason.roleId ?? ""}
+                  onChange={(value) =>
+                    setReasons(
+                      reasons.map((item) =>
+                        item.id === reason.id
+                          ? { ...item, roleId: value || null }
+                          : item,
+                      ),
+                    )
+                  }
+                  placeholder="Elegir rol..."
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                  Categoria de tickets
+                </span>
+                <DiscordPicker
+                  guildId={guildId}
+                  kind="channel"
+                  channelTypes={["category"]}
+                  value={reason.categoryId ?? ""}
+                  onChange={(value) =>
+                    setReasons(
+                      reasons.map((item) =>
+                        item.id === reason.id
+                          ? { ...item, categoryId: value || null }
+                          : item,
+                      ),
+                    )
+                  }
+                  placeholder="Elegir categoria..."
+                />
+              </label>
             </div>
             <TextArea
               label="Descripcion"
@@ -485,14 +523,20 @@ function AutorolesTab({ guildId }: { guildId: string }) {
           Se asigna automaticamente al entrar al servidor.
         </p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Field
-            label="Rol (ID)"
-            value={joinRole.roleId ?? ""}
-            onChange={(value) =>
-              setJoinRole({ ...joinRole, roleId: value || null })
-            }
-            placeholder="ID del rol"
-          />
+          <label className="block">
+            <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              Rol de bienvenida
+            </span>
+            <DiscordPicker
+              guildId={guildId}
+              kind="role"
+              value={joinRole.roleId ?? ""}
+              onChange={(value) =>
+                setJoinRole({ ...joinRole, roleId: value || null })
+              }
+              placeholder="Elegir rol..."
+            />
+          </label>
           <div className="flex items-end gap-3">
             <button
               onClick={saveJoin}
@@ -562,6 +606,7 @@ function AutorolesTab({ guildId }: { guildId: string }) {
                   </div>
                 ))}
                 <AddEntryForm
+                  guildId={guildId}
                   messageId={message.id}
                   onAdd={(emoji, roleId) =>
                     void addEntry(message.id, emoji, roleId)
@@ -577,9 +622,11 @@ function AutorolesTab({ guildId }: { guildId: string }) {
 }
 
 function AddEntryForm({
+  guildId,
   messageId,
   onAdd,
 }: {
+  guildId: string;
   messageId: string;
   onAdd: (emoji: string, roleId: string) => void;
 }) {
@@ -594,12 +641,15 @@ function AddEntryForm({
         placeholder="Emoji"
         className="w-32 rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-1.5 text-sm text-slate-200 placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
       />
-      <input
-        value={roleId}
-        onChange={(event) => setRoleId(event.target.value)}
-        placeholder="ID del rol"
-        className="flex-1 rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-1.5 text-sm text-slate-200 placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
-      />
+      <div className="flex-1">
+        <DiscordPicker
+          guildId={guildId}
+          kind="role"
+          value={roleId}
+          onChange={setRoleId}
+          placeholder="Elegir rol..."
+        />
+      </div>
       <button
         onClick={() => {
           if (!emoji.trim() || !roleId.trim()) return;

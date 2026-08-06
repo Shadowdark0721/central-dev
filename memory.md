@@ -19,7 +19,8 @@ Decisiones estables. Sin secretos. Se actualiza solo con cambios estables.
 - Commits con humor, sin emojis, push a main al llegar el siguiente mensaje (git-phase-commits). Hook pre-commit con gitleaks en `.githooks/` (`core.hooksPath` configurado; el hook no-op si gitleaks no esta instalado).
 - Secretos solo en `.env` (gitignore) y env vars de Render.
 - `ADMIN_ROLE_IDS` (env) acepta IDs de usuario O de rol: el bot valida contra el ID del miembro y contra sus roles; la API lo valida contra el ID de usuario de la sesion.
-- `apps/api` importa `@central-dev/bot/sync` y `/boot` via exports del package.json del bot.
+- `apps/api` importa `@central-dev/bot/sync`, `/boot` y `/guildResources` via exports del package.json del bot.
+- Dashboard: los inputs de IDs de Discord (canales, categorias, roles) se reemplazan por `DiscordPicker` (`apps/web/src/components/DiscordPicker.tsx`) + hook `useGuildResources` (`apps/web/src/lib/useGuildResources.ts`), que cargan `GET /api/guilds/:guildId/resources` (bot: `apps/bot/src/guildResources.ts`). Requiere el bot online en el servidor.
 - `apps/api` sirve el dashboard compilado (`apps/web/dist`) con @fastify/static; en dev, Vite corre en 5173 y proxya `/api` a 8080.
 - Fastify v5: `logger` SOLO acepta config object, no una instancia de pino (error FST_ERR_LOG_INVALID_LOGGER_CONFIG). Usar `logger: { name: "..." }`.
 
@@ -48,3 +49,4 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - Invitar el bot al servidor (permisos minimos).
 - Setear `PUBLIC_URL` real en `.env` (hoy placeholder; en Render ya apunta a `https://central-dev-jcyi.onrender.com`).
 - Monitor keep-alive de UptimeRobot para el servicio de Render.
+- Los pickers de canales/roles fallan con 503 si el bot no esta online en el servidor; se muestra aviso en el dropdown.
