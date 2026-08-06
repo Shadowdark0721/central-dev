@@ -5,6 +5,7 @@ import {
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   type Guild,
+  type Message,
 } from "discord.js";
 import { EMBED_COLOR } from "@central-dev/shared";
 import { getClient } from "../../clientStore.js";
@@ -37,7 +38,18 @@ export class PanelService {
     return message;
   }
 
-  async sync(guildId: string): Promise<PanelSyncResult> {
+  async refreshMessage(message: Message): Promise<void> {
+    if (!message.guild) {
+      return;
+    }
+    const { embed, row } = await this.build(message.guild);
+    await message.edit({
+      embeds: [embed],
+      components: row ? [row] : [],
+    });
+  }
+
+    async sync(guildId: string): Promise<PanelSyncResult> {
     const guildRow = await prisma.guild.findUnique({ where: { id: guildId } });
     if (!guildRow?.panelChannelId) {
       return { ok: false, reason: "El canal del panel no esta configurado" };

@@ -303,6 +303,7 @@ registerEvents(mockClient);
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function emitInteraction(partial: any) {
+  const replies: string[] = [];
   const interaction: any = {
     id: nextId("interaction"),
     inGuild: () => true,
@@ -310,30 +311,64 @@ async function emitInteraction(partial: any) {
     guild: guildRef,
     channel: panelChannel,
     channelId: panelChannel.id,
+    message: {
+      id: nextId("msg"),
+      guild: guildRef,
+      embeds: [],
+      components: [],
+      edit: async () => undefined,
+    },
     isStringSelectMenu: () => false,
     isButton: () => false,
     isChatInputCommand: () => false,
     isRepliable: () => true,
     replied: false,
     deferred: false,
-    reply: async () => undefined,
-    deferReply: async () => {
-      interaction.deferred = true;
-    },
-    editReply: async () => undefined,
-    followUp: async () => undefined,
     ...partial,
   };
-  const replies: string[] = [];
   interaction.reply = async (p: any) => {
-    replies.push(typeof p === "string" ? p : p.content);
+    interaction.replied = true;
+    replies.push(typeof p === "string" ? p : p?.content);
   };
   interaction.editReply = async (p: any) => {
-    replies.push(typeof p === "string" ? p : p.content);
+    replies.push(typeof p === "string" ? p : p?.content);
+  };
+  interaction.deferReply = async () => {
+    interaction.deferred = true;
+  };
+  interaction.deferUpdate = async () => {
+    interaction.deferred = true;
+  };
+  interaction.update = async (p: any) => {
+    interaction.replied = true;
+    replies.push(typeof p === "string" ? p : p?.content);
+  };
+  interaction.followUp = async (p: any) => {
+    replies.push(typeof p === "string" ? p : p?.content);
   };
   mockClient.emit(Events.InteractionCreate, interaction);
   await wait(250);
   return { interaction, replies };
+}
+
+async function closeTicketViaConfirm(member: any, channel: any) {
+  const ask = await emitInteraction({
+    customId: "ticket-close",
+    member,
+    channel,
+    channelId: channel.id,
+    isButton: () => true,
+  });
+  const confirm = await emitInteraction({
+    customId: "ticket-close-confirm",
+    member,
+    channel,
+    channelId: channel.id,
+    deferred: true,
+    replied: false,
+    isButton: () => true,
+  });
+  return { ask, confirm };
 }
 
 async function main() {
@@ -428,12 +463,7 @@ async function main() {
   check("segundo ticket numero 2", t2?.number === 2, `got ${t2?.number}`);
   check("tercer ticket numero 3", t3?.number === 3, `got ${t3?.number}`);
   const closeChannel1 = channels.get(ticket1!.channelId);
-  await emitInteraction({
-    customId: "ticket-close",
-    member: adminMember,
-    channel: closeChannel1,
-    isButton: () => true,
-  });
+  await closeTicketViaConfirm(adminMember, closeChannel1);
   const closed1 = await prisma.ticket.findUnique({ where: { id: ticket1!.id } });
   check("ticket 1 cerrado", closed1?.status === "CLOSED");
   await emitInteraction({
@@ -529,12 +559,8 @@ async function main() {
 
   console.log("=== CERRAR (handler boton, admin) ===");
   transcriptChannel.sent.length = 0;
-  const { replies: closeReplies } = await emitInteraction({
-    customId: "ticket-close",
-    member: adminMember,
-    channel: claimChannel,
-    isButton: () => true,
-  });
+  const { confirm: closeConfirm } = await closeTicketViaConfirm(adminMember, claimChannel);
+  const closeReplies = closeConfirm.replies;
   const ticketAfterClose = await prisma.ticket.findUnique({
     where: { id: t2!.id },
   });
@@ -590,22 +616,12 @@ async function main() {
   check("reply reabierto", reopenReplies.some((r) => r.includes("reabierto")));
 
   console.log("=== REINICIO AL CERRAR TODO EL PANEL ===");
-  await emitInteraction({
-    customId: "ticket-close",
-    member: adminMember,
-    channel: claimChannel,
-    isButton: () => true,
-  });
+  await closeTicketViaConfirm(adminMember, claimChannel);
   for (const ticket of [t3, t4]) {
     if (!ticket) continue;
     const ch = channels.get(ticket.channelId);
     if (!ch) continue;
-    await emitInteraction({
-      customId: "ticket-close",
-      member: adminMember,
-      channel: ch,
-      isButton: () => true,
-    });
+    await closeTicketViaConfirm(adminMember, ch);
   }
   let activeCount = 0;
   for (let attempt = 0; attempt < 20; attempt++) {

@@ -2,23 +2,23 @@
 
 ## Objetivo
 
-Join role visible aunque este deshabilitado + 4 avisos CSS de Edge Tools.
+Confirmacion antes de cerrar ticket + reset del select del panel tras abrir.
 
 ## Estado actual
 
 ### Funciona
-- Bug: GET/PUT `/autorole` devolvia `roleId: null` si `enabled=false`, asi la UI mostraba "Sin rol" tras guardar pausado. Ahora siempre devuelve el roleId real.
-- UI: al elegir rol se auto-habilita; texto de ayuda; entradas de reaction muestran nombre del rol (`RoleLabel`).
-- CSS: `-webkit-user-select`, orden de `backdrop-filter`, scrollbar en `@supports`.
+- Boton `Cerrar ticket` y `/ticket close` piden confirmacion (`Si, cerrar` / `Cancelar`).
+- Tras abrir ticket por el select del panel, `panelService.refreshMessage` reedita el mensaje y limpia la opcion congelada.
+- Sim `50/50 PASS`.
 
 ### Sin publicar
 - Commit/push pendiente.
 
 ## Archivos en vuelo
-- `apps/api/src/routes/autoroles.ts`
-- `apps/web/src/pages/AutorolesPage.tsx`
-- `apps/web/src/styles/primitives.css`
-- `apps/web/src/lib/api-client.ts`
+- `apps/bot/src/events/index.ts`
+- `apps/bot/src/modules/tickets/PanelService.ts`
+- `apps/bot/src/commands/ticket.ts`
+- `apps/bot/scripts/simulateFlow.ts`
 
 ## Siguiente paso
-Commit + push; hard-refresh Autoroles en live.
+Commit + push; en Discord hard-refresh no aplica, el bot redeploy en Render basta. Probar abrir ticket (select vuelve a placeholder) y cerrar (pide confirmacion).

@@ -1,5 +1,8 @@
 import {
+  ActionRowBuilder,
   ActivityType,
+  ButtonBuilder,
+  ButtonStyle,
   Events,
   type Client,
   type GuildMember,
@@ -10,10 +13,24 @@ import { commands } from "../commands/index.js";
 import { isGuildAdmin, canClaimTicket, canCloseTicket } from "../util/admin.js";
 import {
   joinRoleService,
+  panelService,
   reactionRoleService,
   ticketService,
 } from "../services.js";
 import { logger } from "../logger.js";
+
+function closeConfirmRow() {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId("ticket-close-confirm")
+      .setLabel("Si, cerrar")
+      .setStyle(ButtonStyle.Danger),
+    new ButtonBuilder()
+      .setCustomId("ticket-close-cancel")
+      .setLabel("Cancelar")
+      .setStyle(ButtonStyle.Secondary),
+  );
+}
 
 export function registerEvents(client: Client): void {
   client.once(Events.ClientReady, (readyClient) => {
@@ -38,6 +55,11 @@ export function registerEvents(client: Client): void {
               await interaction.editReply({ content });
             },
           );
+          try {
+            await panelService.refreshMessage(interaction.message);
+          } catch (err) {
+            logger.error(err, "No se pudo resetear el select del panel");
+          }
         }
         return;
       }
@@ -46,6 +68,8 @@ export function registerEvents(client: Client): void {
         const customId = interaction.customId;
         if (
           customId === "ticket-close" ||
+          customId === "ticket-close-confirm" ||
+          customId === "ticket-close-cancel" ||
           customId === "ticket-claim" ||
           customId === "ticket-reopen"
         ) {
@@ -58,13 +82,52 @@ export function registerEvents(client: Client): void {
           }
           const channel = interaction.channel as TextChannel;
           const member = interaction.member as GuildMember;
-          await interaction.deferReply({ flags: "Ephemeral" });
+
+          if (customId === "ticket-close-cancel") {
+            if (interaction.deferred || interaction.replied) {
+              await interaction.editReply({
+                content: "Cierre cancelado.",
+                components: [],
+              });
+            } else {
+              await interaction.update({
+                content: "Cierre cancelado.",
+                components: [],
+              });
+            }
+            return;
+          }
+
           if (customId === "ticket-close") {
+            await interaction.deferReply({ flags: "Ephemeral" });
             const ticket = await ticketService.getByChannel(channel.id);
             const isOpener = ticket?.openerId === member.id;
             if (!(await canCloseTicket(member)) && !isOpener) {
               await interaction.editReply({
-                content: "Solo quien abrio el ticket o un rol autorizado puede cerrarlo.",
+                content:
+                  "Solo quien abrio el ticket o un rol autorizado puede cerrarlo.",
+              });
+              return;
+            }
+            await interaction.editReply({
+              content:
+                "Seguro que quieres cerrar este ticket? Se generara la transcripcion.",
+              components: [closeConfirmRow()],
+            });
+            return;
+          }
+
+          if (customId === "ticket-close-confirm") {
+            if (!(interaction.deferred || interaction.replied)) {
+              await interaction.deferUpdate();
+            }
+            const ticket = await ticketService.getByChannel(channel.id);
+            const isOpener = ticket?.openerId === member.id;
+            if (!(await canCloseTicket(member)) && !isOpener) {
+              await interaction.editReply({
+                content:
+                  "Solo quien abrio el ticket o un rol autorizado puede cerrarlo.",
+                components: [],
               });
               return;
             }
@@ -74,10 +137,12 @@ export function registerEvents(client: Client): void {
               member,
             );
             await interaction
-              .editReply({ content: result.message })
+              .editReply({ content: result.message, components: [] })
               .catch(() => undefined);
             return;
           }
+
+          await interaction.deferReply({ flags: "Ephemeral" });
           if (customId === "ticket-claim") {
             if (!(await canClaimTicket(member))) {
               await interaction.editReply({

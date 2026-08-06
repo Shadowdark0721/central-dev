@@ -1,4 +1,7 @@
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   ChannelType,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
@@ -6,7 +9,7 @@ import {
   type TextChannel,
 } from "discord.js";
 import { panelService, ticketService } from "../services.js";
-import { isGuildAdmin } from "../util/admin.js";
+import { canCloseTicket, isGuildAdmin } from "../util/admin.js";
 
 function isTicketChannel(
   interaction: ChatInputCommandInteraction,
@@ -95,22 +98,31 @@ export const ticketCommands = [
       if (subcommand === "close") {
         const ticket = await ticketService.getByChannel(channel.id);
         const isOpener = ticket?.openerId === member.id;
-        if (!(await isGuildAdmin(member)) && !isOpener) {
+        if (!(await canCloseTicket(member)) && !isOpener) {
           await interaction.reply({
-            content: "Solo quien abrio el ticket o un admin puede cerrarlo.",
+            content:
+              "Solo quien abrio el ticket o un rol autorizado puede cerrarlo.",
             flags: "Ephemeral",
           });
           return;
         }
-        await interaction.deferReply({ flags: "Ephemeral" });
-        const result = await ticketService.close(
-          interaction.guild!,
-          channel,
-          member,
-        );
-        await interaction
-          .editReply({ content: result.message })
-          .catch(() => undefined);
+        await interaction.reply({
+          content:
+            "Seguro que quieres cerrar este ticket? Se generara la transcripcion.",
+          flags: "Ephemeral",
+          components: [
+            new ActionRowBuilder<ButtonBuilder>().addComponents(
+              new ButtonBuilder()
+                .setCustomId("ticket-close-confirm")
+                .setLabel("Si, cerrar")
+                .setStyle(ButtonStyle.Danger),
+              new ButtonBuilder()
+                .setCustomId("ticket-close-cancel")
+                .setLabel("Cancelar")
+                .setStyle(ButtonStyle.Secondary),
+            ),
+          ],
+        });
         return;
       }
 
