@@ -1,0 +1,89 @@
+import type { FastifyInstance } from "fastify";
+import { prisma } from "@central-dev/db";
+import type { TicketStatusValue } from "@central-dev/shared";
+import { requireGuildAdmin } from "../plugins/auth.js";
+
+const STATUSES: TicketStatusValue[] = ["OPEN", "CLAIMED", "CLOSED"];
+
+export async function ticketRoutes(app: FastifyInstance): Promise<void> {
+  app.get(
+    "/guilds/:guildId/tickets",
+    { preHandler: [requireGuildAdmin] },
+    async (request) => {
+      const { guildId } = request.params as { guildId: string };
+      const query = request.query as {
+        status?: string;
+        page?: string;
+        pageSize?: string;
+      };
+      const status = STATUSES.includes(query.status as TicketStatusValue)
+        ? (query.status as TicketStatusValue)
+        : undefined;
+      const page = Math.max(1, Number(query.page) || 1);
+      const pageSize = Math.min(
+        50,
+        Math.max(1, Number(query.pageSize) || 20),
+      );
+
+      const where = {
+        guildId,
+        ...(status ? { status } : {}),
+      };
+
+      const [items, total] = await Promise.all([
+        prisma.ticket.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+        }),
+        prisma.ticket.count({ where }),
+      ]);
+
+      return { items, total, page, pageSize };
+    },
+  );
+
+  app.get(
+    "/guilds/:guildId/tickets/summary",
+    { preHandler: [requireGuildAdmin] },
+    async (request) => {
+      const { guildId } = request.params as { guildId: string };
+      const [open, claimed, closed, total] = await Promise.all([
+        prisma.ticket.count({
+          where: { guildId, status: "OPEN" },
+        }),
+        prisma.ticket.count({
+          where: { guildId, status: "CLAIMED" },
+        }),
+        prisma.ticket.count({
+          where: { guildId, status: "CLOSED" },
+        }),
+        prisma.ticket.count({ where: { guildId } }),
+      ]);
+      return { open, claimed, closed, total };
+    },
+  );
+
+  app.get(
+    "/guilds/:guildId/tickets/:ticketId",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId, ticketId } = request.params as {
+        guildId: string;
+        ticketId: string;
+      };
+      const ticket = await prisma.ticket.findFirst({
+        where: { id: ticketId, guildId },
+      });
+      if (!ticket) {
+        return reply.code(404).send({ error: "Ticket no encontrado" });
+      }
+      const messages = await prisma.ticketMessage.findMany({
+        where: { ticketId },
+        orderBy: { sentAt: "asc" },
+      });
+      return { ...ticket, messages };
+    },
+  );
+}

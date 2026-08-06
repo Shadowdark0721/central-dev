@@ -1,0 +1,4 @@
+#!/bin/sh
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git pre-commit --staged --redact || exit 1
+fi

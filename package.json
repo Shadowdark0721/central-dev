@@ -10,9 +10,15 @@
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
     "db:generate": "pnpm --filter @central-dev/db generate",
-    "db:migrate": "pnpm --filter @central-dev/db migrate"
+    "db:migrate": "pnpm --filter @central-dev/db migrate",
+    "db:studio": "pnpm --filter @central-dev/db studio",
+    "bot:dev": "pnpm --filter @central-dev/bot dev",
+    "bot:deploy": "pnpm --filter @central-dev/bot deploy",
+    "api:dev": "pnpm --filter @central-dev/api dev",
+    "web:dev": "pnpm --filter @central-dev/web dev"
   },
   "devDependencies": {
+    "@types/node": "^24.0.0",
     "typescript": "^5.5.0"
   }
 }

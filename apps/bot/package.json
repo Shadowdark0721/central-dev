@@ -1,0 +1,29 @@
+{
+  "name": "@central-dev/bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./boot": "./dist/boot.js",
+    "./sync": "./dist/sync.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "deploy": "tsx src/deploy.ts"
+  },
+  "dependencies": {
+    "@central-dev/db": "workspace:*",
+    "@central-dev/shared": "workspace:*",
+    "discord.js": "^14.26.0",
+    "dotenv": "^17.4.2",
+    "pino": "^9.6.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.0"
+  }
+}

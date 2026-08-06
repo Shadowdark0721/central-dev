@@ -1,0 +1,26 @@
+import type { FastifyInstance } from "fastify";
+import { authRoutes } from "./auth.js";
+import { guildRoutes } from "./guilds.js";
+import { reasonRoutes } from "./reasons.js";
+import { ticketRoutes } from "./tickets.js";
+import { panelRoutes } from "./panel.js";
+import { transcriptRoutes } from "./transcripts.js";
+import { autoroleRoutes } from "./autoroles.js";
+
+export async function registerRoutes(app: FastifyInstance): Promise<void> {
+  app.get("/api/health", async () => ({ status: "ok" }));
+
+  const api = app.register(
+    async (instance) => {
+      await authRoutes(instance);
+      await guildRoutes(instance);
+      await reasonRoutes(instance);
+      await ticketRoutes(instance);
+      await panelRoutes(instance);
+      await transcriptRoutes(instance);
+      await autoroleRoutes(instance);
+    },
+    { prefix: "/api" },
+  );
+  await api;
+}

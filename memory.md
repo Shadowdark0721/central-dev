@@ -21,7 +21,8 @@ Decisiones estables. Sin secretos. Se actualiza solo con cambios estables.
 ## IDs de servicios (sin secretos)
 
 - Repo: `github.com/ShadowDark696/central-dev` (privado).
-- Discord App ID / Client ID: `1534781480939688138`.
+- Discord App prod: App ID / Client ID `1534781480939688138`, Public Key `cf3c98b74305ec204702cd75e719a8aba685476cb5fd75f0dcefedaba7f5cfb3`.
+- Discord App test (staging): App ID / Client ID `1534792803966648320`, Public Key `317614ca3c794efd52e8bb08ced8e92a49409d43b452323951b7d6c107439264`.
 - Supabase Project Ref: `lljiyafofhjqlwkssbdt`.
 - URL Supabase: `https://lljiyafofhjqlwkssbdt.supabase.co`.
 
@@ -31,8 +32,7 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 
 ## Pendientes del usuario
 
-- Guild ID del servidor de Discord.
-- Rol de moderacion para ping de tickets (nombre/ID).
-- Invitar el bot al servidor.
-- Aprobar login del MCP de Supabase.
-- Reconectar MCP de UptimeRobot (en `error`).
+Nada pendiente que el usuario deba darme a mano: todo (Guild ID, rol de moderacion, canales, API key de UptimeRobot) es configurable en runtime, no fijo.
+
+- El bot descubre el/los Guild(s) automaticamente al entrar; Guild ID, rol de moderacion, canales y razones se configuran via `/config` (Discord) o el dashboard web.
+- MCP de UptimeRobot: configurado con el launcher oficial `mcp-remote` + API key en `C:\Users\Usuario\.cursor\mcp.json`. Requiere recargar MCP en Cursor para que aplique.

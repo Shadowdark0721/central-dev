@@ -1,0 +1,12 @@
+import { TicketService } from "./modules/tickets/TicketService.js";
+import { PanelService } from "./modules/tickets/PanelService.js";
+import { JoinRoleService } from "./modules/autoroles/JoinRoleService.js";
+import { ReactionRoleService } from "./modules/autoroles/ReactionRoleService.js";
+
+export const ticketService = new TicketService();
+
+export const panelService = new PanelService(ticketService);
+
+export const joinRoleService = new JoinRoleService();
+
+export const reactionRoleService = new ReactionRoleService();

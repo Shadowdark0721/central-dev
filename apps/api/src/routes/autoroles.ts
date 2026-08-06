@@ -1,0 +1,173 @@
+import type { FastifyInstance } from "fastify";
+import { prisma } from "@central-dev/db";
+import {
+  joinRoleUpdateSchema,
+  reactionEntryCreateSchema,
+  reactionMessageCreateSchema,
+} from "@central-dev/shared";
+import { requireGuildAdmin } from "../plugins/auth.js";
+
+export async function autoroleRoutes(app: FastifyInstance): Promise<void> {
+  app.get(
+    "/guilds/:guildId/autorole",
+    { preHandler: [requireGuildAdmin] },
+    async (request) => {
+      const { guildId } = request.params as { guildId: string };
+      const joinRole = await prisma.guildJoinRole.findUnique({
+        where: { guildId },
+      });
+      return {
+        guildId,
+        roleId: joinRole?.enabled ? joinRole.roleId : null,
+        enabled: joinRole?.enabled ?? false,
+      };
+    },
+  );
+
+  app.put(
+    "/guilds/:guildId/autorole",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId } = request.params as { guildId: string };
+      const parsed = joinRoleUpdateSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: parsed.error.issues[0]?.message ?? "Datos invalidos" });
+      }
+      const update: { roleId?: string; enabled?: boolean } = {};
+      if (parsed.data.roleId) {
+        update.roleId = parsed.data.roleId;
+      }
+      if (parsed.data.enabled !== undefined) {
+        update.enabled = parsed.data.enabled;
+      }
+      const joinRole = await prisma.guildJoinRole.upsert({
+        where: { guildId },
+        update,
+        create: {
+          guildId,
+          roleId: parsed.data.roleId ?? "0",
+          enabled: parsed.data.enabled ?? true,
+        },
+      });
+      return {
+        guildId,
+        roleId: joinRole.enabled ? joinRole.roleId : null,
+        enabled: joinRole.enabled,
+      };
+    },
+  );
+
+  app.get(
+    "/guilds/:guildId/reaction-messages",
+    { preHandler: [requireGuildAdmin] },
+    async (request) => {
+      const { guildId } = request.params as { guildId: string };
+      return prisma.reactionRoleMessage.findMany({
+        where: { guildId },
+        include: { entries: true },
+        orderBy: { createdAt: "desc" },
+      });
+    },
+  );
+
+  app.post(
+    "/guilds/:guildId/reaction-messages",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId } = request.params as { guildId: string };
+      const parsed = reactionMessageCreateSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: parsed.error.issues[0]?.message ?? "Datos invalidos" });
+      }
+      const message = await prisma.reactionRoleMessage.create({
+        data: { guildId, ...parsed.data },
+        include: { entries: true },
+      });
+      return reply.code(201).send(message);
+    },
+  );
+
+  app.delete(
+    "/guilds/:guildId/reaction-messages/:messageId",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId, messageId } = request.params as {
+        guildId: string;
+        messageId: string;
+      };
+      const deleted = await prisma.reactionRoleMessage.deleteMany({
+        where: { id: messageId, guildId },
+      });
+      if (deleted.count === 0) {
+        return reply
+          .code(404)
+          .send({ error: "Mensaje de reaction roles no encontrado" });
+      }
+      return reply.code(204).send();
+    },
+  );
+
+  app.post(
+    "/guilds/:guildId/reaction-messages/:messageId/entries",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId, messageId } = request.params as {
+        guildId: string;
+        messageId: string;
+      };
+      const parsed = reactionEntryCreateSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: parsed.error.issues[0]?.message ?? "Datos invalidos" });
+      }
+      const message = await prisma.reactionRoleMessage.findFirst({
+        where: { id: messageId, guildId },
+      });
+      if (!message) {
+        return reply
+          .code(404)
+          .send({ error: "Mensaje de reaction roles no encontrado" });
+      }
+      const entry = await prisma.reactionRoleEntry.upsert({
+        where: {
+          messageId_emoji: { messageId, emoji: parsed.data.emoji },
+        },
+        update: { roleId: parsed.data.roleId },
+        create: { messageId, ...parsed.data },
+      });
+      return reply.code(201).send(entry);
+    },
+  );
+
+  app.delete(
+    "/guilds/:guildId/reaction-messages/:messageId/entries/:entryId",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId, messageId, entryId } = request.params as {
+        guildId: string;
+        messageId: string;
+        entryId: string;
+      };
+      const message = await prisma.reactionRoleMessage.findFirst({
+        where: { id: messageId, guildId },
+      });
+      if (!message) {
+        return reply
+          .code(404)
+          .send({ error: "Mensaje de reaction roles no encontrado" });
+      }
+      const deleted = await prisma.reactionRoleEntry.deleteMany({
+        where: { id: entryId, messageId },
+      });
+      if (deleted.count === 0) {
+        return reply.code(404).send({ error: "Entrada no encontrada" });
+      }
+      return reply.code(204).send();
+    },
+  );
+}

@@ -1,0 +1,71 @@
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import Fastify from "fastify";
+import fastifyCookie from "@fastify/cookie";
+import fastifyCors from "@fastify/cors";
+import fastifyHelmet from "@fastify/helmet";
+import fastifyRateLimit from "@fastify/rate-limit";
+import fastifyStatic from "@fastify/static";
+import { prisma } from "@central-dev/db";
+import { attachSessionHook } from "./plugins/auth.js";
+import { registerRoutes } from "./routes/index.js";
+import { apiConfig } from "./env.js";
+import { logger } from "./logger.js";
+
+const currentDir = dirname(fileURLToPath(import.meta.url));
+
+export async function buildServer() {
+  const app = Fastify({
+    logger,
+    trustProxy: true,
+    bodyLimit: 1024 * 1024,
+  });
+
+  await app.register(fastifyCookie);
+  await app.register(fastifyCors, {
+    origin: apiConfig.isProd ? apiConfig.publicUrl : true,
+    credentials: true,
+  });
+  await app.register(fastifyHelmet, { contentSecurityPolicy: false });
+  await app.register(fastifyRateLimit, {
+    max: 120,
+    timeWindow: "1 minute",
+  });
+  attachSessionHook(app);
+  await registerRoutes(app);
+
+  const webDist = join(currentDir, "../../web/dist");
+  if (existsSync(webDist)) {
+    await app.register(fastifyStatic, { root: webDist, prefix: "/" });
+    app.setNotFoundHandler((request, reply) => {
+      if (request.method !== "GET" || request.url.startsWith("/api/")) {
+        return reply.code(404).send({ error: "No encontrado" });
+      }
+      return reply.sendFile("index.html");
+    });
+  }
+
+  return app;
+}
+
+export async function start(): Promise<void> {
+  await prisma.$connect();
+  const app = await buildServer();
+
+  if (apiConfig.startBot) {
+    try {
+      const { startBot } = await import("@central-dev/bot/boot");
+      await startBot();
+    } catch (err) {
+      logger.error(err, "No se pudo arrancar el bot");
+    }
+  }
+
+  await app.listen({ port: apiConfig.port, host: "0.0.0.0" });
+}
+
+start().catch((err) => {
+  logger.error(err, "La API no pudo arrancar");
+  process.exit(1);
+});

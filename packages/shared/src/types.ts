@@ -1,0 +1,107 @@
+export type TicketStatusValue = "OPEN" | "CLAIMED" | "CLOSED";
+
+export interface ManageableGuildDTO {
+  id: string;
+  name: string;
+  icon: string | null;
+}
+
+export interface SessionUserDTO {
+  sub: string;
+  username: string;
+  avatar: string | null;
+  guilds: ManageableGuildDTO[];
+}
+
+export interface GuildConfigDTO {
+  id: string;
+  panelChannelId: string | null;
+  panelMessageId: string | null;
+  ticketCategoryId: string | null;
+  transcriptChannelId: string | null;
+  welcomeMessage: string | null;
+  closeMessage: string | null;
+  ticketNumber: number;
+  adminRoleIds: string[];
+}
+
+export interface ReasonDTO {
+  id: string;
+  guildId: string;
+  label: string;
+  description: string | null;
+  emoji: string | null;
+  roleId: string | null;
+  categoryId: string | null;
+  enabled: boolean;
+  sortOrder: number;
+}
+
+export interface TicketDTO {
+  id: string;
+  number: number;
+  guildId: string;
+  channelId: string;
+  openerId: string;
+  reason: string | null;
+  status: TicketStatusValue;
+  claimedById: string | null;
+  closedById: string | null;
+  closedAt: string | null;
+  transcriptUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TicketMessageDTO {
+  id: string;
+  authorId: string;
+  content: string;
+  sentAt: string;
+}
+
+export interface TicketDetailDTO extends TicketDTO {
+  messages: TicketMessageDTO[];
+}
+
+export interface TicketListDTO {
+  items: TicketDTO[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface TicketSummaryDTO {
+  open: number;
+  claimed: number;
+  closed: number;
+  total: number;
+}
+
+export interface JoinRoleDTO {
+  guildId: string;
+  roleId: string | null;
+  enabled: boolean;
+}
+
+export interface ReactionRoleEntryDTO {
+  id: string;
+  emoji: string;
+  roleId: string;
+}
+
+export interface ReactionRoleMessageDTO {
+  id: string;
+  guildId: string;
+  channelId: string;
+  messageId: string;
+  embedTitle: string | null;
+  embedDescription: string | null;
+  active: boolean;
+  entries: ReactionRoleEntryDTO[];
+}
+
+export interface PanelSyncResultDTO {
+  ok: boolean;
+  reason?: string;
+}
