@@ -8,6 +8,8 @@ import {
   TICKET_CHANNEL_FETCH_BATCH,
   TRANSCRIPT_MAX_FETCH_ROUNDS,
   buildTranscriptHtml,
+  buildTranscriptTxt,
+  normalizeTranscriptAttachments,
 } from "@central-dev/shared";
 import { logger } from "../../logger.js";
 
@@ -34,7 +36,16 @@ export class TranscriptService {
         id: message.id,
         ticketId,
         authorId: message.author.id,
+        authorName: message.author.displayName,
+        authorAvatarUrl: message.author.displayAvatarURL({ size: 64 }),
         content: message.content,
+        attachmentUrls:
+          message.attachments.size > 0
+            ? [...message.attachments.values()].map((attachment) => ({
+                name: attachment.name,
+                url: attachment.url,
+              }))
+            : undefined,
         sentAt: message.createdAt,
       }));
 
@@ -59,7 +70,18 @@ export class TranscriptService {
       where: { ticketId: ticket.id },
       orderBy: { sentAt: "asc" },
     });
-    const html = buildTranscriptHtml(ticket, stored);
+    const messages = stored.map((message) => ({
+      authorId: message.authorId,
+      authorName: message.authorName,
+      authorAvatarUrl: message.authorAvatarUrl,
+      content: message.content,
+      attachmentUrls: normalizeTranscriptAttachments(
+        message.attachmentUrls,
+      ),
+      sentAt: message.sentAt,
+    }));
+    const html = buildTranscriptHtml(ticket, messages);
+    const txt = buildTranscriptTxt(ticket, messages);
 
     const guildRow = await prisma.guild.findUnique({ where: { id: guild.id } });
     if (guildRow?.transcriptChannelId) {
@@ -73,6 +95,9 @@ export class TranscriptService {
             files: [
               new AttachmentBuilder(Buffer.from(html, "utf8"), {
                 name: `ticket-${ticket.number}.html`,
+              }),
+              new AttachmentBuilder(Buffer.from(txt, "utf8"), {
+                name: `ticket-${ticket.number}.txt`,
               }),
             ],
           });

@@ -8,6 +8,8 @@
     ".": "./dist/index.js",
     "./boot": "./dist/boot.js",
     "./sync": "./dist/sync.js",
+    "./setup": "./dist/setup.js",
+    "./autoroles": "./dist/autoroles.js",
     "./clientStore": "./dist/clientStore.js",
     "./guildResources": "./dist/guildResources.js"
   },

@@ -10,6 +10,7 @@ import { EMBED_COLOR } from "@central-dev/shared";
 import { getClient } from "../../clientStore.js";
 import { logger } from "../../logger.js";
 import type { TicketService } from "./TicketService.js";
+import { parseEmoji } from "../autoroles/ReactionRoleService.js";
 
 export interface PanelSyncResult {
   ok: boolean;
@@ -108,6 +109,9 @@ export class PanelService {
           const option = new StringSelectMenuOptionBuilder()
             .setLabel(reason.label)
             .setValue(reason.id);
+          if (reason.emoji) {
+            option.setEmoji(parseEmoji(reason.emoji).reactable);
+          }
           if (reason.description) {
             option.setDescription(reason.description);
           }
