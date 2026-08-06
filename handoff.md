@@ -1,43 +1,48 @@
-# Handoff
+# Handoff — Central Dev
 
 ## Objetivo
 
-Central Dev: bot de tickets + autoroles + dashboard. En curso: hacer funcionar el flujo real de tickets en el servidor de pruebas (Central Dev Tests) y ajustar las razones del panel. Trabajo de esta tanda: SOLO bot (el usuario pidio no tocar el dashboard).
+Construir `central-dev`, un monorepo TypeScript que controla un servidor de Discord (sistema de tickets + autoroles), con bot discord.js, API Fastify y dashboard React, desplegado en Render con base de datos Supabase.
 
 ## Estado actual
 
 ### Funciona
-- Build verde. Deploy LIVE en Render. Comandos slash registrados en el servidor de pruebas (`ticket`, `autorole`, `setup`).
-- `/setup` ejecutado en el servidor: creo categoria `TICKETS` (1534912262928597022), `abrir-ticket` (1534912264006664382), `transcripciones` (1534912264967159959), panel publicado (mensaje 1534912266351415316), razones sembradas.
-- Razones del servidor actualizadas en DB de prod: borradas Ayuda API/Frontend/Base de Datos/Despliegue/Accesos/Pago; agregada `Verificacion Dev` (id verifdev0001, rol Dev Verificado 1534775187709493338, categoria VERIFICACION DEV 1534914579371524227 creada via API, emoji 🛡️). Quedaron 5: Soporte General, Reportar Bug, Solicitar Feature, Verificacion Dev, Otro.
-- Panel resincronizado via PATCH de la API de Discord con las 5 opciones (emoji incluidos). `DEFAULT_TICKET_REASONS` actualizado igual para servidores futuros.
-- Instrumentacion: el handler de interacciones (events/index.ts) ahora captura errores, los loguea con pino y responde efimero con el detalle real (antes: "Error en esta interacción" sin info). Commit `f05ae74`.
+- Monorepo completo + deploy Render LIVE (`https://central-dev-jcyi.onrender.com`).
+- Dashboard con pickers, liquid glass, tipografia Inter/Sora. El usuario esta trabajando en el dashboard en paralelo (commits `c08a179`, `6f8fc98` ya en main).
+- Comandos slash (`/setup`, `/ticket`, `/autorole`) registrados en el servidor de pruebas `Central Dev Tests` (`1534393063961788476`). `pnpm bot:deploy` arreglado (chocaba con `pnpm deploy`).
+- **Simulacion de punta a punta del bot**: `apps/bot/scripts/simulateFlow.ts` con mock de Discord + sqlite local (`file:./sim-flow.db`). 39 checks en verde: setup idempotente, abrir/reclamar/cerrar/reabrir ticket, transcripciones html+txt con avatares y adjuntos, reaction roles, join role y audit logs. Correr con: `cd apps/bot && pnpm exec tsx scripts/simulateFlow.ts` (con `DISCORD_TOKEN` del `.env` raiz, y `prisma db push` previo si se borra la DB).
+- Botones de control en tickets: Cerrar (opener o admin), Reclamar (admin), Reabrir (admin). Se quito el `$transaction` interactivo de `TicketService.open` (posible causa del error en prod con el pooler).
+- El bot inyecta `TranscriptService` en `TicketService` (antes no se inyectaba: las transcripciones nunca se publicaban).
+- Los errores de interacciones se muestran en Discord (mensaje efimero) en vez de "Error en esta interacción".
 
-### No funciona / pendiente
-- ABRIR TICKET fallaba con "Error en esta interaccion". Evidencia: `ticketNumber=0`, 0 tickets, 0 canales ticket-* (el incremento nunca corrio). Panel verificado como nuestro y correcto. No se pudo leer el error real (sin acceso a logs). Con la instrumentacion nueva, el proximo intento muestra el detalle.
-- Confirmar si el error persiste tras redeploy y ver el mensaje efimero.
-- La `RENDER_API_KEY` del `.env` es de OTRA cuenta ("Central's workspace" tea-d9q0ufugekts73c99m40, sin servicios). El servicio central-dev-jcyi.onrender.com NO es accesible con esa key: no se pueden leer deploys ni logs por API. Los logs del bot se ven solo en el dashboard de Render (usuario). IDs de memory.md para Render son de la cuenta vieja (emmanuel@eia.edu.co).
+### Bug real de produccion arreglado (cazado por la simulacion)
+- `ReactionRoleService.apply()` buscaba la entrada por `messageId: message.id` (ID de Discord) pero `publish()` guarda las entradas con `messageId: row.id` (ID de fila en DB). Los reaction roles NUNCA asignaban roles. Fix: lookup por relacion `{ message: { messageId: message.id } }`.
+
+### No funciona
+- Bot sin probar contra Discord real en flujo completo (falta ejecutar `/setup` de verdad y probar tickets/transcripciones/reaction roles en el servidor).
+- Login dashboard sin probar de punta a punta.
+- No pude leer logs de Render por API: la `RENDER_API_KEY` del `.env` es de otra cuenta. El usuario ve los logs en el dashboard de Render.
 
 ### Sin probar
-- Flujo completo: abrir/cerrar ticket con transcripcion .html/.txt, reaction roles, login del dashboard (usuario esta trabajando el dashboard aparte).
+- Pickers con bot online en servidor real.
+- Flujo completo tickets/autoroles en servidor real tras el fix de reaction roles.
 
 ## Archivos en vuelo
 
-- `apps/bot/src/events/index.ts` y `packages/shared/src/defaults.ts` (commit f05ae74, pusheado).
-- `.env` (gitignored): `DISCORD_GUILD_ID=1534393063961788476`.
+- `apps/bot/scripts/simulateFlow.ts` (harness de simulacion, nuevo).
+- Cambios de sesion: `ReactionRoleService.ts`, `TicketService.ts`, `TranscriptService.ts`, `events/index.ts`, `services.ts` (commiteados en `0e795f1`).
 
 ## Cambios de sesion
 
-- Deploy de comandos a la guild via `pnpm run deploy` (apps/bot) + fix del script raiz `bot:deploy` (commit 40defe6).
-- Manejo de errores de interacciones + razones nuevas + categoria VERIFICACION DEV + PATCH del panel (commit f05ae74).
-- Descubrimiento: el panel y la DB estan sanos; el fallo de open() ocurre ANTES del incremento de ticketNumber (posible falla de DB del pooler o interaccion no procesada; la instrumentacion lo va a revelar).
+- Simulacion 39/39 en verde tras arreglar bugs del mock (orden descendente de mensajes, roles cache con `.some`, guild en members).
+- Fix reaction roles (bug real de produccion), botones de ticket, inyeccion de TranscriptService, errores visibles en Discord.
 
 ## Intentos fallidos
 
-- `pnpm bot:deploy` (script raiz) | ERR_PNPM_INVALID_DEPLOY_TARGET | pnpm deploy nativo. Fix: agregar `run`.
-- Leer logs/deploys de Render por API | key sin acceso al servicio (cuenta equivocada) | Los logs solo estan en el dashboard de Render.
-- Pooler de Supabase desde la red local | P1001 | Puerto 5432/6543 bloqueado; usar Management API (HTTPS).
+- `prisma generate` con EPERM por DLL bloqueado (proceso node viejo). Retry funciono; el cliente ya tenia los campos nuevos.
+- Pooler de Supabase no alcanzable desde esta red (puertos 5432/6543 bloqueados). Cambios de schema a prod se aplican via Supabase Management API (HTTPS 443).
 
 ## Siguiente paso
 
-Esperar a que termine el redeploy del commit f05ae74, reintentar abrir ticket en el panel de `#abrir-ticket` y leer el mensaje efimero (si falla, pegarlo aca). Si no aparece error, el fix era el restart del bot. Revisar tambien logs de Render (dashboard) alrededor de la hora del intento.
+- Esperar redeploy de Render (push `0e795f1`) y probar en el servidor real: `/setup`, abrir ticket con panel, cerrar y ver transcripciones html/txt en `#transcripciones`, reaccionar a un reaction role y verificar que el rol se asigna (esto estaba roto y ahora esta arreglado).
+- El usuario sigue con el dashboard en paralelo.
