@@ -10,4 +10,8 @@ export type {
   DashboardUser,
   AuditLog,
   TicketStatus,
+  Application,
+  ApplicationStatus,
+  ApplicationReviewRole,
+  ApplicationAnnounceRole,
 } from "@prisma/client";

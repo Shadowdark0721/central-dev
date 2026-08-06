@@ -15,6 +15,13 @@ export interface SessionUserDTO {
   guilds: ManageableGuildDTO[];
 }
 
+export interface ApplicationQuestionDTO {
+  label: string;
+  placeholder: string | null;
+  required: boolean;
+  maxLength: number | null;
+}
+
 export interface GuildConfigDTO {
   id: string;
   panelChannelId: string | null;
@@ -27,6 +34,13 @@ export interface GuildConfigDTO {
   adminRoleIds: string[];
   staffRoleIds: string[];
   closeRoleIds: string[];
+  announcementChannelId: string | null;
+  applicationRoleId: string | null;
+  applicationQuestions: ApplicationQuestionDTO[] | null;
+  applicationAcceptImageUrl: string | null;
+  applicationRejectImageUrl: string | null;
+  applicationReviewRoleIds: string[];
+  applicationAnnounceRoleIds: string[];
 }
 
 export interface ReasonDTO {
@@ -38,6 +52,7 @@ export interface ReasonDTO {
   roleId: string | null;
   categoryId: string | null;
   enabled: boolean;
+  isApplication: boolean;
   sortOrder: number;
   ticketCounter: number;
   ticketCycle: number;
@@ -153,4 +168,45 @@ export interface ReactionMessageUpdateInputDTO {
 export interface PanelSyncResultDTO {
   ok: boolean;
   reason?: string;
+}
+
+export type ApplicationStatusValue = "PENDING" | "ACCEPTED" | "REJECTED";
+
+export interface ApplicationAnswerDTO {
+  label: string;
+  answer: string;
+}
+
+export interface ApplicationDTO {
+  id: string;
+  guildId: string;
+  ticketId: string;
+  userId: string;
+  userName: string | null;
+  userAvatarUrl: string | null;
+  reasonId: string | null;
+  reasonLabel: string;
+  answers: ApplicationAnswerDTO[];
+  status: ApplicationStatusValue;
+  decidedById: string | null;
+  decidedAt: string | null;
+  announced: boolean;
+  notified: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApplicationListDTO {
+  items: ApplicationDTO[];
+  total: number;
+}
+
+export interface ApplicationBatchResultDTO {
+  ok: boolean;
+  reason?: string;
+  total?: number;
+  assigned?: number;
+  dmSent?: number;
+  announced?: number;
+  notified?: number;
 }

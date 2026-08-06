@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+export const applicationQuestionSchema = z.object({
+  label: z.string().min(1).max(100),
+  placeholder: z.string().max(200).nullable().optional(),
+  required: z.boolean().optional(),
+  maxLength: z.number().int().min(1).max(4000).nullable().optional(),
+});
+
 export const configUpdateSchema = z.object({
   panelChannelId: z.string().nullable().optional(),
   panelMessageId: z.string().nullable().optional(),
@@ -11,6 +18,17 @@ export const configUpdateSchema = z.object({
   adminRoleIds: z.array(z.string()).optional(),
   staffRoleIds: z.array(z.string()).optional(),
   closeRoleIds: z.array(z.string()).optional(),
+  announcementChannelId: z.string().nullable().optional(),
+  applicationRoleId: z.string().nullable().optional(),
+  applicationQuestions: z
+    .array(applicationQuestionSchema)
+    .max(5)
+    .nullable()
+    .optional(),
+  applicationAcceptImageUrl: z.string().max(2000).nullable().optional(),
+  applicationRejectImageUrl: z.string().max(2000).nullable().optional(),
+  applicationReviewRoleIds: z.array(z.string()).optional(),
+  applicationAnnounceRoleIds: z.array(z.string()).optional(),
 });
 
 export const reasonCreateSchema = z.object({
@@ -20,7 +38,12 @@ export const reasonCreateSchema = z.object({
   roleId: z.string().nullable().optional(),
   categoryId: z.string().nullable().optional(),
   enabled: z.boolean().optional(),
+  isApplication: z.boolean().optional(),
   sortOrder: z.number().int().nonnegative().optional(),
+});
+
+export const applicationDecisionSchema = z.object({
+  decision: z.enum(["approve", "reject"]),
 });
 
 export const reasonUpdateSchema = reasonCreateSchema.partial();

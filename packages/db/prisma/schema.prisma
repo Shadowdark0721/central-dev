@@ -22,9 +22,17 @@ model Guild {
   tickets             Ticket[]
   joinRole            GuildJoinRole?
   reactionMessages    ReactionRoleMessage[]
-  adminRoles          AdminRole[]
-  staffRoles          StaffRole[]
-  closeRoles          CloseRole[]
+  adminRoles             AdminRole[]
+  staffRoles             StaffRole[]
+  closeRoles             CloseRole[]
+  announcementChannelId  String?
+  applicationRoleId      String?
+  applicationQuestions   Json?
+  applicationAcceptImageUrl  String?
+  applicationRejectImageUrl  String?
+  applications           Application[]
+  applicationReviewRoles ApplicationReviewRole[]
+  applicationAnnounceRoles ApplicationAnnounceRole[]
 }
 
 model AdminRole {
@@ -54,6 +62,24 @@ model CloseRole {
   @@unique([guildId, roleId])
 }
 
+model ApplicationReviewRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
+}
+
+model ApplicationAnnounceRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
+}
+
 model TicketReason {
   id          String  @id @default(cuid())
   guildId     String
@@ -64,6 +90,7 @@ model TicketReason {
   roleId      String?
   categoryId  String?
   enabled      Boolean @default(true)
+  isApplication Boolean @default(false)
   sortOrder    Int     @default(0)
   ticketCounter Int    @default(0)
   ticketCycle  Int     @default(0)
@@ -97,6 +124,7 @@ model Ticket {
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
   messages      TicketMessage[]
+  application   Application?
 
   @@unique([guildId, reasonId, cycle, number])
   @@index([guildId, status])
@@ -176,4 +204,31 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   @@index([guildId, createdAt])
+}
+
+enum ApplicationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+model Application {
+  id          String            @id @default(cuid())
+  guildId     String
+  guild       Guild             @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  ticketId    String            @unique
+  ticket      Ticket            @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  userId      String
+  reasonId    String?
+  reasonLabel String
+  answers     Json
+  status      ApplicationStatus @default(PENDING)
+  decidedById String?
+  decidedAt   DateTime?
+  announced   Boolean           @default(false)
+  notified    Boolean           @default(false)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([guildId, status])
 }
