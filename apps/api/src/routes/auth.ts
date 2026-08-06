@@ -51,12 +51,41 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const me = await discordApi.getMe(tokenData.access_token);
     const guilds = await discordApi.getMyGuilds(tokenData.access_token);
 
-    const manageable: ManageableGuildDTO[] = guilds
-      .filter(
-        (guild) =>
-          (Number(guild.permissions) & OAUTH_ADMIN_PERMISSION_BITS) !== 0,
-      )
-      .map((guild) => ({ id: guild.id, name: guild.name, icon: guild.icon }));
+    let botGuilds: Awaited<
+      ReturnType<typeof import("@central-dev/bot/clientStore").getBotGuilds>
+    > = [];
+    try {
+      const { getBotGuilds } = await import("@central-dev/bot/clientStore");
+      botGuilds = await getBotGuilds();
+    } catch {
+      botGuilds = [];
+    }
+    const botGuildIds = new Set(botGuilds.map((guild) => guild.id));
+    const botCanManage = new Set(
+      botGuilds
+        .filter((guild) => guild.botHasManageChannels)
+        .map((guild) => guild.id),
+    );
+
+    const adminGuilds = guilds.filter(
+      (guild) =>
+        (Number(guild.permissions) & OAUTH_ADMIN_PERMISSION_BITS) !== 0,
+    );
+    const manageable: ManageableGuildDTO[] = adminGuilds
+      .filter((guild) => botGuildIds.size === 0 || botGuildIds.has(guild.id))
+      .sort((a, b) => {
+        const aCan = botCanManage.has(a.id) ? 1 : 0;
+        const bCan = botCanManage.has(b.id) ? 1 : 0;
+        if (aCan !== bCan) return bCan - aCan;
+        return a.name.localeCompare(b.name);
+      })
+      .map((guild) => ({
+        id: guild.id,
+        name: guild.name,
+        icon: guild.icon,
+        botReady: botGuildIds.size > 0 && botGuildIds.has(guild.id),
+        botCanManage: botCanManage.has(guild.id),
+      }));
 
     await prisma.dashboardUser.upsert({
       where: { discordId: me.id },

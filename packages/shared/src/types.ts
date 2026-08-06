@@ -4,6 +4,8 @@ export interface ManageableGuildDTO {
   id: string;
   name: string;
   icon: string | null;
+  botReady: boolean;
+  botCanManage: boolean;
 }
 
 export interface SessionUserDTO {

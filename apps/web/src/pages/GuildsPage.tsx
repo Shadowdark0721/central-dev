@@ -25,8 +25,8 @@ export function GuildsPage({ user }: { user: SessionUserDTO }) {
         <div className="mt-8 grid gap-3">
           {user.guilds.length === 0 && (
             <div className="liquid-glass rounded-xl border border-slate-800 p-6 text-sm text-slate-400">
-              No tienes permisos de administracion en ningun servidor. Pide
-              acceso al owner del servidor.
+              No hay servidores para administrar. El bot debe estar en el
+              servidor y vos tenes que tener permisos de admin.
             </div>
           )}
           {user.guilds.map((guild) => (
@@ -50,6 +50,15 @@ export function GuildsPage({ user }: { user: SessionUserDTO }) {
                 <p className="font-semibold text-white">{guild.name}</p>
                 <p className="text-xs text-slate-500">ID: {guild.id}</p>
               </div>
+              {guild.botCanManage ? (
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                  Bot listo
+                </span>
+              ) : guild.botReady ? (
+                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                  Sin permisos
+                </span>
+              ) : null}
               <span className="text-slate-600 transition group-hover:translate-x-1 group-hover:text-indigo-400">
                 -&gt;
               </span>

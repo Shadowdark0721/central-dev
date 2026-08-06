@@ -7,7 +7,8 @@
   "exports": {
     ".": "./dist/index.js",
     "./boot": "./dist/boot.js",
-    "./sync": "./dist/sync.js"
+    "./sync": "./dist/sync.js",
+    "./clientStore": "./dist/clientStore.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
