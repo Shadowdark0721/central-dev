@@ -5,7 +5,6 @@ import {
   ButtonStyle,
   ChannelType,
   EmbedBuilder,
-  PermissionFlagsBits,
   type Guild,
   type GuildMember,
   type Message,
@@ -20,6 +19,13 @@ import {
 } from "@central-dev/shared";
 import type { TranscriptService } from "./TranscriptService.js";
 import type { ApplicationService } from "../applications/ApplicationService.js";
+import {
+  filterExistingRoleIds,
+  loadAccessRoleIds,
+  resolveTicketCategoryId,
+  setChannelOverwrites,
+  ticketOverwrites,
+} from "./channelPermissions.js";
 import { logger } from "../../logger.js";
 
 export type ReplyFn = (content: string) => Promise<unknown>;
@@ -92,67 +98,48 @@ export class TicketService {
     const number = updatedReason.ticketCounter;
     const cycle = updatedReason.ticketCycle;
 
-    const adminRoles = await prisma.adminRole.findMany({
-      where: { guildId: guild.id },
-    });
     const staffRoles = await prisma.staffRole.findMany({
       where: { guildId: guild.id },
     });
-    const closeRoles = await prisma.closeRole.findMany({
-      where: { guildId: guild.id },
-    });
-    const accessRoleIds = [
-      ...new Set([
-        ...adminRoles.map((role) => role.roleId),
-        ...staffRoles.map((role) => role.roleId),
-        ...closeRoles.map((role) => role.roleId),
-      ]),
-    ];
+    await guild.roles.fetch().catch(() => undefined);
+    const accessRoleIds = filterExistingRoleIds(
+      guild,
+      await loadAccessRoleIds(guild.id),
+    );
+    const overwrites = ticketOverwrites(guild, opener.id, accessRoleIds);
 
-    const overwrites = [
-      {
-        id: guild.roles.everyone.id,
-        deny: [PermissionFlagsBits.ViewChannel],
-      },
-      {
-        id: opener.id,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.ReadMessageHistory,
-        ],
-      },
-      ...accessRoleIds.map((roleId) => ({
-        id: roleId,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.ReadMessageHistory,
-        ],
-      })),
-    ];
-
-    if (guild.members.me) {
-      overwrites.push({
-        id: guild.members.me.id,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.ReadMessageHistory,
-          PermissionFlagsBits.ManageChannels,
-          PermissionFlagsBits.ManageMessages,
-        ],
-      });
+    const resolved = await resolveTicketCategoryId(
+      guild,
+      reason.categoryId,
+      guildRow.ticketCategoryId,
+    );
+    if (resolved.staleReason || reason.categoryId !== resolved.parentId) {
+      await prisma.ticketReason
+        .update({
+          where: { id: reason.id },
+          data: { categoryId: resolved.parentId },
+        })
+        .catch(() => undefined);
+    }
+    if (resolved.staleGuild || guildRow.ticketCategoryId !== resolved.parentId) {
+      if (resolved.parentId || guildRow.ticketCategoryId) {
+        await prisma.guild
+          .update({
+            where: { id: guild.id },
+            data: { ticketCategoryId: resolved.parentId },
+          })
+          .catch(() => undefined);
+      }
     }
 
-    const categoryId = reason.categoryId ?? guildRow.ticketCategoryId;
     const channel = await guild.channels.create({
       name: `${ticketChannelSlug(reason.label)}-${number}`,
       type: ChannelType.GuildText,
-      parent: categoryId ?? undefined,
+      parent: resolved.parentId ?? undefined,
       topic: `${reason.label} #${number} · ${opener.displayName}`,
       permissionOverwrites: overwrites,
     });
+    await setChannelOverwrites(channel, overwrites);
 
     const embed = new EmbedBuilder()
       .setColor(EMBED_COLOR)

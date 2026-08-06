@@ -2,42 +2,37 @@
 
 ## Objetivo
 
-Nueva categoria de tickets "Postulacion a staff": el usuario abre ticket, el bot le manda un formulario (1 modal, hasta 5 preguntas configurables), publica las respuestas tal cual en el canal, y el staff aprueba/rechaza desde el dashboard o `/postulacion`. Un paso "anunciar" asigna rol + DM con imagen + anuncio con @everyone en el canal de anuncios; un paso "terminar" manda DM con imagen a los rechazados. Todo configurable desde el dashboard.
+Arreglar apertura de tickets rota (`CHANNEL_PARENT_INVALID`), select del panel que se quedaba bugueado al fallar, y permisos de canales (panel solo lectura, transcripciones solo staff, tickets privados al rol configurado). Configurable desde el dashboard.
 
 ## Estado actual
 
-### Funciona
-- Schema + migracion SQLite (y espejo postgres) aplicada: `Application`, `ApplicationStatus`, `isApplication`, Guild con `announcementChannelId`/`applicationRoleId`/`applicationQuestions`/imagenes, `ApplicationReviewRole`/`ApplicationAnnounceRole`.
-- Bot: `ApplicationService` (start/onStart/onSubmit/decide/announce/terminate), `TicketService.open` detecta `isApplication` y muestra boton "Comenzar formulario", eventos de boton `application-start:*` y modal `application-form:*`, comando `/postulacion` con permisos por rol.
-- Embeds de respuestas respetan limites de Discord: fields de 1024 chars, max 25 por embed y tope de 6000 chars totales por embed (parte en varios embeds).
-- API: `applications.ts` (listar/detalle/decide/announce/terminate, 503 si el bot esta offline), config de guild extendida con los nuevos campos y roles.
-- Dashboard: `PostulacionesPage` con tabs Configuracion (canal/rol/roles/imagenes/editor de preguntas) y Postulaciones (filtro, aprobar/rechazar, anunciar/terminar).
-- Sim local `76/76 PASS` (incluye flujo completo de postulacion, respuestas gigantes >6000 chars y envio doble rechazado). Builds de los 5 paquetes OK.
+### Funciona (codigo local, sin deploy)
+- `channelPermissions.ts`: overwrites de panel / transcripciones / tickets + resolve de categoria valida (ID razon -> ID guild -> nombre `TICKETS`) + filtro de roles existentes.
+- `TicketService.open`: ya no manda `parent` invalido; limpia IDs stale en DB; reaplica overwrites con `permissionOverwrites.set` tras crear el canal.
+- Select del panel: `refreshMessage` va en `finally` (aunque falle el open) para que no quede la opcion clavada.
+- `SetupService.run`: aplica permisos siempre (canal nuevo o existente); sincroniza `categoryId` de todas las razones a la categoria real.
+- `SetupService.applyPermissions`: repara panel, transcripciones y tickets OPEN/CLAIMED.
+- API: `POST /guilds/:guildId/permissions/apply`; al guardar config (canales/roles) intenta aplicar permisos automaticamente.
+- Dashboard Configuracion: boton "Aplicar permisos" + hints de que hace cada campo.
 
 ### Sin publicar
-- Ultimo commit local `0032393` (embeds por limite 6000 + decide atomico) sin push. Fase 5 en bot de tests NO ejecutada aun: no desplegar a Render, no migrar Supabase.
+- Cambios solo locales. No hay commit/push de esta fase aun. Render sigue con el codigo viejo hasta deploy.
 
 ## Archivos en vuelo
-- `packages/db/prisma/schema.prisma` + `schema.postgres.prisma` + migraciones `20260806215918_postulaciones_staff`
-- `packages/shared/src/application.ts`, `types.ts`, `validators.ts`
-- `apps/bot/src/modules/applications/ApplicationService.ts`
-- `apps/bot/src/commands/application.ts`, `apps/bot/src/events/index.ts`, `apps/bot/src/services.ts`, `apps/bot/src/applications.ts`
-- `apps/api/src/routes/applications.ts`, `apps/api/src/routes/guilds.ts`, `apps/api/src/routes/index.ts`
-- `apps/web/src/pages/PostulacionesPage.tsx`, `apps/web/src/App.tsx`, `apps/web/src/components/DashboardLayout.tsx`, `apps/web/src/lib/api-client.ts`
-- `apps/bot/scripts/simulateFlow.ts`
-
-## Cambios de sesion
-- Implementacion completa de las 4 fases del plan `postulaciones_staff_995ab2dd.plan.md`.
-- Sim extendido con flujo de postulaciones (antes 50/50, ahora 76/76).
+- `apps/bot/src/modules/tickets/channelPermissions.ts` (nuevo)
+- `apps/bot/src/modules/tickets/TicketService.ts`
+- `apps/bot/src/modules/setup/SetupService.ts`
+- `apps/bot/src/events/index.ts`
+- `apps/bot/src/setup.ts`
+- `apps/api/src/routes/setup.ts`
+- `apps/api/src/routes/guilds.ts`
+- `apps/web/src/pages/ConfigPage.tsx`
 
 ## Intentos fallidos
-- Bot importaba `@prisma/client` directo -> no esta en deps; se exporta `Prisma` desde `@central-dev/db`.
-- `applicationQuestions: null` rechazado por Prisma Json -> se convierte a `Prisma.DbNull` en el PUT de config.
-- Embeds de respuestas solo partian por 25 fields -> Discord rechaza >6000 chars por embed; ahora parte por chars acumulados.
+- Ninguno en esta fase. Typecheck bot/api/web OK tras rebuild del bot.
 
 ## Siguiente paso
-Correr la fase 5 en el bot de tests: `.env.test` con `DISCORD_*` apuntando a TEST creds + SQLite dev, levantar el bot standalone, y pasar el checklist del plan (razon isApplication, modal, respuestas tal cual, aprobar/rechazar, anunciar, terminar, reintentos). Al pasar, push + migrar Supabase + deploy a Render.
-
-## Nota de sesion (diagnostico resuelto, no es bug)
-- Misterio "setup ejecutado pero no veo canales": el setup SI funciono (canales TICKETS/abrir-ticket/transcripciones + mensaje panel + 5 razones creados a las 22:18 en el guild 1485419548571336737, IDs en DB y snowflakes lo confirman).
-- El bot de Render ("Central Dev Resurfaced#5520") fue expulsado de ese guild entre 22:18 y 22:32 por un bot de seguridad del propio servidor. Por eso `GET /resources` empezo a dar 503 (bot no encuentra el guild). El usuario lo re-invito; al volver el bot todo deberia funcionar. Si el panel no responde, re-ejecutar setup (es idempotente, reusa canales por nombre).
+1. Commit + push + deploy Render.
+2. En dashboard: setear roles staff/admin/cerrar, categoria valida, Guardar o "Aplicar permisos".
+3. Si la categoria fue borrada en Discord: "Configurar automaticamente" o elegir categoria viva en el picker.
+4. Verificar: abrir ticket, select se resetea, canal privado, `#abrir-ticket` sin escritura, `#transcripciones` solo staff.

@@ -132,6 +132,28 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
+      const shouldApplyPermissions =
+        Boolean(adminRoleIds) ||
+        Boolean(staffRoleIds) ||
+        Boolean(closeRoleIds) ||
+        "panelChannelId" in fields ||
+        "ticketCategoryId" in fields ||
+        "transcriptChannelId" in fields;
+
+      if (shouldApplyPermissions) {
+        try {
+          const { applyGuildPermissions } = await import(
+            "@central-dev/bot/setup"
+          );
+          await applyGuildPermissions(guildId);
+        } catch (err) {
+          request.log.warn(
+            { err, guildId },
+            "Config guardada pero no se pudieron aplicar permisos en Discord",
+          );
+        }
+      }
+
       return loadConfig(guildId);
     },
   );

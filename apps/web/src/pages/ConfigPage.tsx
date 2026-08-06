@@ -116,6 +116,31 @@ function GeneralTab({ guildId }: { guildId: string }) {
     }
   };
 
+  const applyPermissions = async () => {
+    setBusy(true);
+    try {
+      const result = await api.post<{
+        ok: boolean;
+        reason?: string;
+        panelUpdated?: boolean;
+        transcriptUpdated?: boolean;
+        ticketsFixed?: number;
+      }>(`/api/guilds/${guildId}/permissions/apply`);
+      if (!result.ok) {
+        toast.error("No se pudieron aplicar permisos", String(result.reason ?? "desconocido"));
+        return;
+      }
+      toast.success(
+        "Permisos aplicados",
+        `Panel: ${result.panelUpdated ? "ok" : "sin canal"}, transcripciones: ${result.transcriptUpdated ? "ok" : "sin canal"}, tickets: ${result.ticketsFixed ?? 0}.`,
+      );
+    } catch (err) {
+      toast.error("No se pudieron aplicar permisos", String((err as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const runSetup = async () => {
     setBusy(true);
     try {
@@ -144,9 +169,9 @@ function GeneralTab({ guildId }: { guildId: string }) {
   };
 
   return (
-    <Card title="General" subtitle="Canales, mensajes y roles de tickets.">
+    <Card title="General" subtitle="Canales, roles y permisos de tickets. Guardar aplica permisos en Discord.">
       <div className="app-grid app-grid--2">
-        <Field label="Canal del panel">
+        <Field label="Canal del panel" hint="Todos pueden verlo; nadie escribe salvo el bot.">
           <DiscordPicker
             guildId={guildId}
             kind="channel"
@@ -156,7 +181,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
             placeholder="Elegir canal..."
           />
         </Field>
-        <Field label="Categoria de tickets">
+        <Field label="Categoria de tickets" hint="Debe ser una categoria existente. Si no existe, re-ejecuta el setup.">
           <DiscordPicker
             guildId={guildId}
             kind="channel"
@@ -166,7 +191,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
             placeholder="Elegir categoria..."
           />
         </Field>
-        <Field label="Canal de transcripciones">
+        <Field label="Canal de transcripciones" hint="Solo roles staff/admin/cerrar pueden verlo.">
           <DiscordPicker
             guildId={guildId}
             kind="channel"
@@ -176,7 +201,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
             placeholder="Elegir canal..."
           />
         </Field>
-        <Field label="Roles admin" hint="Control total: atender, cerrar y reabrir.">
+        <Field label="Roles admin" hint="Control total: atender, cerrar y reabrir. Tambien ven tickets y transcripciones.">
           <DiscordPicker
             guildId={guildId}
             kind="role"
@@ -186,7 +211,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
             placeholder="Elegir roles..."
           />
         </Field>
-        <Field label="Roles que atienden" hint="Pueden ver y reclamar tickets. Se les notifica al abrirse un ticket.">
+        <Field label="Roles que atienden" hint="Unicos que ven y escriben en tickets (ademas del opener). Se les notifica al abrir.">
           <DiscordPicker
             guildId={guildId}
             kind="role"
@@ -196,7 +221,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
             placeholder="Elegir roles..."
           />
         </Field>
-        <Field label="Roles que cierran" hint="Pueden cerrar tickets (ademas del opener).">
+        <Field label="Roles que cierran" hint="Pueden cerrar tickets (ademas del opener). Tambien ven los canales.">
           <DiscordPicker
             guildId={guildId}
             kind="role"
@@ -226,6 +251,9 @@ function GeneralTab({ guildId }: { guildId: string }) {
       <div className="app-row" style={{ justifyContent: "flex-end" }}>
         <Button variant="ghost" onClick={syncPanel} loading={busy}>
           Sincronizar panel
+        </Button>
+        <Button variant="ghost" onClick={applyPermissions} loading={busy}>
+          Aplicar permisos
         </Button>
         <Button onClick={runSetup} loading={busy}>
           Configurar automaticamente

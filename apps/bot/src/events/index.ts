@@ -48,18 +48,21 @@ export function registerEvents(client: Client): void {
           }
           const reasonId = interaction.values[0];
           await interaction.deferReply({ flags: "Ephemeral" });
-          await ticketService.open(
-            interaction.guild!,
-            interaction.member as GuildMember,
-            reasonId,
-            async (content) => {
-              await interaction.editReply({ content });
-            },
-          );
           try {
-            await panelService.refreshMessage(interaction.message);
-          } catch (err) {
-            logger.error(err, "No se pudo resetear el select del panel");
+            await ticketService.open(
+              interaction.guild!,
+              interaction.member as GuildMember,
+              reasonId,
+              async (content) => {
+                await interaction.editReply({ content });
+              },
+            );
+          } finally {
+            try {
+              await panelService.refreshMessage(interaction.message);
+            } catch (err) {
+              logger.error(err, "No se pudo resetear el select del panel");
+            }
           }
         }
         return;

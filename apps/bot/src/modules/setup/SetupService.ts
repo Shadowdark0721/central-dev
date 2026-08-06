@@ -1,8 +1,8 @@
 import { prisma } from "@central-dev/db";
 import {
   ChannelType,
-  PermissionFlagsBits,
   type Guild,
+  type GuildChannel,
 } from "discord.js";
 import {
   DEFAULT_TICKET_REASONS,
@@ -11,6 +11,14 @@ import {
   TRANSCRIPTS_CHANNEL_NAME,
 } from "@central-dev/shared";
 import type { PanelService } from "../tickets/PanelService.js";
+import {
+  filterExistingRoleIds,
+  loadAccessRoleIds,
+  panelOverwrites,
+  setChannelOverwrites,
+  ticketOverwrites,
+  transcriptOverwrites,
+} from "../tickets/channelPermissions.js";
 import { logger } from "../../logger.js";
 
 export interface SetupResult {
@@ -21,6 +29,14 @@ export interface SetupResult {
   transcriptChannelId?: string;
   panelMessageId?: string;
   reasonsSeeded: number;
+}
+
+export interface ApplyPermissionsResult {
+  ok: boolean;
+  reason?: string;
+  panelUpdated: boolean;
+  transcriptUpdated: boolean;
+  ticketsFixed: number;
 }
 
 export class SetupService {
@@ -35,6 +51,7 @@ export class SetupService {
       });
 
       await guild.channels.fetch();
+      await guild.roles.fetch().catch(() => undefined);
 
       const categoryName = TICKETS_CATEGORY_NAME.toLowerCase();
       const category =
@@ -48,22 +65,10 @@ export class SetupService {
           type: ChannelType.GuildCategory,
         }));
 
-      const adminRoles = await prisma.adminRole.findMany({
-        where: { guildId: guild.id },
-      });
-      const staffRoles = await prisma.staffRole.findMany({
-        where: { guildId: guild.id },
-      });
-      const closeRoles = await prisma.closeRole.findMany({
-        where: { guildId: guild.id },
-      });
-      const accessRoleIds = [
-        ...new Set([
-          ...adminRoles.map((role) => role.roleId),
-          ...staffRoles.map((role) => role.roleId),
-          ...closeRoles.map((role) => role.roleId),
-        ]),
-      ];
+      const accessRoleIds = filterExistingRoleIds(
+        guild,
+        await loadAccessRoleIds(guild.id),
+      );
 
       const panelChannelName = PANEL_CHANNEL_NAME.toLowerCase();
       const panelChannel =
@@ -89,33 +94,16 @@ export class SetupService {
           name: TRANSCRIPTS_CHANNEL_NAME,
           type: ChannelType.GuildText,
           parent: category.id,
-          permissionOverwrites: [
-            {
-              id: guild.roles.everyone.id,
-              deny: [PermissionFlagsBits.ViewChannel],
-            },
-            ...accessRoleIds.map((roleId) => ({
-              id: roleId,
-              allow: [
-                PermissionFlagsBits.ViewChannel,
-                PermissionFlagsBits.ReadMessageHistory,
-              ],
-            })),
-            ...(guild.members.me
-              ? [
-                  {
-                    id: guild.members.me.id,
-                    allow: [
-                      PermissionFlagsBits.ViewChannel,
-                      PermissionFlagsBits.ReadMessageHistory,
-                      PermissionFlagsBits.SendMessages,
-                      PermissionFlagsBits.AttachFiles,
-                    ],
-                  },
-                ]
-              : []),
-          ],
         }));
+
+      await setChannelOverwrites(
+        panelChannel as GuildChannel,
+        panelOverwrites(guild),
+      );
+      await setChannelOverwrites(
+        transcriptChannel as GuildChannel,
+        transcriptOverwrites(guild, accessRoleIds),
+      );
 
       await prisma.guild.update({
         where: { id: guild.id },
@@ -124,6 +112,11 @@ export class SetupService {
           ticketCategoryId: category.id,
           transcriptChannelId: transcriptChannel.id,
         },
+      });
+
+      await prisma.ticketReason.updateMany({
+        where: { guildId: guild.id },
+        data: { categoryId: category.id },
       });
 
       const existingReasons = await prisma.ticketReason.count({
@@ -178,6 +171,123 @@ export class SetupService {
         ok: false,
         reason: err instanceof Error ? err.message : "Error desconocido",
         reasonsSeeded: 0,
+      };
+    }
+  }
+
+  async applyPermissions(guild: Guild): Promise<ApplyPermissionsResult> {
+    try {
+      await guild.channels.fetch();
+      await guild.roles.fetch().catch(() => undefined);
+
+      const guildRow = await prisma.guild.findUnique({
+        where: { id: guild.id },
+      });
+      if (!guildRow) {
+        return {
+          ok: false,
+          reason: "El servidor no esta configurado",
+          panelUpdated: false,
+          transcriptUpdated: false,
+          ticketsFixed: 0,
+        };
+      }
+
+      const accessRoleIds = filterExistingRoleIds(
+        guild,
+        await loadAccessRoleIds(guild.id),
+      );
+
+      let categoryId = guildRow.ticketCategoryId;
+      if (categoryId) {
+        const category = await guild.channels
+          .fetch(categoryId)
+          .catch(() => null);
+        if (category?.type !== ChannelType.GuildCategory) {
+          const byName = guild.channels.cache.find(
+            (channel) =>
+              channel.type === ChannelType.GuildCategory &&
+              channel.name.toLowerCase() ===
+                TICKETS_CATEGORY_NAME.toLowerCase(),
+          );
+          categoryId = byName?.id ?? null;
+          await prisma.guild.update({
+            where: { id: guild.id },
+            data: { ticketCategoryId: categoryId },
+          });
+        }
+      }
+
+      if (categoryId) {
+        await prisma.ticketReason.updateMany({
+          where: { guildId: guild.id },
+          data: { categoryId },
+        });
+      }
+
+      let panelUpdated = false;
+      if (guildRow.panelChannelId) {
+        const panel = await guild.channels
+          .fetch(guildRow.panelChannelId)
+          .catch(() => null);
+        if (panel && panel.type === ChannelType.GuildText) {
+          await setChannelOverwrites(
+            panel as GuildChannel,
+            panelOverwrites(guild),
+          );
+          panelUpdated = true;
+        }
+      }
+
+      let transcriptUpdated = false;
+      if (guildRow.transcriptChannelId) {
+        const transcript = await guild.channels
+          .fetch(guildRow.transcriptChannelId)
+          .catch(() => null);
+        if (transcript && transcript.type === ChannelType.GuildText) {
+          await setChannelOverwrites(
+            transcript as GuildChannel,
+            transcriptOverwrites(guild, accessRoleIds),
+          );
+          transcriptUpdated = true;
+        }
+      }
+
+      const openTickets = await prisma.ticket.findMany({
+        where: {
+          guildId: guild.id,
+          status: { in: ["OPEN", "CLAIMED"] },
+        },
+      });
+      let ticketsFixed = 0;
+      for (const ticket of openTickets) {
+        const channel = await guild.channels
+          .fetch(ticket.channelId)
+          .catch(() => null);
+        if (!channel || channel.type !== ChannelType.GuildText) {
+          continue;
+        }
+        await setChannelOverwrites(
+          channel as GuildChannel,
+          ticketOverwrites(guild, ticket.openerId, accessRoleIds),
+        );
+        ticketsFixed += 1;
+      }
+
+      return {
+        ok: true,
+        panelUpdated,
+        transcriptUpdated,
+        ticketsFixed,
+      };
+    } catch (err) {
+      logger.error(err, "Fallo al aplicar permisos de canales");
+      return {
+        ok: false,
+        reason: err instanceof Error ? err.message : "Error desconocido",
+        panelUpdated: false,
+        transcriptUpdated: false,
+        ticketsFixed: 0,
       };
     }
   }
