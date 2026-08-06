@@ -1,10 +1,14 @@
 import { NavLink, Outlet, useParams } from "react-router-dom";
 import type { SessionUserDTO } from "@central-dev/shared";
 
-const NAV = [
+const MODULE_NAV = [
   { to: "", label: "Inicio", end: true },
   { to: "tickets", label: "Tickets", end: false },
   { to: "transcripts", label: "Transcripciones", end: false },
+  { to: "autoroles", label: "Autoroles", end: false },
+];
+
+const SETTINGS_NAV = [
   { to: "config", label: "Configuracion", end: false },
 ];
 
@@ -35,23 +39,53 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3">
-          {NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                `block rounded-lg px-3 py-2 text-sm transition ${
-                  isActive
-                    ? "bg-indigo-500/15 font-medium text-indigo-300"
-                    : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
-                }`
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
+        <nav className="flex-1 space-y-5 overflow-y-auto p-3">
+          <div>
+            <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-600">
+              Modulos
+            </p>
+            <div className="space-y-1">
+              {MODULE_NAV.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    `block rounded-lg px-3 py-2 text-sm transition ${
+                      isActive
+                        ? "bg-indigo-500/15 font-medium text-indigo-300"
+                        : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+                    }`
+                  }
+                >
+                  {item.label}
+                </NavLink>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-600">
+              Ajustes
+            </p>
+            <div className="space-y-1">
+              {SETTINGS_NAV.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    `block rounded-lg px-3 py-2 text-sm transition ${
+                      isActive
+                        ? "bg-indigo-500/15 font-medium text-indigo-300"
+                        : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+                    }`
+                  }
+                >
+                  {item.label}
+                </NavLink>
+              ))}
+            </div>
+          </div>
         </nav>
 
         <div className="border-t border-slate-800 p-3">

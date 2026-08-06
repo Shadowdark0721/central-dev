@@ -10,6 +10,7 @@ import { TicketsPage } from "./pages/TicketsPage";
 import { TicketDetailPage } from "./pages/TicketDetailPage";
 import { ConfigPage } from "./pages/ConfigPage";
 import { TranscriptsPage } from "./pages/TranscriptsPage";
+import { AutorolesPage } from "./pages/AutorolesPage";
 
 export default function App() {
   const [user, setUser] = useState<SessionUserDTO | null>(null);
@@ -54,6 +55,7 @@ export default function App() {
         <Route path="tickets/:ticketId" element={<TicketDetailPage />} />
         <Route path="config" element={<ConfigPage />} />
         <Route path="transcripts" element={<TranscriptsPage />} />
+        <Route path="autoroles" element={<AutorolesPage />} />
       </Route>
     </Routes>
   );

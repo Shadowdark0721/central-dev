@@ -53,14 +53,25 @@ export function TicketDetailPage() {
       </div>
 
       {ticket.transcriptUrl && ticket.status === "CLOSED" && (
-        <a
-          href={ticket.transcriptUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-4 inline-flex items-center gap-2 rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-400"
-        >
-          Ver transcripcion
-        </a>
+        <div className="mt-4 flex items-center gap-2">
+          <a
+            href={ticket.transcriptUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-400"
+          >
+            Ver transcripcion HTML
+          </a>
+          <a
+            href={`${ticket.transcriptUrl}?format=txt`}
+            target="_blank"
+            rel="noreferrer"
+            download={`ticket-${ticket.number}.txt`}
+            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
+          >
+            Descargar TXT
+          </a>
+        </div>
       )}
 
       <div className="mt-6 space-y-3">
@@ -74,17 +85,41 @@ export function TicketDetailPage() {
             key={message.id}
             className="liquid-glass rounded-xl border border-slate-800 p-4"
           >
-            <div className="flex items-center justify-between">
-              <p className="font-mono text-xs text-indigo-300">
-                {message.authorId}
-              </p>
-              <p className="text-xs text-slate-500">
+            <div className="flex items-center gap-2">
+              {message.authorAvatarUrl && (
+                <img
+                  src={message.authorAvatarUrl}
+                  alt=""
+                  className="h-7 w-7 rounded-full"
+                />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-indigo-300">
+                  {message.authorName ?? message.authorId}
+                </p>
+              </div>
+              <p className="shrink-0 text-xs text-slate-500">
                 {new Date(message.sentAt).toLocaleString("es")}
               </p>
             </div>
             <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-200">
               {message.content || "(sin contenido)"}
             </p>
+            {message.attachmentUrls && message.attachmentUrls.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {message.attachmentUrls.map((attachment) => (
+                  <a
+                    key={attachment.url}
+                    href={attachment.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex max-w-full items-center gap-1.5 truncate rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-indigo-300 transition hover:border-indigo-500/60 hover:bg-slate-800"
+                  >
+                    {attachment.name}
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
         ))}
       </div>

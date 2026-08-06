@@ -24,7 +24,7 @@ export function TranscriptsPage() {
     <div className="mx-auto max-w-4xl">
       <h1 className="text-xl font-bold text-white">Transcripciones</h1>
       <p className="mt-1 text-sm text-slate-400">
-        HTML de los tickets cerrados. Acceso restringido a admins.
+        Descarga en HTML o texto plano. Acceso restringido a admins.
       </p>
 
       {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
@@ -52,14 +52,25 @@ export function TranscriptsPage() {
                 </p>
               </div>
               {ticket.transcriptUrl ? (
-                <a
-                  href={ticket.transcriptUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-400"
-                >
-                  Abrir HTML
-                </a>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={ticket.transcriptUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-400"
+                  >
+                    HTML
+                  </a>
+                  <a
+                    href={`${ticket.transcriptUrl}?format=txt`}
+                    target="_blank"
+                    rel="noreferrer"
+                    download={`ticket-${ticket.number}.txt`}
+                    className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
+                  >
+                    TXT
+                  </a>
+                </div>
               ) : (
                 <span className="text-xs text-slate-600">Sin transcripcion</span>
               )}

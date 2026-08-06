@@ -2,20 +2,17 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import type {
   GuildConfigDTO,
-  JoinRoleDTO,
-  ReactionRoleMessageDTO,
   ReasonDTO,
 } from "@central-dev/shared";
 import { api } from "../lib/api-client";
 import { Spinner } from "../components/Spinner";
 import { DiscordPicker } from "../components/DiscordPicker";
 
-type Tab = "general" | "reasons" | "autoroles";
+type Tab = "general" | "reasons";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "general", label: "General" },
-  { id: "reasons", label: "Razones" },
-  { id: "autoroles", label: "Autoroles" },
+  { id: "reasons", label: "Razones de tickets" },
 ];
 
 export function ConfigPage() {
@@ -35,6 +32,9 @@ export function ConfigPage() {
   return (
     <div className="mx-auto max-w-4xl">
       <h1 className="text-xl font-bold text-white">Configuracion</h1>
+      <p className="mt-1 text-sm text-slate-400">
+        Ajustes generales y razones del panel de tickets.
+      </p>
       <div className="mt-4 flex gap-2">
         {TABS.map((item) => (
           <button
@@ -53,7 +53,6 @@ export function ConfigPage() {
       <div className="mt-6">
         {tab === "general" && <GeneralTab guildId={guildId ?? ""} />}
         {tab === "reasons" && <ReasonsTab guildId={guildId ?? ""} />}
-        {tab === "autoroles" && <AutorolesTab guildId={guildId ?? ""} />}
       </div>
     </div>
   );
@@ -170,6 +169,32 @@ function GeneralTab({ guildId }: { guildId: string }) {
     }
   };
 
+  const runSetup = async () => {
+    setStatus("");
+    try {
+      const result = await api.post<{
+        ok: boolean;
+        reason?: string;
+        reasonsSeeded?: number;
+        panelChannelId?: string;
+        transcriptChannelId?: string;
+      }>(`/api/guilds/${guildId}/setup`);
+      if (!result.ok) {
+        setStatus(`No se pudo configurar: ${result.reason ?? "desconocido"}`);
+        return;
+      }
+      const updated = await api.get<GuildConfigDTO>(
+        `/api/guilds/${guildId}/config`,
+      );
+      setConfig(updated);
+      setStatus(
+        `Setup listo: panel en <#${result.panelChannelId ?? ""}>, ${result.reasonsSeeded ?? 0} razones sembradas`,
+      );
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Error");
+    }
+  };
+
   return (
     <div className="liquid-glass space-y-4 rounded-xl border border-slate-800 p-6">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -242,9 +267,11 @@ function GeneralTab({ guildId }: { guildId: string }) {
       <TextArea
         label="Mensaje de cierre del ticket"
         value={config.closeMessage ?? ""}
-        onChange={(value) => setConfig({ ...config, closeMessage: value || null })}
+        onChange={(value) =>
+          setConfig({ ...config, closeMessage: value || null })
+        }
       />
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <button
           onClick={save}
           className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-400"
@@ -255,11 +282,15 @@ function GeneralTab({ guildId }: { guildId: string }) {
           onClick={syncPanel}
           className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:bg-slate-800"
         >
-          Sincronizar panel en Discord
+          Sincronizar panel
         </button>
-        {status && (
-          <span className="text-xs text-slate-400">{status}</span>
-        )}
+        <button
+          onClick={runSetup}
+          className="rounded-lg bg-emerald-500/15 px-4 py-2 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
+        >
+          Configurar automaticamente
+        </button>
+        {status && <span className="text-xs text-slate-400">{status}</span>}
       </div>
     </div>
   );
@@ -317,6 +348,33 @@ function ReasonsTab({ guildId }: { guildId: string }) {
     }
   };
 
+  const move = async (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= reasons.length) {
+      return;
+    }
+    setStatus("");
+    const next = [...reasons];
+    const current = next[index];
+    const swapped = next[target];
+    next[index] = { ...swapped, sortOrder: current.sortOrder };
+    next[target] = { ...current, sortOrder: swapped.sortOrder };
+    try {
+      await Promise.all([
+        api.put(`/api/guilds/${guildId}/reasons/${next[index].id}`, {
+          sortOrder: next[index].sortOrder,
+        }),
+        api.put(`/api/guilds/${guildId}/reasons/${next[target].id}`, {
+          sortOrder: next[target].sortOrder,
+        }),
+      ]);
+      await reload();
+      setStatus("Orden actualizado");
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Error");
+    }
+  };
+
   return (
     <div className="liquid-glass rounded-xl border border-slate-800 p-6">
       <div className="flex items-center justify-between">
@@ -331,12 +389,34 @@ function ReasonsTab({ guildId }: { guildId: string }) {
         </button>
       </div>
       <div className="mt-4 space-y-3">
-        {reasons.map((reason) => (
+        {reasons.map((reason, index) => (
           <div
             key={reason.id}
             className="rounded-lg border border-slate-800 bg-slate-950/40 p-4"
           >
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex items-center gap-2">
+              <span className="text-lg leading-none">
+                {reason.emoji ?? "•"}
+              </span>
+              <p className="font-semibold text-white">{reason.label}</p>
+              <div className="ml-auto flex gap-1">
+                <button
+                  onClick={() => move(index, -1)}
+                  disabled={index === 0}
+                  className="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-400 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Arriba
+                </button>
+                <button
+                  onClick={() => move(index, 1)}
+                  disabled={index === reasons.length - 1}
+                  className="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-400 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Abajo
+                </button>
+              </div>
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field
                 label="Etiqueta"
                 value={reason.label}
@@ -444,223 +524,6 @@ function ReasonsTab({ guildId }: { guildId: string }) {
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-function AutorolesTab({ guildId }: { guildId: string }) {
-  const [joinRole, setJoinRole] = useState<JoinRoleDTO | null>(null);
-  const [messages, setMessages] = useState<ReactionRoleMessageDTO[] | null>(null);
-  const [status, setStatus] = useState("");
-
-  const reload = async () => {
-    const [joinData, messagesData] = await Promise.all([
-      api.get<JoinRoleDTO>(`/api/guilds/${guildId}/autorole`),
-      api.get<ReactionRoleMessageDTO[]>(
-        `/api/guilds/${guildId}/reaction-messages`,
-      ),
-    ]);
-    setJoinRole(joinData);
-    setMessages(messagesData);
-  };
-
-  useEffect(() => {
-    void reload();
-  }, [guildId]);
-
-  if (!joinRole || !messages) {
-    return <Spinner />;
-  }
-
-  const saveJoin = async () => {
-    setStatus("");
-    try {
-      await api.put(`/api/guilds/${guildId}/autorole`, joinRole);
-      setStatus("Rol de entrada guardado");
-    } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Error");
-    }
-  };
-
-  const addEntry = async (
-    messageId: string,
-    emoji: string,
-    roleId: string,
-  ) => {
-    setStatus("");
-    try {
-      await api.post(
-        `/api/guilds/${guildId}/reaction-messages/${messageId}/entries`,
-        { emoji, roleId },
-      );
-      await reload();
-      setStatus("Entrada agregada");
-    } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Error");
-    }
-  };
-
-  const removeEntry = async (messageId: string, entryId: string) => {
-    setStatus("");
-    try {
-      await api.del(
-        `/api/guilds/${guildId}/reaction-messages/${messageId}/entries/${entryId}`,
-      );
-      await reload();
-      setStatus("Entrada eliminada");
-    } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Error");
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="liquid-glass rounded-xl border border-slate-800 p-6">
-        <h2 className="text-sm font-semibold text-white">
-          Rol de bienvenida
-        </h2>
-        <p className="mt-1 text-xs text-slate-500">
-          Se asigna automaticamente al entrar al servidor.
-        </p>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <label className="block">
-            <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-              Rol de bienvenida
-            </span>
-            <DiscordPicker
-              guildId={guildId}
-              kind="role"
-              value={joinRole.roleId ?? ""}
-              onChange={(value) =>
-                setJoinRole({ ...joinRole, roleId: value || null })
-              }
-              placeholder="Elegir rol..."
-            />
-          </label>
-          <div className="flex items-end gap-3">
-            <button
-              onClick={saveJoin}
-              className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-400"
-            >
-              Guardar
-            </button>
-            <button
-              onClick={() => {
-                const next = { ...joinRole, enabled: !joinRole.enabled };
-                setJoinRole(next);
-                void api
-                  .put(`/api/guilds/${guildId}/autorole`, next)
-                  .then(() => setStatus(next.enabled ? "Activado" : "Desactivado"))
-                  .catch((err) =>
-                    setStatus(err instanceof Error ? err.message : "Error"),
-                  );
-              }}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                joinRole.enabled
-                  ? "bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
-                  : "bg-slate-800 text-slate-400 hover:bg-slate-700"
-              }`}
-            >
-              {joinRole.enabled ? "Activado" : "Desactivado"}
-            </button>
-            {status && <span className="text-xs text-slate-400">{status}</span>}
-          </div>
-        </div>
-      </div>
-
-      <div className="liquid-glass rounded-xl border border-slate-800 p-6">
-        <h2 className="text-sm font-semibold text-white">Reaction roles</h2>
-        <p className="mt-1 text-xs text-slate-500">
-          Los mensajes se crean en Discord con /autorole reaction create. Aqui
-          gestionas las entradas emoji - rol.
-        </p>
-        <div className="mt-4 space-y-4">
-          {messages.length === 0 && (
-            <p className="text-sm text-slate-500">
-              Todavia no hay mensajes de reaction roles.
-            </p>
-          )}
-          {messages.map((message) => (
-            <div
-              key={message.id}
-              className="rounded-lg border border-slate-800 bg-slate-950/40 p-4"
-            >
-              <p className="font-mono text-xs text-slate-300">
-                {message.embedTitle ?? "Sin titulo"} · {message.messageId}
-              </p>
-              <div className="mt-3 space-y-2">
-                {message.entries.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="flex items-center justify-between rounded-lg bg-slate-900/60 px-3 py-2"
-                  >
-                    <span className="text-sm text-slate-200">
-                      {entry.emoji} -&gt; <span className="font-mono">{entry.roleId}</span>
-                    </span>
-                    <button
-                      onClick={() => removeEntry(message.id, entry.id)}
-                      className="text-xs text-red-400 transition hover:text-red-300"
-                    >
-                      Quitar
-                    </button>
-                  </div>
-                ))}
-                <AddEntryForm
-                  guildId={guildId}
-                  messageId={message.id}
-                  onAdd={(emoji, roleId) =>
-                    void addEntry(message.id, emoji, roleId)
-                  }
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function AddEntryForm({
-  guildId,
-  messageId,
-  onAdd,
-}: {
-  guildId: string;
-  messageId: string;
-  onAdd: (emoji: string, roleId: string) => void;
-}) {
-  const [emoji, setEmoji] = useState("");
-  const [roleId, setRoleId] = useState("");
-
-  return (
-    <div className="mt-3 flex gap-2">
-      <input
-        value={emoji}
-        onChange={(event) => setEmoji(event.target.value)}
-        placeholder="Emoji"
-        className="w-32 rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-1.5 text-sm text-slate-200 placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
-      />
-      <div className="flex-1">
-        <DiscordPicker
-          guildId={guildId}
-          kind="role"
-          value={roleId}
-          onChange={setRoleId}
-          placeholder="Elegir rol..."
-        />
-      </div>
-      <button
-        onClick={() => {
-          if (!emoji.trim() || !roleId.trim()) return;
-          onAdd(emoji.trim(), roleId.trim());
-          setEmoji("");
-          setRoleId("");
-        }}
-        className="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-400"
-      >
-        Agregar
-      </button>
     </div>
   );
 }
