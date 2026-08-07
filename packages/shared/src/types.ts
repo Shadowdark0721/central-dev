@@ -46,6 +46,144 @@ export interface GuildConfigDTO {
   applicationReviewRoleIds: string[];
   applicationAnnounceRoleIds: string[];
   channelStyle: GuildChannelStyle | null;
+  suggestionChannelId: string | null;
+  suggestionReviewRoleIds: string[];
+  moderationEnabled: boolean;
+  moderationLogChannelId: string | null;
+  moderationDmEnabled: boolean;
+  warnAutoMuteAt: number | null;
+  warnAutoBanAt: number | null;
+  moderationRateLimits: ModerationRateLimits | null;
+  banRoleIds: string[];
+  kickRoleIds: string[];
+  muteRoleIds: string[];
+  warnRoleIds: string[];
+  reviewEnabled: boolean;
+  welcomeEnabled: boolean;
+  welcomeChannelId: string | null;
+  goodbyeEnabled: boolean;
+  goodbyeChannelId: string | null;
+  goodbyeMessage: string | null;
+  messageLogEnabled: boolean;
+  messageLogChannelId: string | null;
+  messageLogIgnoreChannels: string[] | null;
+  activityEnabled: boolean;
+  activityAnnounceChannelId: string | null;
+  activityMinDailyMessages: number;
+  activityStreakTolerance: number;
+}
+
+export interface ModerationRateLimits {
+  ban: number;
+  kick: number;
+  mute: number;
+  warn: number;
+}
+
+export type SuggestionStatusValue = "PENDING" | "APPROVED" | "REJECTED";
+
+export interface SuggestionDTO {
+  id: string;
+  guildId: string;
+  authorId: string;
+  authorName: string | null;
+  authorAvatarUrl: string | null;
+  title: string;
+  description: string;
+  status: SuggestionStatusValue;
+  upvotes: number;
+  downvotes: number;
+  decidedById: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+}
+
+export interface SuggestionListDTO {
+  items: SuggestionDTO[];
+  total: number;
+}
+
+export interface WarnDTO {
+  id: string;
+  guildId: string;
+  userId: string;
+  moderatorId: string;
+  reason: string;
+  revokedAt: string | null;
+  revokedById: string | null;
+  createdAt: string;
+}
+
+export interface WarnListDTO {
+  items: WarnDTO[];
+  total: number;
+}
+
+export interface StaffReviewDTO {
+  id: string;
+  ticketId: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+}
+
+export interface StaffProfileDTO {
+  staffId: string;
+  ticketsAttended: number;
+  reviewCount: number;
+  average: number | null;
+  distribution: Record<string, number>;
+  recentReviews: StaffReviewDTO[];
+}
+
+export interface StaffProfileListDTO {
+  items: StaffProfileDTO[];
+}
+
+export interface ActivityRoleDTO {
+  id: string;
+  guildId: string;
+  roleId: string;
+  roleName: string | null;
+  roleColor: number | null;
+  type: "MESSAGES" | "STREAK";
+  threshold: number;
+}
+
+export interface ActivityLeaderboardEntryDTO {
+  userId: string;
+  userName: string | null;
+  userAvatarUrl: string | null;
+  totalMessages: number;
+  currentStreak: number;
+  longestStreak: number;
+  rank: number;
+}
+
+export interface ActivityLeaderboardDTO {
+  items: ActivityLeaderboardEntryDTO[];
+  total: number;
+}
+
+export interface ActivityProfileDTO {
+  userId: string;
+  userName: string | null;
+  userAvatarUrl: string | null;
+  totalMessages: number;
+  currentStreak: number;
+  longestStreak: number;
+  lastActiveDay: string | null;
+  nextMessagesRole: number | null;
+  nextStreakRole: number | null;
+}
+
+export interface ActivitySetupResultDTO {
+  ok: boolean;
+  reason?: string;
+  created?: string[];
+  existing?: string[];
+  registered?: number;
+  assigned?: number;
 }
 
 export interface ReasonDTO {

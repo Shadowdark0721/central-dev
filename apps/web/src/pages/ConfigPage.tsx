@@ -13,11 +13,12 @@ import { Tabs, type TabItem } from "../components/Tabs";
 import { DiscordPicker } from "../components/DiscordPicker";
 import { useToast } from "../lib/toast";
 
-type Tab = "general" | "reasons";
+type Tab = "general" | "reasons" | "comunidad";
 
 const TABS: TabItem<Tab>[] = [
   { id: "general", label: "General" },
   { id: "reasons", label: "Razones de tickets" },
+  { id: "comunidad", label: "Comunidad" },
 ];
 
 export function ConfigPage() {
@@ -42,6 +43,7 @@ export function ConfigPage() {
       <div>
         {tab === "general" && <GeneralTab guildId={guildId ?? ""} />}
         {tab === "reasons" && <ReasonsTab guildId={guildId ?? ""} />}
+        {tab === "comunidad" && <ComunidadTab guildId={guildId ?? ""} />}
       </div>
     </div>
   );
@@ -665,5 +667,174 @@ function ReasonsTab({ guildId }: { guildId: string }) {
         ))}
       </div>
     </Card>
+  );
+}
+
+function ComunidadTab({ guildId }: { guildId: string }) {
+  const toast = useToast();
+  const [config, setConfig] = useState<GuildConfigDTO | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void api
+      .get<GuildConfigDTO>(`/api/guilds/${guildId}/config`)
+      .then(setConfig)
+      .catch((err) =>
+        toast.error(
+          "No se pudo cargar la configuracion",
+          String((err as Error).message),
+        ),
+      );
+  }, [guildId, toast]);
+
+  if (!config) {
+    return <Spinner />;
+  }
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const updated = await api.put<GuildConfigDTO>(
+        `/api/guilds/${guildId}/config`,
+        config,
+      );
+      setConfig(updated);
+      toast.success("Configuracion guardada");
+    } catch (err) {
+      toast.error("No se pudo guardar", String((err as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const templatePlaceholders = ["{user}", "{userMention}", "{server}", "{memberCount}"];
+
+  return (
+    <div className="app-stack">
+      <Card
+        title="Bienvenida y despedida"
+        subtitle={`Mensajes cuando alguien entra o sale del servidor. Placeholders: ${templatePlaceholders.join(" ")}. Nota: el mensaje de bienvenida se comparte con el del ticket.`}
+        actions={
+          <Button variant="primary" onClick={save} loading={busy}>
+            Guardar configuracion
+          </Button>
+        }
+      >
+        <div className="app-grid app-grid--2">
+          <Field label="Bienvenida activada">
+            <Button
+              variant={config.welcomeEnabled ? "primary" : "ghost"}
+              onClick={() =>
+                setConfig({ ...config, welcomeEnabled: !config.welcomeEnabled })
+              }
+              disabled={busy}
+            >
+              {config.welcomeEnabled ? "Activada" : "Desactivada"}
+            </Button>
+          </Field>
+          <Field label="Canal de bienvenida">
+            <DiscordPicker
+              guildId={guildId}
+              kind="channel"
+              channelTypes={["text", "news"]}
+              value={config.welcomeChannelId ?? ""}
+              onChange={(value) =>
+                setConfig({ ...config, welcomeChannelId: value || null })
+              }
+              placeholder="Elegir canal..."
+            />
+          </Field>
+          <Field label="Mensaje de despedida activado">
+            <Button
+              variant={config.goodbyeEnabled ? "primary" : "ghost"}
+              onClick={() =>
+                setConfig({ ...config, goodbyeEnabled: !config.goodbyeEnabled })
+              }
+              disabled={busy}
+            >
+              {config.goodbyeEnabled ? "Activado" : "Desactivado"}
+            </Button>
+          </Field>
+          <Field label="Canal de despedida">
+            <DiscordPicker
+              guildId={guildId}
+              kind="channel"
+              channelTypes={["text", "news"]}
+              value={config.goodbyeChannelId ?? ""}
+              onChange={(value) =>
+                setConfig({ ...config, goodbyeChannelId: value || null })
+              }
+              placeholder="Elegir canal..."
+            />
+          </Field>
+        </div>
+        <Field label="Mensaje de bienvenida" hint="Se usa tanto para el servidor como para el ticket (campo compartido).">
+          <TextArea
+            value={config.welcomeMessage ?? ""}
+            onChange={(event) =>
+              setConfig({ ...config, welcomeMessage: event.target.value || null })
+            }
+          />
+        </Field>
+        <Field label="Mensaje de despedida">
+          <TextArea
+            value={config.goodbyeMessage ?? ""}
+            onChange={(event) =>
+              setConfig({ ...config, goodbyeMessage: event.target.value || null })
+            }
+          />
+        </Field>
+      </Card>
+
+      <Card
+        title="Logs de mensajes"
+        subtitle="Registra mensajes editados y borrados en un canal de logs."
+      >
+        <div className="app-grid app-grid--2">
+          <Field label="Logs activados">
+            <Button
+              variant={config.messageLogEnabled ? "primary" : "ghost"}
+              onClick={() =>
+                setConfig({
+                  ...config,
+                  messageLogEnabled: !config.messageLogEnabled,
+                })
+              }
+              disabled={busy}
+            >
+              {config.messageLogEnabled ? "Activados" : "Desactivados"}
+            </Button>
+          </Field>
+          <Field label="Canal de logs">
+            <DiscordPicker
+              guildId={guildId}
+              kind="channel"
+              channelTypes={["text", "news"]}
+              value={config.messageLogChannelId ?? ""}
+              onChange={(value) =>
+                setConfig({ ...config, messageLogChannelId: value || null })
+              }
+              placeholder="Elegir canal..."
+            />
+          </Field>
+          <Field label="Canales ignorados" hint="No se registran mensajes de estos canales.">
+            <DiscordPicker
+              guildId={guildId}
+              kind="channel"
+              channelTypes={["text", "news"]}
+              multiple
+              value={config.messageLogIgnoreChannels ?? []}
+              onChange={(value) =>
+                setConfig({
+                  ...config,
+                  messageLogIgnoreChannels: value.length > 0 ? value : null,
+                })
+              }
+              placeholder="Elegir canales..."
+            />
+          </Field>
+        </div>
+      </Card>
+    </div>
   );
 }

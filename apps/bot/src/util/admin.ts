@@ -71,3 +71,45 @@ export async function canAnnounceApplications(
   });
   return roles.some((role) => member.roles.cache.has(role.roleId));
 }
+
+export async function canReviewSuggestions(
+  member: GuildMember,
+): Promise<boolean> {
+  if (isOwnerUser(member.id)) return true;
+  const roles = await prisma.suggestionReviewRole.findMany({
+    where: { guildId: member.guild.id },
+  });
+  return roles.some((role) => member.roles.cache.has(role.roleId));
+}
+
+export async function canModerateBan(member: GuildMember): Promise<boolean> {
+  if (isOwnerUser(member.id)) return true;
+  const roles = await prisma.banRole.findMany({
+    where: { guildId: member.guild.id },
+  });
+  return roles.some((role) => member.roles.cache.has(role.roleId));
+}
+
+export async function canModerateKick(member: GuildMember): Promise<boolean> {
+  if (isOwnerUser(member.id)) return true;
+  const roles = await prisma.kickRole.findMany({
+    where: { guildId: member.guild.id },
+  });
+  return roles.some((role) => member.roles.cache.has(role.roleId));
+}
+
+export async function canModerateMute(member: GuildMember): Promise<boolean> {
+  if (isOwnerUser(member.id)) return true;
+  const roles = await prisma.muteRole.findMany({
+    where: { guildId: member.guild.id },
+  });
+  return roles.some((role) => member.roles.cache.has(role.roleId));
+}
+
+export async function canModerateWarn(member: GuildMember): Promise<boolean> {
+  if (isOwnerUser(member.id)) return true;
+  const roles = await prisma.warnRole.findMany({
+    where: { guildId: member.guild.id },
+  });
+  return roles.some((role) => member.roles.cache.has(role.roleId));
+}

@@ -12,6 +12,8 @@
     "./autoroles": "./dist/autoroles.js",
     "./applications": "./dist/applications.js",
     "./commandPermissions": "./dist/commandPermissions.js",
+    "./suggestions": "./dist/suggestions.js",
+    "./activity": "./dist/activity.js",
     "./clientStore": "./dist/clientStore.js",
     "./guildResources": "./dist/guildResources.js"
   },

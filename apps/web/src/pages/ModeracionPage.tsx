@@ -1,0 +1,396 @@
+import { useCallback, useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import type { GuildConfigDTO, WarnListDTO } from "@central-dev/shared";
+import { api } from "../lib/api-client";
+import { Spinner } from "../components/Spinner";
+import { Card } from "../components/Card";
+import { Button } from "../components/Button";
+import { Field, Input } from "../components/Field";
+import { Tabs, type TabItem } from "../components/Tabs";
+import { DiscordPicker } from "../components/DiscordPicker";
+import { DiscordUser } from "../components/DiscordUser";
+import { EmptyState } from "../components/EmptyState";
+import { useToast } from "../lib/toast";
+
+type PageTab = "config" | "warnings";
+
+const PAGE_TABS: TabItem<PageTab>[] = [
+  { id: "config", label: "Configuracion" },
+  { id: "warnings", label: "Advertencias" },
+];
+
+export function ModeracionPage() {
+  const { guildId } = useParams<{ guildId: string }>();
+  const [tab, setTab] = useState<PageTab>("config");
+
+  return (
+    <div className="app-stack">
+      <header className="app-stack" style={{ gap: 4 }}>
+        <p className="text-meta">Comunidad</p>
+        <h1 className="text-h1">Moderacion</h1>
+        <p className="text-body">
+          Ban, kick, mute y warn con roles separados por accion, rate limits por
+          minuto y advertencias con auto-acciones.
+        </p>
+      </header>
+      <Tabs
+        items={PAGE_TABS}
+        value={tab}
+        onChange={setTab}
+        ariaLabel="Secciones de moderacion"
+      />
+      <div>
+        {tab === "config" && <ConfigTab guildId={guildId ?? ""} />}
+        {tab === "warnings" && <WarningsTab guildId={guildId ?? ""} />}
+      </div>
+    </div>
+  );
+}
+
+function ConfigTab({ guildId }: { guildId: string }) {
+  const toast = useToast();
+  const [config, setConfig] = useState<GuildConfigDTO | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async () => {
+    try {
+      const data = await api.get<GuildConfigDTO>(
+        `/api/guilds/${guildId}/config`,
+      );
+      setConfig(data);
+    } catch (err) {
+      toast.error(
+        "No se pudo cargar la configuracion",
+        String((err as Error).message),
+      );
+    }
+  }, [guildId, toast]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  if (!config) {
+    return <Spinner />;
+  }
+
+  const rateLimits = config.moderationRateLimits ?? {
+    ban: 2,
+    kick: 3,
+    mute: 3,
+    warn: 5,
+  };
+
+  const patchRateLimit = (key: keyof typeof rateLimits, value: string) => {
+    const next = Number(value);
+    if (!Number.isFinite(next) || next < 1) {
+      return;
+    }
+    setConfig({
+      ...config,
+      moderationRateLimits: {
+        ...rateLimits,
+        [key]: next,
+      },
+    });
+  };
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const updated = await api.put<GuildConfigDTO>(
+        `/api/guilds/${guildId}/config`,
+        config,
+      );
+      setConfig(updated);
+      toast.success("Configuracion guardada");
+    } catch (err) {
+      toast.error("No se pudo guardar", String((err as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="app-stack">
+      <Card
+        title="General"
+        subtitle="Activa el sistema, elige el canal de logs y si el bot avisa por DM al sancionado."
+        actions={
+          <Button variant="primary" onClick={save} loading={busy}>
+            Guardar configuracion
+          </Button>
+        }
+      >
+        <div className="app-grid app-grid--2">
+          <Field label="Sistema activado">
+            <Button
+              variant={config.moderationEnabled ? "primary" : "ghost"}
+              onClick={() =>
+                setConfig({
+                  ...config,
+                  moderationEnabled: !config.moderationEnabled,
+                })
+              }
+              disabled={busy}
+            >
+              {config.moderationEnabled ? "Activado" : "Desactivado"}
+            </Button>
+          </Field>
+          <Field label="DM al sancionado">
+            <Button
+              variant={config.moderationDmEnabled ? "primary" : "ghost"}
+              onClick={() =>
+                setConfig({
+                  ...config,
+                  moderationDmEnabled: !config.moderationDmEnabled,
+                })
+              }
+              disabled={busy}
+            >
+              {config.moderationDmEnabled ? "Si" : "No"}
+            </Button>
+          </Field>
+          <Field label="Canal de logs de moderacion">
+            <DiscordPicker
+              guildId={guildId}
+              kind="channel"
+              channelTypes={["text", "news"]}
+              value={config.moderationLogChannelId ?? ""}
+              onChange={(value) =>
+                setConfig({ ...config, moderationLogChannelId: value || null })
+              }
+              placeholder="Elegir canal..."
+            />
+          </Field>
+        </div>
+      </Card>
+
+      <Card
+        title="Roles por accion"
+        subtitle="Cada accion exige su propio rol. Un staff puede tener varios."
+      >
+        <div className="app-grid app-grid--2">
+          <Field label="Rol de ban">
+            <DiscordPicker
+              guildId={guildId}
+              kind="role"
+              multiple
+              value={config.banRoleIds ?? []}
+              onChange={(value) => setConfig({ ...config, banRoleIds: value })}
+              placeholder="Elegir roles..."
+            />
+          </Field>
+          <Field label="Rol de kick">
+            <DiscordPicker
+              guildId={guildId}
+              kind="role"
+              multiple
+              value={config.kickRoleIds ?? []}
+              onChange={(value) => setConfig({ ...config, kickRoleIds: value })}
+              placeholder="Elegir roles..."
+            />
+          </Field>
+          <Field label="Rol de mute">
+            <DiscordPicker
+              guildId={guildId}
+              kind="role"
+              multiple
+              value={config.muteRoleIds ?? []}
+              onChange={(value) => setConfig({ ...config, muteRoleIds: value })}
+              placeholder="Elegir roles..."
+            />
+          </Field>
+          <Field label="Rol de warn">
+            <DiscordPicker
+              guildId={guildId}
+              kind="role"
+              multiple
+              value={config.warnRoleIds ?? []}
+              onChange={(value) => setConfig({ ...config, warnRoleIds: value })}
+              placeholder="Elegir roles..."
+            />
+          </Field>
+        </div>
+      </Card>
+
+      <Card
+        title="Rate limits y auto-acciones"
+        subtitle="Maximo de acciones por minuto y por staff. Los warnings pueden mutear o banear solos al llegar al umbral (vacio = off)."
+      >
+        <div className="app-grid app-grid--4">
+          <Field label="Ban / min">
+            <Input
+              type="number"
+              min={1}
+              value={rateLimits.ban}
+              onChange={(event) => patchRateLimit("ban", event.target.value)}
+            />
+          </Field>
+          <Field label="Kick / min">
+            <Input
+              type="number"
+              min={1}
+              value={rateLimits.kick}
+              onChange={(event) => patchRateLimit("kick", event.target.value)}
+            />
+          </Field>
+          <Field label="Mute / min">
+            <Input
+              type="number"
+              min={1}
+              value={rateLimits.mute}
+              onChange={(event) => patchRateLimit("mute", event.target.value)}
+            />
+          </Field>
+          <Field label="Warn / min">
+            <Input
+              type="number"
+              min={1}
+              value={rateLimits.warn}
+              onChange={(event) => patchRateLimit("warn", event.target.value)}
+            />
+          </Field>
+          <Field label="Mute automatico al llegar a" hint="Advertencias activas. Vacio = off.">
+            <Input
+              type="number"
+              min={1}
+              value={config.warnAutoMuteAt ?? ""}
+              onChange={(event) =>
+                setConfig({
+                  ...config,
+                  warnAutoMuteAt: event.target.value
+                    ? Number(event.target.value)
+                    : null,
+                })
+              }
+              placeholder="Sin auto-mute"
+            />
+          </Field>
+          <Field label="Ban automatico al llegar a" hint="Advertencias activas. Vacio = off.">
+            <Input
+              type="number"
+              min={1}
+              value={config.warnAutoBanAt ?? ""}
+              onChange={(event) =>
+                setConfig({
+                  ...config,
+                  warnAutoBanAt: event.target.value
+                    ? Number(event.target.value)
+                    : null,
+                })
+              }
+              placeholder="Sin auto-ban"
+            />
+          </Field>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function WarningsTab({ guildId }: { guildId: string }) {
+  const toast = useToast();
+  const [userId, setUserId] = useState("");
+  const [data, setData] = useState<WarnListDTO | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async () => {
+    if (!guildId) return;
+    const query = userId ? `?userId=${encodeURIComponent(userId)}` : "";
+    try {
+      const result = await api.get<WarnListDTO>(
+        `/api/guilds/${guildId}/warnings${query}`,
+      );
+      setData(result);
+    } catch (err) {
+      toast.error(
+        "No se pudieron cargar las advertencias",
+        String((err as Error).message),
+      );
+    }
+  }, [guildId, userId, toast]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const removeWarn = async (warnId: string) => {
+    setBusy(true);
+    try {
+      await api.del(`/api/guilds/${guildId}/warnings/${warnId}`);
+      await reload();
+      toast.success("Advertencia removida");
+    } catch (err) {
+      toast.error("No se pudo remover", String((err as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="app-stack">
+      <Card title="Filtrar por usuario" subtitle="Deja el campo vacio para ver las ultimas 200.">
+        <div className="app-row" style={{ gap: 12 }}>
+          <Input
+            value={userId}
+            onChange={(event) => setUserId(event.target.value)}
+            placeholder="ID de usuario de Discord"
+            style={{ maxWidth: 320 }}
+          />
+          <Button variant="ghost" onClick={() => void reload()} loading={busy}>
+            Buscar
+          </Button>
+        </div>
+      </Card>
+      {!data ? (
+        <Spinner />
+      ) : data.items.length === 0 ? (
+        <EmptyState
+          title="Sin advertencias"
+          description="No hay advertencias con ese filtro."
+        />
+      ) : (
+        <div className="app-stack">
+          {data.items.map((warn) => (
+            <Card key={warn.id} tight>
+              <div className="app-row" style={{ justifyContent: "space-between", gap: 12 }}>
+                <div className="app-row" style={{ gap: 12, minWidth: 0, flex: 1 }}>
+                  <DiscordUser
+                    userId={warn.userId}
+                    name={null}
+                    avatarUrl={null}
+                    size="md"
+                    monoId={false}
+                  />
+                  <div style={{ minWidth: 0 }}>
+                    <p className="card-title" style={{ fontSize: 14 }}>
+                      {warn.reason}
+                    </p>
+                    <p className="text-body" style={{ color: "var(--text-faint)", fontSize: 12 }}>
+                      Por <span className="text-mono">{warn.moderatorId}</span>
+                      {" · "}
+                      {new Date(warn.createdAt).toLocaleString("es")}
+                    </p>
+                  </div>
+                </div>
+                {warn.revokedAt ? (
+                  <span className="chip">Removida</span>
+                ) : (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => void removeWarn(warn.id)}
+                    disabled={busy}
+                  >
+                    Remover
+                  </Button>
+                )}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

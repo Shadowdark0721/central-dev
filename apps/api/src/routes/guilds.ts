@@ -3,7 +3,9 @@ import { prisma, Prisma } from "@central-dev/db";
 import {
   configUpdateSchema,
   resolveApplicationImageUrls,
+  resolveModerationRateLimits,
   type GuildChannelStyle,
+  type ModerationRateLimits,
 } from "@central-dev/shared";
 import { requireGuildAdmin } from "../plugins/auth.js";
 import { getDiscordAccessToken } from "../services/discordTokenStore.js";
@@ -14,15 +16,36 @@ async function loadConfig(guildId: string) {
     update: {},
     create: { id: guildId },
   });
-  const [adminRoles, staffRoles, closeRoles, applicationReviewRoles, applicationAnnounceRoles] =
-    await Promise.all([
-      prisma.adminRole.findMany({ where: { guildId } }),
-      prisma.staffRole.findMany({ where: { guildId } }),
-      prisma.closeRole.findMany({ where: { guildId } }),
-      prisma.applicationReviewRole.findMany({ where: { guildId } }),
-      prisma.applicationAnnounceRole.findMany({ where: { guildId } }),
-    ]);
+  const [
+    adminRoles,
+    staffRoles,
+    closeRoles,
+    applicationReviewRoles,
+    applicationAnnounceRoles,
+    suggestionReviewRoles,
+    banRoles,
+    kickRoles,
+    muteRoles,
+    warnRoles,
+  ] = await Promise.all([
+    prisma.adminRole.findMany({ where: { guildId } }),
+    prisma.staffRole.findMany({ where: { guildId } }),
+    prisma.closeRole.findMany({ where: { guildId } }),
+    prisma.applicationReviewRole.findMany({ where: { guildId } }),
+    prisma.applicationAnnounceRole.findMany({ where: { guildId } }),
+    prisma.suggestionReviewRole.findMany({ where: { guildId } }),
+    prisma.banRole.findMany({ where: { guildId } }),
+    prisma.kickRole.findMany({ where: { guildId } }),
+    prisma.muteRole.findMany({ where: { guildId } }),
+    prisma.warnRole.findMany({ where: { guildId } }),
+  ]);
   const images = resolveApplicationImageUrls(guild);
+  const ignoreChannels =
+    guild.messageLogIgnoreChannels &&
+    typeof guild.messageLogIgnoreChannels === "object" &&
+    Array.isArray(guild.messageLogIgnoreChannels)
+      ? (guild.messageLogIgnoreChannels as string[])
+      : null;
   return {
     ...guild,
     applicationAcceptImageUrl: images.accept,
@@ -40,54 +63,55 @@ async function loadConfig(guildId: string) {
     applicationAnnounceRoleIds: applicationAnnounceRoles.map(
       (role) => role.roleId,
     ),
+    suggestionReviewRoleIds: suggestionReviewRoles.map((role) => role.roleId),
+    banRoleIds: banRoles.map((role) => role.roleId),
+    kickRoleIds: kickRoles.map((role) => role.roleId),
+    muteRoleIds: muteRoles.map((role) => role.roleId),
+    warnRoleIds: warnRoles.map((role) => role.roleId),
+    moderationRateLimits: resolveModerationRateLimits(
+      guild.moderationRateLimits,
+    ) as ModerationRateLimits,
+    messageLogIgnoreChannels: ignoreChannels,
   };
 }
 
+interface RoleTableDelegate {
+  deleteMany: (args: {
+    where: { guildId: string };
+  }) => Prisma.PrismaPromise<{ count: number }>;
+  createMany: (args: {
+    data: Array<{ guildId: string; roleId: string }>;
+  }) => Prisma.PrismaPromise<{ count: number }>;
+}
+
+const ROLE_TABLES = {
+  admin: prisma.adminRole,
+  staff: prisma.staffRole,
+  close: prisma.closeRole,
+  applicationReview: prisma.applicationReviewRole,
+  applicationAnnounce: prisma.applicationAnnounceRole,
+  suggestionReview: prisma.suggestionReviewRole,
+  ban: prisma.banRole,
+  kick: prisma.kickRole,
+  mute: prisma.muteRole,
+  warn: prisma.warnRole,
+} as unknown as Record<
+  "admin" | "staff" | "close" | "applicationReview" | "applicationAnnounce" | "suggestionReview" | "ban" | "kick" | "mute" | "warn",
+  RoleTableDelegate
+>;
+
+type RoleTableKind = keyof typeof ROLE_TABLES;
+
 async function syncRoleTable(
-  kind: "admin" | "staff" | "close" | "applicationReview" | "applicationAnnounce",
+  kind: RoleTableKind,
   guildId: string,
   roleIds: string[],
 ) {
   const uniqueRoleIds = [...new Set(roleIds)].filter(Boolean);
-  if (kind === "admin") {
-    await prisma.$transaction([
-      prisma.adminRole.deleteMany({ where: { guildId } }),
-      prisma.adminRole.createMany({
-        data: uniqueRoleIds.map((roleId) => ({ guildId, roleId })),
-      }),
-    ]);
-    return;
-  }
-  if (kind === "staff") {
-    await prisma.$transaction([
-      prisma.staffRole.deleteMany({ where: { guildId } }),
-      prisma.staffRole.createMany({
-        data: uniqueRoleIds.map((roleId) => ({ guildId, roleId })),
-      }),
-    ]);
-    return;
-  }
-  if (kind === "close") {
-    await prisma.$transaction([
-      prisma.closeRole.deleteMany({ where: { guildId } }),
-      prisma.closeRole.createMany({
-        data: uniqueRoleIds.map((roleId) => ({ guildId, roleId })),
-      }),
-    ]);
-    return;
-  }
-  if (kind === "applicationReview") {
-    await prisma.$transaction([
-      prisma.applicationReviewRole.deleteMany({ where: { guildId } }),
-      prisma.applicationReviewRole.createMany({
-        data: uniqueRoleIds.map((roleId) => ({ guildId, roleId })),
-      }),
-    ]);
-    return;
-  }
+  const table = ROLE_TABLES[kind];
   await prisma.$transaction([
-    prisma.applicationAnnounceRole.deleteMany({ where: { guildId } }),
-    prisma.applicationAnnounceRole.createMany({
+    table.deleteMany({ where: { guildId } }),
+    table.createMany({
       data: uniqueRoleIds.map((roleId) => ({ guildId, roleId })),
     }),
   ]);
@@ -121,6 +145,11 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
         closeRoleIds,
         applicationReviewRoleIds,
         applicationAnnounceRoleIds,
+        suggestionReviewRoleIds,
+        banRoleIds,
+        kickRoleIds,
+        muteRoleIds,
+        warnRoleIds,
         ...fields
       } = data;
 
@@ -128,9 +157,27 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
       if (staffRoleIds) await syncRoleTable("staff", guildId, staffRoleIds);
       if (closeRoleIds) await syncRoleTable("close", guildId, closeRoleIds);
       if (applicationReviewRoleIds)
-        await syncRoleTable("applicationReview", guildId, applicationReviewRoleIds);
+        await syncRoleTable(
+          "applicationReview",
+          guildId,
+          applicationReviewRoleIds,
+        );
       if (applicationAnnounceRoleIds)
-        await syncRoleTable("applicationAnnounce", guildId, applicationAnnounceRoleIds);
+        await syncRoleTable(
+          "applicationAnnounce",
+          guildId,
+          applicationAnnounceRoleIds,
+        );
+      if (suggestionReviewRoleIds)
+        await syncRoleTable(
+          "suggestionReview",
+          guildId,
+          suggestionReviewRoleIds,
+        );
+      if (banRoleIds) await syncRoleTable("ban", guildId, banRoleIds);
+      if (kickRoleIds) await syncRoleTable("kick", guildId, kickRoleIds);
+      if (muteRoleIds) await syncRoleTable("mute", guildId, muteRoleIds);
+      if (warnRoleIds) await syncRoleTable("warn", guildId, warnRoleIds);
 
       if (Object.keys(fields).length > 0) {
         const updateData: Record<string, unknown> = { ...fields };
@@ -145,6 +192,18 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
             updateData.channelStyle === null
               ? Prisma.DbNull
               : updateData.channelStyle;
+        }
+        if ("messageLogIgnoreChannels" in updateData) {
+          updateData.messageLogIgnoreChannels =
+            updateData.messageLogIgnoreChannels === null
+              ? Prisma.DbNull
+              : updateData.messageLogIgnoreChannels;
+        }
+        if ("moderationRateLimits" in updateData) {
+          updateData.moderationRateLimits =
+            updateData.moderationRateLimits === null
+              ? Prisma.DbNull
+              : updateData.moderationRateLimits;
         }
         await prisma.guild.update({
           where: { id: guildId },

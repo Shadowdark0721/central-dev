@@ -10,13 +10,24 @@ import {
 } from "discord.js";
 import { prisma } from "@central-dev/db";
 import { commands, contextMenuCommands } from "../commands/index.js";
-import { isGuildAdmin, canClaimTicket, canCloseTicket } from "../util/admin.js";
+import {
+  isGuildAdmin,
+  canClaimTicket,
+  canCloseTicket,
+  canReviewSuggestions,
+} from "../util/admin.js";
 import {
   applicationService,
   joinRoleService,
   panelService,
   reactionRoleService,
   ticketService,
+  suggestionService,
+  moderationService,
+  reviewService,
+  welcomeService,
+  messageLogService,
+  activityService,
 } from "../services.js";
 import { logger } from "../logger.js";
 
@@ -86,6 +97,83 @@ export function registerEvents(client: Client): void {
 
       if (interaction.isButton()) {
         const customId = interaction.customId;
+        if (customId.startsWith("sugerencia-vote:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          const [, value, suggestionId] = customId.split(":");
+          if (!suggestionId) {
+            return;
+          }
+          await interaction.deferReply({ flags: "Ephemeral" });
+          const result = await suggestionService.vote(
+            suggestionId,
+            interaction.member.user.id,
+            value === "up" ? "UP" : "DOWN",
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        if (
+          customId.startsWith("sugerencia-approve:") ||
+          customId.startsWith("sugerencia-reject:")
+        ) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          const suggestionId = customId.split(":").slice(1).join(":");
+          if (!suggestionId) {
+            return;
+          }
+          const decision = customId.startsWith("sugerencia-approve")
+            ? "approve"
+            : "reject";
+          const member = interaction.member as GuildMember;
+          if (!(await canReviewSuggestions(member))) {
+            await interaction.reply({
+              content:
+                "Solo roles de revisar sugerencias (dashboard) pueden hacer esto.",
+              flags: "Ephemeral",
+            });
+            return;
+          }
+          await interaction.deferReply({ flags: "Ephemeral" });
+          const result = await suggestionService.decide(
+            suggestionId,
+            member.id,
+            decision,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        if (customId.startsWith("mod-action:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await moderationService.onActionButton(interaction);
+          return;
+        }
+        if (customId.startsWith("review-rate:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await reviewService.onRate(interaction);
+          return;
+        }
+        if (customId.startsWith("review-comment:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await reviewService.onCommentRequest(interaction);
+          return;
+        }
+        if (customId.startsWith("review-done:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await reviewService.onDone(interaction);
+          return;
+        }
         if (customId.startsWith("application-start:")) {
           if (
             !interaction.inGuild() ||
@@ -205,6 +293,47 @@ export function registerEvents(client: Client): void {
       }
 
       if (interaction.isModalSubmit()) {
+        if (interaction.customId === "sugerencia-create") {
+          if (
+            !interaction.inGuild() ||
+            !interaction.member ||
+            !interaction.channel?.isTextBased()
+          ) {
+            return;
+          }
+          const title = interaction.fields.getTextInputValue(
+            "sugerencia-title",
+          );
+          const description = interaction.fields.getTextInputValue(
+            "sugerencia-description",
+          );
+          await interaction.deferReply({ flags: "Ephemeral" });
+          const message = await suggestionService.create(
+            interaction.guild!,
+            interaction.channel as TextChannel,
+            (interaction.member as GuildMember).user,
+            title,
+            description,
+          );
+          await interaction.editReply({
+            content: `Sugerencia publicada: ${message.url}`,
+          });
+          return;
+        }
+        if (interaction.customId.startsWith("mod-reason:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await moderationService.onReasonModal(interaction);
+          return;
+        }
+        if (interaction.customId.startsWith("review-comment-modal:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await reviewService.onCommentModal(interaction);
+          return;
+        }
         if (interaction.customId.startsWith("application-form:")) {
           if (!interaction.inGuild() || !interaction.member) {
             return;
@@ -249,6 +378,39 @@ export function registerEvents(client: Client): void {
     joinRoleService
       .apply(member)
       .catch((err) => logger.error(err, "Fallo el autorol de entrada"));
+    welcomeService
+      .onMemberAdd(member as GuildMember)
+      .catch((err) => logger.error(err, "Fallo la bienvenida"));
+  });
+
+  client.on(Events.GuildMemberRemove, (member) => {
+    welcomeService
+      .onMemberRemove(member as GuildMember)
+      .catch((err) => logger.error(err, "Fallo la despedida"));
+  });
+
+  client.on(Events.MessageCreate, (message) => {
+    activityService
+      .onMessage(message)
+      .catch((err) => logger.error(err, "Fallo el conteo de actividad"));
+  });
+
+  client.on(Events.MessageUpdate, (oldMessage, newMessage) => {
+    messageLogService
+      .onMessageUpdate(oldMessage, newMessage)
+      .catch((err) => logger.error(err, "Fallo el log de mensaje editado"));
+  });
+
+  client.on(Events.MessageDelete, (message) => {
+    messageLogService
+      .onMessageDelete(message)
+      .catch((err) => logger.error(err, "Fallo el log de mensaje borrado"));
+  });
+
+  client.on(Events.MessageBulkDelete, (messages) => {
+    messageLogService
+      .onMessageBulkDelete(messages)
+      .catch((err) => logger.error(err, "Fallo el log de borrado masivo"));
   });
 
   client.on(Events.MessageReactionAdd, (reaction, user) => {

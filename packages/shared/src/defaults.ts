@@ -1,4 +1,36 @@
-import type { ApplicationQuestionDTO } from "./types.js";
+import type {
+  ApplicationQuestionDTO,
+  ModerationRateLimits,
+} from "./types.js";
+
+export const DEFAULT_MODERATION_RATE_LIMITS: ModerationRateLimits = {
+  ban: 2,
+  kick: 3,
+  mute: 3,
+  warn: 5,
+};
+
+export function resolveModerationRateLimits(input: unknown): ModerationRateLimits {
+  if (input && typeof input === "object") {
+    const value = input as Partial<ModerationRateLimits>;
+    return {
+      ban: typeof value.ban === "number" ? value.ban : DEFAULT_MODERATION_RATE_LIMITS.ban,
+      kick:
+        typeof value.kick === "number"
+          ? value.kick
+          : DEFAULT_MODERATION_RATE_LIMITS.kick,
+      mute:
+        typeof value.mute === "number"
+          ? value.mute
+          : DEFAULT_MODERATION_RATE_LIMITS.mute,
+      warn:
+        typeof value.warn === "number"
+          ? value.warn
+          : DEFAULT_MODERATION_RATE_LIMITS.warn,
+    };
+  }
+  return { ...DEFAULT_MODERATION_RATE_LIMITS };
+}
 
 export interface DefaultTicketReason {
   label: string;

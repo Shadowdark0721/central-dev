@@ -1,0 +1,579 @@
+import { prisma } from "@central-dev/db";
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  EmbedBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+  type ButtonInteraction,
+  type Guild,
+  type GuildMember,
+  type ModalSubmitInteraction,
+  type TextChannel,
+} from "discord.js";
+import {
+  DANGER_COLOR,
+  EMBED_COLOR,
+  resolveModerationRateLimits,
+  SUCCESS_COLOR,
+} from "@central-dev/shared";
+import { RateLimiterService } from "./RateLimiterService.js";
+import {
+  canModerateBan,
+  canModerateKick,
+  canModerateMute,
+  canModerateWarn,
+  isGuildAdmin,
+  isOwnerUser,
+} from "../../util/admin.js";
+import { logger } from "../../logger.js";
+
+export type ModerationAction = "ban" | "kick" | "mute" | "warn";
+
+const ACTION_LABEL: Record<ModerationAction, string> = {
+  ban: "baneado",
+  kick: "expulsado",
+  mute: "silenciado",
+  warn: "advertido",
+};
+
+const MAX_TIMEOUT_MINUTES = 60 * 24 * 28;
+
+export class ModerationService {
+  private rateLimiter = new RateLimiterService();
+
+  private async loadConfig(guildId: string) {
+    return prisma.guild.upsert({
+      where: { id: guildId },
+      update: {},
+      create: { id: guildId },
+    });
+  }
+
+  async canRun(member: GuildMember, action: ModerationAction): Promise<boolean> {
+    if (action === "ban") return canModerateBan(member);
+    if (action === "kick") return canModerateKick(member);
+    if (action === "mute") return canModerateMute(member);
+    return canModerateWarn(member);
+  }
+
+  private async validateTarget(
+    guild: Guild,
+    targetId: string,
+  ): Promise<{ ok: boolean; message?: string; target?: GuildMember }> {
+    if (isOwnerUser(targetId)) {
+      return { ok: false, message: "No puedes moderar al dueno del bot." };
+    }
+    if (targetId === guild.members.me?.id) {
+      return { ok: false, message: "No puedes moderar al bot." };
+    }
+    const target = await guild.members.fetch(targetId).catch(() => null);
+    if (!target) {
+      return { ok: false, message: "No encontre a ese miembro en el servidor." };
+    }
+    if (target.user.bot) {
+      return { ok: false, message: "No puedes moderar bots." };
+    }
+    return { ok: true, target };
+  }
+
+  private canTarget(
+    actor: GuildMember,
+    target: GuildMember,
+  ): { ok: boolean; message?: string } {
+    if (isOwnerUser(actor.id)) {
+      return { ok: true };
+    }
+    if (target.roles.highest.position >= actor.roles.highest.position) {
+      return {
+        ok: false,
+        message:
+          "No puedes moderar a alguien con un rol igual o superior al tuyo.",
+      };
+    }
+    return { ok: true };
+  }
+
+  private async checkRateLimit(
+    guildId: string,
+    actorId: string,
+    action: ModerationAction,
+  ): Promise<{ ok: boolean; message?: string }> {
+    const config = await this.loadConfig(guildId);
+    const limits = resolveModerationRateLimits(config.moderationRateLimits);
+    const result = this.rateLimiter.try(
+      `${guildId}:${actorId}:${action}`,
+      limits[action],
+    );
+    if (!result.ok) {
+      return {
+        ok: false,
+        message: `Espera ${result.retryInSeconds}s antes de otra ${action} (limite de ${limits[action]} por minuto).`,
+      };
+    }
+    return { ok: true };
+  }
+
+  private async logAction(
+    guild: Guild,
+    action: string,
+    actorId: string,
+    target: GuildMember,
+    reason: string,
+    extra: Record<string, unknown> = {},
+  ): Promise<void> {
+    const config = await this.loadConfig(guild.id);
+    if (config.moderationLogChannelId) {
+      const channel = await guild.channels
+        .fetch(config.moderationLogChannelId)
+        .catch(() => null);
+      if (channel?.isTextBased()) {
+        const embed = new EmbedBuilder()
+          .setColor(
+            action === "MOD_BAN" ||
+              action === "MOD_KICK" ||
+              action === "MOD_MUTE"
+              ? DANGER_COLOR
+              : EMBED_COLOR,
+          )
+          .setTitle(
+            action.replace("MOD_", "").replace("_", " ").toLowerCase(),
+          )
+          .addFields(
+            { name: "Usuario", value: `<@${target.id}>`, inline: true },
+            { name: "Moderador", value: `<@${actorId}>`, inline: true },
+            { name: "Razon", value: reason || "(sin razon)" },
+          );
+        await channel.send({ embeds: [embed] }).catch(() => undefined);
+      }
+    }
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: guild.id,
+          actorId,
+          action,
+          targetType: "USER",
+          targetId: target.id,
+          details: { reason, ...extra },
+        },
+      })
+      .catch(() => undefined);
+  }
+
+  private async maybeDm(
+    guild: Guild,
+    target: GuildMember,
+    content: string,
+  ): Promise<void> {
+    const config = await this.loadConfig(guild.id);
+    if (!config.moderationDmEnabled) return;
+    await target.send(content).catch(() => undefined);
+  }
+
+  async ban(
+    guild: Guild,
+    actor: GuildMember,
+    targetId: string,
+    reason: string,
+    deleteDays = 0,
+  ): Promise<{ ok: boolean; message: string }> {
+    const validation = await this.validateTarget(guild, targetId);
+    if (!validation.ok || !validation.target) {
+      return { ok: false, message: validation.message ?? "No se pudo banear." };
+    }
+    const hierarchy = this.canTarget(actor, validation.target);
+    if (!hierarchy.ok) {
+      return {
+        ok: false,
+        message: hierarchy.message ?? "No puedes moderar a ese usuario.",
+      };
+    }
+    const limited = await this.checkRateLimit(guild.id, actor.id, "ban");
+    if (!limited.ok) {
+      return { ok: false, message: limited.message ?? "Rate limit." };
+    }
+    const cleanReason = reason || "Sin razon";
+    await guild.bans.create(validation.target.id, {
+      reason: `Por ${actor.displayName}: ${cleanReason}`,
+      deleteMessageSeconds: deleteDays > 0 ? deleteDays * 86400 : undefined,
+    });
+    await this.maybeDm(
+      guild,
+      validation.target,
+      `Fuiste baneado de ${guild.name}. Razon: ${cleanReason}`,
+    );
+    await this.logAction(guild, "MOD_BAN", actor.id, validation.target, cleanReason, {
+      deleteDays,
+    });
+    return {
+      ok: true,
+      message: `<@${validation.target.id}> fue baneado.`,
+    };
+  }
+
+  async kick(
+    guild: Guild,
+    actor: GuildMember,
+    targetId: string,
+    reason: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const validation = await this.validateTarget(guild, targetId);
+    if (!validation.ok || !validation.target) {
+      return { ok: false, message: validation.message ?? "No se pudo expulsar." };
+    }
+    const hierarchy = this.canTarget(actor, validation.target);
+    if (!hierarchy.ok) {
+      return {
+        ok: false,
+        message: hierarchy.message ?? "No puedes moderar a ese usuario.",
+      };
+    }
+    const limited = await this.checkRateLimit(guild.id, actor.id, "kick");
+    if (!limited.ok) {
+      return { ok: false, message: limited.message ?? "Rate limit." };
+    }
+    const cleanReason = reason || "Sin razon";
+    await validation.target.kick(`Por ${actor.displayName}: ${cleanReason}`);
+    await this.maybeDm(
+      guild,
+      validation.target,
+      `Fuiste expulsado de ${guild.name}. Razon: ${cleanReason}`,
+    );
+    await this.logAction(guild, "MOD_KICK", actor.id, validation.target, cleanReason);
+    return {
+      ok: true,
+      message: `<@${validation.target.id}> fue expulsado.`,
+    };
+  }
+
+  async mute(
+    guild: Guild,
+    actor: GuildMember,
+    targetId: string,
+    durationMinutes: number,
+    reason: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const validation = await this.validateTarget(guild, targetId);
+    if (!validation.ok || !validation.target) {
+      return { ok: false, message: validation.message ?? "No se pudo silenciar." };
+    }
+    const hierarchy = this.canTarget(actor, validation.target);
+    if (!hierarchy.ok) {
+      return {
+        ok: false,
+        message: hierarchy.message ?? "No puedes moderar a ese usuario.",
+      };
+    }
+    const limited = await this.checkRateLimit(guild.id, actor.id, "mute");
+    if (!limited.ok) {
+      return { ok: false, message: limited.message ?? "Rate limit." };
+    }
+    const cleanReason = reason || "Sin razon";
+    const minutes = Math.max(
+      1,
+      Math.min(durationMinutes || 60, MAX_TIMEOUT_MINUTES),
+    );
+    await validation.target.timeout(
+      minutes * 60_000,
+      `Por ${actor.displayName}: ${cleanReason}`,
+    );
+    await this.maybeDm(
+      guild,
+      validation.target,
+      `Fuiste silenciado en ${guild.name} por ${minutes} minutos. Razon: ${cleanReason}`,
+    );
+    await this.logAction(guild, "MOD_MUTE", actor.id, validation.target, cleanReason, {
+      durationMinutes: minutes,
+    });
+    return {
+      ok: true,
+      message: `<@${validation.target.id}> fue silenciado por ${minutes} minutos.`,
+    };
+  }
+
+  async unmute(
+    guild: Guild,
+    actor: GuildMember,
+    targetId: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const target = await guild.members.fetch(targetId).catch(() => null);
+    if (!target) {
+      return { ok: false, message: "No encontre a ese miembro en el servidor." };
+    }
+    if (!target.communicationDisabledUntil) {
+      return { ok: false, message: "Ese usuario no esta silenciado." };
+    }
+    await target.timeout(null, `Unmute por ${actor.displayName}`);
+    await this.logAction(guild, "MOD_UNMUTE", actor.id, target, "Sin razon");
+    return { ok: true, message: `<@${target.id}> ya no esta silenciado.` };
+  }
+
+  async warn(
+    guild: Guild,
+    actor: GuildMember,
+    targetId: string,
+    reason: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const validation = await this.validateTarget(guild, targetId);
+    if (!validation.ok || !validation.target) {
+      return { ok: false, message: validation.message ?? "No se pudo advertir." };
+    }
+    const hierarchy = this.canTarget(actor, validation.target);
+    if (!hierarchy.ok) {
+      return {
+        ok: false,
+        message: hierarchy.message ?? "No puedes moderar a ese usuario.",
+      };
+    }
+    const limited = await this.checkRateLimit(guild.id, actor.id, "warn");
+    if (!limited.ok) {
+      return { ok: false, message: limited.message ?? "Rate limit." };
+    }
+    const cleanReason = reason || "Sin razon";
+    const warn = await prisma.warn.create({
+      data: {
+        guildId: guild.id,
+        userId: validation.target.id,
+        moderatorId: actor.id,
+        reason: cleanReason,
+      },
+    });
+    await this.maybeDm(
+      guild,
+      validation.target,
+      `Recibiste una advertencia en ${guild.name}. Razon: ${cleanReason}`,
+    );
+    await this.logAction(guild, "MOD_WARN", actor.id, validation.target, cleanReason);
+
+    await this.checkAutoActions(guild, validation.target);
+    return {
+      ok: true,
+      message: `<@${validation.target.id}> fue advertido (id ${warn.id}).`,
+    };
+  }
+
+  private async checkAutoActions(
+    guild: Guild,
+    target: GuildMember,
+  ): Promise<void> {
+    const config = await this.loadConfig(guild.id);
+    const activeCount = await prisma.warn.count({
+      where: { guildId: guild.id, userId: target.id, revokedAt: null },
+    });
+    if (config.warnAutoMuteAt && activeCount >= config.warnAutoMuteAt) {
+      if (!target.communicationDisabledUntil) {
+        await target.timeout(
+          60 * 60_000,
+          `Mute automatico por ${activeCount} advertencias`,
+        );
+        await this.logAction(guild, "MOD_AUTO_MUTE", "system", target, "Mute automatico por advertencias", {
+          warnCount: activeCount,
+        });
+      }
+    }
+    if (config.warnAutoBanAt && activeCount >= config.warnAutoBanAt) {
+      await guild.bans.create(target.id, {
+        reason: `Ban automatico por ${activeCount} advertencias`,
+      });
+      await this.logAction(guild, "MOD_AUTO_BAN", "system", target, "Ban automatico por advertencias", {
+        warnCount: activeCount,
+      });
+    }
+  }
+
+  async warnings(
+    guildId: string,
+    targetId: string,
+  ): Promise<Array<{
+    id: string;
+    reason: string;
+    moderatorId: string;
+    revoked: boolean;
+    createdAt: Date;
+  }>> {
+    const rows = await prisma.warn.findMany({
+      where: { guildId, userId: targetId },
+      orderBy: { createdAt: "desc" },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      reason: row.reason,
+      moderatorId: row.moderatorId,
+      revoked: row.revokedAt !== null,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  async removeWarn(
+    guildId: string,
+    actorId: string,
+    warnId: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const warn = await prisma.warn.findFirst({
+      where: { id: warnId, guildId },
+    });
+    if (!warn) {
+      return { ok: false, message: "Esa advertencia no existe." };
+    }
+    if (warn.revokedAt) {
+      return { ok: false, message: "Esa advertencia ya fue removida." };
+    }
+    await prisma.warn.update({
+      where: { id: warnId },
+      data: { revokedAt: new Date(), revokedById: actorId },
+    });
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId,
+          actorId,
+          action: "MOD_WARN_REMOVED",
+          targetType: "WARN",
+          targetId: warnId,
+        },
+      })
+      .catch(() => undefined);
+    return { ok: true, message: "Advertencia removida." };
+  }
+
+  async purge(
+    channel: TextChannel,
+    actor: GuildMember,
+    amount: number,
+  ): Promise<{ ok: boolean; message: string }> {
+    const count = Math.max(1, Math.min(amount, 100));
+    const deleted = await channel.bulkDelete(count, true);
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: channel.guild.id,
+          actorId: actor.id,
+          action: "MOD_PURGE",
+          targetType: "CHANNEL",
+          targetId: channel.id,
+          details: { count: deleted.size },
+        },
+      })
+      .catch(() => undefined);
+    return {
+      ok: true,
+      message: `Borrados ${deleted.size} mensajes.`,
+    };
+  }
+
+  async onActionButton(interaction: ButtonInteraction): Promise<void> {
+    if (!interaction.inGuild() || !interaction.member) {
+      return;
+    }
+    const [, action, targetId] = interaction.customId.split(":");
+    if (!action || !targetId) {
+      return;
+    }
+    const member = interaction.member as GuildMember;
+    if (!(await this.canRun(member, action as ModerationAction))) {
+      await interaction.reply({
+        content: "No tienes rol para ejecutar esa accion de moderacion.",
+        flags: "Ephemeral",
+      });
+      return;
+    }
+    const modal = new ModalBuilder()
+      .setCustomId(`mod-reason:${action}:${targetId}`)
+      .setTitle(
+        action === "ban"
+          ? "Banear"
+          : action === "kick"
+            ? "Expulsar"
+            : action === "mute"
+              ? "Silenciar"
+              : "Advertir",
+      );
+    const reasonInput = new TextInputBuilder()
+      .setCustomId("mod-reason-text")
+      .setLabel("Razon")
+      .setStyle(TextInputStyle.Paragraph)
+      .setMaxLength(500)
+      .setRequired(true);
+    modal.addComponents(
+      new ActionRowBuilder<TextInputBuilder>().addComponents(reasonInput),
+    );
+    if (action === "mute") {
+      const durationInput = new TextInputBuilder()
+        .setCustomId("mod-duration")
+        .setLabel("Duracion en minutos")
+        .setStyle(TextInputStyle.Short)
+        .setValue("60")
+        .setRequired(true);
+      modal.addComponents(
+        new ActionRowBuilder<TextInputBuilder>().addComponents(durationInput),
+      );
+    }
+    await interaction.showModal(modal);
+  }
+
+  async onReasonModal(interaction: ModalSubmitInteraction): Promise<void> {
+    if (!interaction.inGuild() || !interaction.member) {
+      return;
+    }
+    const [, action, targetId] = interaction.customId.split(":");
+    if (!action || !targetId) {
+      return;
+    }
+    const member = interaction.member as GuildMember;
+    if (!(await this.canRun(member, action as ModerationAction))) {
+      await interaction.reply({
+        content: "No tienes rol para ejecutar esa accion de moderacion.",
+        flags: "Ephemeral",
+      });
+      return;
+    }
+    const reason = interaction.fields.getTextInputValue("mod-reason-text");
+    await interaction.deferReply({ flags: "Ephemeral" });
+    const guild = interaction.guild!;
+    let result: { ok: boolean; message: string };
+    if (action === "ban") {
+      result = await this.ban(guild, member, targetId, reason);
+    } else if (action === "kick") {
+      result = await this.kick(guild, member, targetId, reason);
+    } else if (action === "mute") {
+      const rawDuration = interaction.fields
+        .getTextInputValue("mod-duration")
+        .trim();
+      const minutes = Number.isFinite(Number(rawDuration))
+        ? Number(rawDuration)
+        : 60;
+      result = await this.mute(guild, member, targetId, minutes, reason);
+    } else {
+      result = await this.warn(guild, member, targetId, reason);
+    }
+    await interaction.editReply({ content: result.message });
+  }
+
+  buildActionMenu(targetId: string): ActionRowBuilder<ButtonBuilder> {
+    return new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`mod-action:ban:${targetId}`)
+        .setLabel("Banear")
+        .setEmoji("🔨")
+        .setStyle(ButtonStyle.Danger),
+      new ButtonBuilder()
+        .setCustomId(`mod-action:kick:${targetId}`)
+        .setLabel("Expulsar")
+        .setEmoji("👢")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`mod-action:mute:${targetId}`)
+        .setLabel("Silenciar")
+        .setEmoji("🔇")
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId(`mod-action:warn:${targetId}`)
+        .setLabel("Advertir")
+        .setEmoji("⚠️")
+        .setStyle(ButtonStyle.Secondary),
+    );
+  }
+}

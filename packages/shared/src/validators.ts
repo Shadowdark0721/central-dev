@@ -32,6 +32,40 @@ export const configUpdateSchema = z.object({
   applicationReviewRoleIds: z.array(z.string()).optional(),
   applicationAnnounceRoleIds: z.array(z.string()).optional(),
   channelStyle: z.any().nullable().optional(),
+  suggestionChannelId: z.string().nullable().optional(),
+  suggestionReviewRoleIds: z.array(z.string()).optional(),
+  moderationEnabled: z.boolean().optional(),
+  moderationLogChannelId: z.string().nullable().optional(),
+  moderationDmEnabled: z.boolean().optional(),
+  warnAutoMuteAt: z.number().int().nonnegative().nullable().optional(),
+  warnAutoBanAt: z.number().int().nonnegative().nullable().optional(),
+  moderationRateLimits: z.any().nullable().optional(),
+  banRoleIds: z.array(z.string()).optional(),
+  kickRoleIds: z.array(z.string()).optional(),
+  muteRoleIds: z.array(z.string()).optional(),
+  warnRoleIds: z.array(z.string()).optional(),
+  reviewEnabled: z.boolean().optional(),
+  welcomeEnabled: z.boolean().optional(),
+  welcomeChannelId: z.string().nullable().optional(),
+  goodbyeEnabled: z.boolean().optional(),
+  goodbyeChannelId: z.string().nullable().optional(),
+  goodbyeMessage: z.string().max(2000).nullable().optional(),
+  messageLogEnabled: z.boolean().optional(),
+  messageLogChannelId: z.string().nullable().optional(),
+  messageLogIgnoreChannels: z.array(z.string()).nullable().optional(),
+  activityEnabled: z.boolean().optional(),
+  activityAnnounceChannelId: z.string().nullable().optional(),
+  activityMinDailyMessages: z.number().int().nonnegative().optional(),
+  activityStreakTolerance: z.number().int().nonnegative().optional(),
+});
+
+export const suggestionDecisionSchema = z.object({
+  decision: z.enum(["approve", "reject"]),
+});
+
+export const reviewCreateSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().max(2000).nullable().optional(),
 });
 
 export const reasonCreateSchema = z.object({

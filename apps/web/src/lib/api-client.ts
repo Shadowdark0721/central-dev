@@ -37,6 +37,9 @@ function previewResources(): PreviewChannels {
       { id: "r-vip", name: "VIP", color: 0xeab308 },
       { id: "r-bot", name: "Central Dev", color: 0x6366f1, managed: true },
       { id: "r-youtube", name: "YouTube", color: 0xef4444, managed: true },
+      { id: "r-junior", name: "Nivel Junior", color: 0x57f287 },
+      { id: "r-mid", name: "Nivel Mid", color: 0x3498db },
+      { id: "r-streak3", name: "Racha 3 dias", color: 0xe67e22 },
     ].map((r) => ({ ...r, position: 0 })),
   };
 }
@@ -79,6 +82,31 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
       applicationAnnounceRoleIds: ["r-admin"],
       welcomeMessage: "Bienvenido, un staff te atendera pronto.",
       closeMessage: "Tu ticket fue cerrado.",
+      suggestionChannelId: "1111112",
+      suggestionReviewRoleIds: ["r-mod", "r-admin"],
+      moderationEnabled: true,
+      moderationLogChannelId: "3000000",
+      moderationDmEnabled: true,
+      warnAutoMuteAt: 3,
+      warnAutoBanAt: null,
+      moderationRateLimits: { ban: 2, kick: 3, mute: 3, warn: 5 },
+      banRoleIds: ["r-admin"],
+      kickRoleIds: ["r-admin"],
+      muteRoleIds: ["r-mod"],
+      warnRoleIds: ["r-mod"],
+      reviewEnabled: true,
+      welcomeEnabled: true,
+      welcomeChannelId: "1111112",
+      goodbyeEnabled: false,
+      goodbyeChannelId: null,
+      goodbyeMessage: null,
+      messageLogEnabled: true,
+      messageLogChannelId: "3000000",
+      messageLogIgnoreChannels: null,
+      activityEnabled: true,
+      activityAnnounceChannelId: "1111113",
+      activityMinDailyMessages: 10,
+      activityStreakTolerance: 1,
     };
   }
   const applicationsMatch = path.match(/^\/api\/guilds\/[^/]+\/applications$/);
@@ -314,6 +342,71 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
       { id: "re-1", label: "Soporte", emoji: "🛠", enabled: true, sortOrder: 0, description: "Ayuda general", roleId: "r-mod", categoryId: "1000002" },
       { id: "re-2", label: "Reporte", emoji: "🚨", enabled: true, sortOrder: 1, description: "Reportar jugador", roleId: "r-admin", categoryId: "1000002" },
     ];
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/suggestions\/leaderboard$/)) {
+    return { items: [], total: 0 };
+  }
+  const suggestionDecide = path.match(/^\/api\/guilds\/[^/]+\/suggestions\/[^/]+\/decide$/);
+  if (suggestionDecide) {
+    return { id: "s-1", status: "APPROVED" };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/suggestions$/)) {
+    return {
+      items: [
+        { id: "s-1", guildId, authorId: "111111111111111111", authorName: "Alice", authorAvatarUrl: null, title: "Mas canales de voz", description: "Seria bueno tener salas de voz para trabajar en equipo.", status: "PENDING", upvotes: 12, downvotes: 2, decidedById: null, decidedAt: null, createdAt: new Date().toISOString() },
+        { id: "s-2", guildId, authorId: "222222222222222222", authorName: "Bob", authorAvatarUrl: null, title: "Bot de actividad", description: "Roles por mensajes y rachas para motivar al server.", status: "APPROVED", upvotes: 21, downvotes: 1, decidedById: "r-mod", decidedAt: new Date().toISOString(), createdAt: new Date().toISOString() },
+      ],
+      total: 2,
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/warnings$/)) {
+    return {
+      items: [
+        { id: "w-1", guildId, userId: "111111111111111111", moderatorId: "999999999999999999", reason: "Spam de invitaciones", revokedAt: null, revokedById: null, createdAt: new Date().toISOString() },
+      ],
+      total: 1,
+    };
+  }
+  const warnDelete = path.match(/^\/api\/guilds\/[^/]+\/warnings\/[^/]+$/);
+  if (warnDelete && method === "DELETE") {
+    return { id: "w-1", revokedAt: new Date().toISOString() };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/staff$/)) {
+    return {
+      items: [
+        { staffId: "999999999999999999", ticketsAttended: 14, reviewCount: 6, average: 4.8, distribution: { "1": 0, "2": 0, "3": 0, "4": 2, "5": 4 }, recentReviews: [
+          { id: "r-1", ticketId: "t-1", rating: 5, comment: "Atencion rapidisima y muy amable.", createdAt: new Date().toISOString() },
+        ] },
+      ],
+    };
+  }
+  const activityRole = path.match(/^\/api\/guilds\/[^/]+\/activity\/roles\/[^/]+$/);
+  if (activityRole && (method === "PUT" || method === "DELETE")) {
+    return { ok: true };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/activity\/roles$/)) {
+    return [
+      { id: "ar-1", guildId, roleId: "r-junior", roleName: null, roleColor: null, type: "MESSAGES", threshold: 50 },
+      { id: "ar-2", guildId, roleId: "r-mid", roleName: null, roleColor: null, type: "MESSAGES", threshold: 150 },
+      { id: "ar-3", guildId, roleId: "r-streak3", roleName: null, roleColor: null, type: "STREAK", threshold: 3 },
+    ];
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/activity\/setup$/)) {
+    return { ok: true, created: ["Nivel Junior"], existing: ["Nivel Mid"], registered: 8, assigned: 3 };
+  }
+  const activityProfile = path.match(/^\/api\/guilds\/[^/]+\/activity\/[^/]+$/);
+  if (activityProfile) {
+    return { userId: "111111111111111111", userName: null, userAvatarUrl: null, totalMessages: 520, currentStreak: 9, longestStreak: 14, lastActiveDay: new Date().toISOString().slice(0, 10), nextMessagesRole: 1000, nextStreakRole: 14 };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/activity$/)) {
+    return {
+      items: [
+        { userId: "111111111111111111", userName: null, userAvatarUrl: null, totalMessages: 520, currentStreak: 9, longestStreak: 14, rank: 1 },
+        { userId: "222222222222222222", userName: null, userAvatarUrl: null, totalMessages: 310, currentStreak: 5, longestStreak: 9, rank: 2 },
+        { userId: "333333333333333333", userName: null, userAvatarUrl: null, totalMessages: 190, currentStreak: 3, longestStreak: 6, rank: 3 },
+      ],
+      total: 3,
+    };
   }
   return undefined;
 }

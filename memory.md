@@ -55,6 +55,17 @@ Decisiones estables. Sin secretos. Se actualiza solo con cambios estables.
 
 Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo apunta a ellas y las resume. Leer al iniciar cada sesion junto con `handoff.md`.
 
+## Sistemas comunitarios (decisiones estables)
+
+- Perfil de pruebas: `BOT_PROFILE=test` en `apps/bot/src/env.ts` lee `TEST_DISCORD_TOKEN`, `TEST_DISCORD_CLIENT_ID`, `TEST_DISCORD_GUILD_ID` (requerida). Correr con `$env:BOT_PROFILE="test"; pnpm --filter @central-dev/bot dev` y probar en Central Dev Tests (`1534393063961788476`). Misma DB SQLite local, todo separado por guildId.
+- Modelos nuevos (ambos schemas): `Suggestion`/`SuggestionVote`/`SuggestionReviewRole`, `Warn`/`BanRole`/`KickRole`/`MuteRole`/`WarnRole`, `TicketReview`, `ActivityRole`/`MemberActivityDay`/`MemberStats`. Campos de `Guild`: sugerencias, moderacion, reseñas, bienvenida/despedida, logs de mensajes y actividad.
+- Moderacion: roles SEPARADOS por accion (`BanRole`/`KickRole`/`MuteRole`/`WarnRole`); cada accion exige su rol (owner siempre pasa). RateLimiter en memoria por `guildId:staffId:accion` (defaults ban 2/min, kick 3/min, mute 3/min, warn 5/min). No se modera owner ni bots; chequeo de jerarquia de roles.
+- Sugerencias: message-apps estan llenas (5/5 postulaciones), por eso aprobar/rechazar va por slash + botones en el embed. Votos con toggle atomico (transacciones). `suggestionChannelId` restringe donde se crea.
+- Reseñas: encuesta por DM al opener al cerrar ticket (por cada staff que atendio), mejor esfuerzo sin bloquear el cierre; `TicketReview` unique(ticketId, staffId).
+- Bienvenida: `welcomeMessage` se REUTILIZA entre el embed del ticket y la bienvenida del servidor (decision del plan; el campo es compartido, advertido en la UI). Despedida con `goodbyeMessage` propio. Placeholders `{user}`, `{userMention}`, `{server}`, `{memberCount}` (helper `renderTemplate` en shared).
+- Actividad: buffer en memoria con flush a DB cada 60s; job diario a las 00:05 recalcula rachas (tolerancia configurable, default 1 dia). Roles MESSAGES permanentes; roles STREAK se asignan al superar el umbral y se quitan si la racha cae. `/actividad setup` crea roles por defecto SIN emojis (regla no-emoji; solo colores): Nivel Junior/Mid/Senior/Legend (50/150/500/1000 mensajes) y Racha 3/7/14/30 dias.
+- La DB local SQLite se mantiene con `db push` (drift pre-existente: 3 columnas sin migracion); la historia de `prisma/migrations` no incluye `applicationReceivedImageUrl`, `applicationWelcomeImageUrl` ni `channelStyle`. En prod sigue la politica de Management API/SQL.
+
 ## Pendientes del usuario
 
 - Guild ID del servidor de Discord y rol de moderacion para ping de tickets.

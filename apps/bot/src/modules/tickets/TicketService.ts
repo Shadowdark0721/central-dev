@@ -19,6 +19,7 @@ import {
 } from "@central-dev/shared";
 import type { TranscriptService } from "./TranscriptService.js";
 import type { ApplicationService } from "../applications/ApplicationService.js";
+import type { ReviewService } from "../reviews/ReviewService.js";
 import {
   filterExistingRoleIds,
   loadAccessRoleIds,
@@ -39,6 +40,7 @@ export class TicketService {
   constructor(
     private transcriptService?: TranscriptService,
     private applicationService?: ApplicationService,
+    private reviewService?: ReviewService,
   ) {}
 
   async ensureGuild(guildId: string) {
@@ -453,6 +455,12 @@ export class TicketService {
         },
       })
       .catch(() => undefined);
+
+    if (this.reviewService) {
+      await this.reviewService
+        .sendSurvey(guild, ticket)
+        .catch((err) => logger.error(err, "Fallo la encuesta de reseña"));
+    }
 
     const closeEmbed = new EmbedBuilder()
       .setColor(SUCCESS_COLOR)

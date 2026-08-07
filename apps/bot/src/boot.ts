@@ -6,6 +6,7 @@ import { setClient } from "./clientStore.js";
 import { config } from "./env.js";
 import { logger } from "./logger.js";
 import { deployCommands } from "./registerCommands.js";
+import { activityService } from "./services.js";
 
 export async function startBot(): Promise<void> {
   const client = createClient();
@@ -37,5 +38,6 @@ export async function startBot(): Promise<void> {
     logger.error(err, "No se pudieron sincronizar los comandos Discord");
   }
 
+  activityService.start();
   logger.info("Bot listo");
 }

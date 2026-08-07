@@ -8,10 +8,16 @@ export function requiredEnv(name: string): string {
   return value;
 }
 
+const isTestProfile = process.env.BOT_PROFILE === "test";
+
 export const config = {
-  token: requiredEnv("DISCORD_TOKEN"),
-  clientId: process.env.DISCORD_CLIENT_ID ?? "",
-  guildId: process.env.DISCORD_GUILD_ID ?? "",
+  token: requiredEnv(isTestProfile ? "TEST_DISCORD_TOKEN" : "DISCORD_TOKEN"),
+  clientId:
+    process.env[isTestProfile ? "TEST_DISCORD_CLIENT_ID" : "DISCORD_CLIENT_ID"] ??
+    "",
+  guildId: isTestProfile
+    ? requiredEnv("TEST_DISCORD_GUILD_ID")
+    : (process.env.DISCORD_GUILD_ID ?? ""),
   guildIds: (process.env.DISCORD_GUILD_IDS ?? "")
     .split(",")
     .map((value) => value.trim())

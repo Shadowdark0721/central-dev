@@ -6,3 +6,4 @@ export * from "./validators.js";
 export * from "./transcript.js";
 export * from "./defaults.js";
 export * from "./channelStyle.js";
+export * from "./templates.js";

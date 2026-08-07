@@ -36,6 +36,37 @@ model Guild {
   applicationReviewRoles ApplicationReviewRole[]
   applicationAnnounceRoles ApplicationAnnounceRole[]
   channelStyle           Json?
+  suggestionChannelId    String?
+  suggestions            Suggestion[]
+  suggestionReviewRoles  SuggestionReviewRole[]
+  moderationEnabled      Boolean  @default(false)
+  moderationLogChannelId String?
+  moderationDmEnabled    Boolean  @default(true)
+  warnAutoMuteAt         Int?
+  warnAutoBanAt          Int?
+  moderationRateLimits   Json?
+  banRoles               BanRole[]
+  kickRoles              KickRole[]
+  muteRoles              MuteRole[]
+  warnRoles              WarnRole[]
+  warnings               Warn[]
+  reviewEnabled          Boolean  @default(true)
+  ticketReviews          TicketReview[]
+  welcomeEnabled         Boolean  @default(false)
+  welcomeChannelId       String?
+  goodbyeEnabled         Boolean  @default(false)
+  goodbyeChannelId       String?
+  goodbyeMessage         String?
+  messageLogEnabled         Boolean  @default(false)
+  messageLogChannelId       String?
+  messageLogIgnoreChannels  Json?
+  activityEnabled            Boolean  @default(false)
+  activityAnnounceChannelId  String?
+  activityMinDailyMessages   Int      @default(10)
+  activityStreakTolerance    Int      @default(1)
+  activityRoles              ActivityRole[]
+  memberActivityDays         MemberActivityDay[]
+  memberStats                MemberStats[]
 }
 
 model AdminRole {
@@ -75,6 +106,51 @@ model ApplicationReviewRole {
 }
 
 model ApplicationAnnounceRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
+}
+
+model SuggestionReviewRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
+}
+
+model BanRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
+}
+
+model KickRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
+}
+
+model MuteRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
+}
+
+model WarnRole {
   id      String @id @default(cuid())
   guildId String
   guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
@@ -128,6 +204,7 @@ model Ticket {
   updatedAt     DateTime     @updatedAt
   messages      TicketMessage[]
   application   Application?
+  reviews       TicketReview[]
 
   @@unique([guildId, reasonId, cycle, number])
   @@index([guildId, status])
@@ -234,4 +311,131 @@ model Application {
   updatedAt   DateTime          @updatedAt
 
   @@index([guildId, status])
+}
+
+enum SuggestionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum VoteValue {
+  UP
+  DOWN
+}
+
+model Suggestion {
+  id          String           @id @default(cuid())
+  guildId     String
+  guild       Guild            @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  authorId    String
+  authorName  String?
+  authorAvatarUrl String?
+  channelId   String
+  messageId   String           @unique
+  title       String
+  description String
+  status      SuggestionStatus @default(PENDING)
+  upvotes     Int              @default(0)
+  downvotes   Int              @default(0)
+  decidedById String?
+  decidedAt   DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  votes       SuggestionVote[]
+
+  @@index([guildId, status])
+  @@index([guildId, authorId])
+}
+
+model SuggestionVote {
+  id           String     @id @default(cuid())
+  suggestionId String
+  suggestion   Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  userId       String
+  value        VoteValue  @default(UP)
+  createdAt    DateTime   @default(now())
+
+  @@unique([suggestionId, userId])
+}
+
+model Warn {
+  id          String   @id @default(cuid())
+  guildId     String
+  guild       Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId      String
+  moderatorId String
+  reason      String
+  revokedAt   DateTime?
+  revokedById String?
+  createdAt   DateTime @default(now())
+
+  @@index([guildId, userId])
+  @@index([guildId])
+}
+
+model TicketReview {
+  id         String   @id @default(cuid())
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  guildId    String
+  guild      Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  reviewerId String
+  staffId    String
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  @@unique([ticketId, staffId])
+  @@index([guildId, staffId])
+  @@index([guildId])
+}
+
+enum ActivityRoleType {
+  MESSAGES
+  STREAK
+}
+
+model ActivityRole {
+  id        String           @id @default(cuid())
+  guildId   String
+  guild     Guild            @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId    String
+  type      ActivityRoleType @default(MESSAGES)
+  threshold Int
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([guildId, type, threshold])
+  @@index([guildId, type])
+}
+
+model MemberActivityDay {
+  id           String   @id @default(cuid())
+  guildId      String
+  guild        Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId       String
+  dayKey       String
+  messageCount Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([guildId, userId, dayKey])
+  @@index([guildId, dayKey])
+}
+
+model MemberStats {
+  id            String   @id @default(cuid())
+  guildId       String
+  guild         Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId        String
+  totalMessages Int      @default(0)
+  currentStreak Int      @default(0)
+  longestStreak Int      @default(0)
+  lastActiveDay String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([guildId, userId])
+  @@index([guildId])
 }

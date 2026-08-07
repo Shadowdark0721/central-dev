@@ -14,6 +14,10 @@ import { ConfigPage } from "./pages/ConfigPage";
 import { TranscriptsPage } from "./pages/TranscriptsPage";
 import { AutorolesPage } from "./pages/AutorolesPage";
 import { PostulacionesPage } from "./pages/PostulacionesPage";
+import { SuggestionsPage } from "./pages/SuggestionsPage";
+import { ModeracionPage } from "./pages/ModeracionPage";
+import { StaffPage } from "./pages/StaffPage";
+import { ActividadPage } from "./pages/ActividadPage";
 
 const PREVIEW_USER: SessionUserDTO = {
   sub: "000000000000000000",
@@ -91,6 +95,10 @@ export default function App() {
           <Route path="transcripts" element={<TranscriptsPage />} />
           <Route path="autoroles" element={<AutorolesPage />} />
           <Route path="postulaciones" element={<PostulacionesPage />} />
+          <Route path="sugerencias" element={<SuggestionsPage />} />
+          <Route path="moderacion" element={<ModeracionPage />} />
+          <Route path="staff" element={<StaffPage />} />
+          <Route path="actividad" element={<ActividadPage />} />
         </Route>
       </Routes>
     </ToastProvider>

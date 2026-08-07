@@ -1,0 +1,503 @@
+import { prisma } from "@central-dev/db";
+import { type GuildMember, type Message } from "discord.js";
+import { getClient } from "../../clientStore.js";
+import { logger } from "../../logger.js";
+
+const FLUSH_INTERVAL_MS = 60_000;
+const STREAK_LOOKBACK_DAYS = 60;
+
+function dayKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function shiftDay(key: string, offset: number): string {
+  const [year, month, day] = key.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  date.setDate(date.getDate() + offset);
+  return dayKey(date);
+}
+
+interface RoleDefault {
+  threshold: number;
+  name: string;
+  color: number;
+}
+
+const MESSAGES_DEFAULTS: RoleDefault[] = [
+  { threshold: 50, name: "Nivel Junior", color: 0x57f287 },
+  { threshold: 150, name: "Nivel Mid", color: 0x3498db },
+  { threshold: 500, name: "Nivel Senior", color: 0x9b59b6 },
+  { threshold: 1000, name: "Nivel Legend", color: 0xf1c40f },
+];
+
+const STREAK_DEFAULTS: RoleDefault[] = [
+  { threshold: 3, name: "Racha 3 dias", color: 0xe67e22 },
+  { threshold: 7, name: "Racha 7 dias", color: 0xe74c3c },
+  { threshold: 14, name: "Racha 14 dias", color: 0x8e44ad },
+  { threshold: 30, name: "Racha 30 dias", color: 0x2ecc71 },
+];
+
+export class ActivityService {
+  private buffer = new Map<string, number>();
+  private enabledCache = new Map<string, { enabled: boolean; checkedAt: number }>();
+  private flushTimer: NodeJS.Timeout | null = null;
+  private dailyTimer: NodeJS.Timeout | null = null;
+
+  private async isEnabled(guildId: string): Promise<boolean> {
+    const cached = this.enabledCache.get(guildId);
+    if (cached && Date.now() - cached.checkedAt < 60_000) {
+      return cached.enabled;
+    }
+    const config = await prisma.guild.findUnique({
+      where: { id: guildId },
+      select: { activityEnabled: true },
+    });
+    const enabled = config?.activityEnabled ?? false;
+    this.enabledCache.set(guildId, { enabled, checkedAt: Date.now() });
+    return enabled;
+  }
+
+  start(): void {
+    if (this.flushTimer) {
+      return;
+    }
+    this.flushTimer = setInterval(() => {
+      void this.flush().catch((err) =>
+        logger.error(err, "Fallo el flush de actividad"),
+      );
+    }, FLUSH_INTERVAL_MS);
+    void this.scheduleDaily();
+  }
+
+  private async scheduleDaily(): Promise<void> {
+    const now = new Date();
+    const target = new Date(now);
+    target.setHours(0, 5, 0, 0);
+    if (target.getTime() <= now.getTime()) {
+      target.setDate(target.getDate() + 1);
+    }
+    const delay = target.getTime() - now.getTime();
+    this.dailyTimer = setTimeout(() => {
+      void this.runDailyJob().catch((err) =>
+        logger.error(err, "Fallo el job diario de actividad"),
+      );
+      void this.scheduleDaily();
+    }, delay);
+  }
+
+  async onMessage(message: Message): Promise<void> {
+    if (!message.guildId || message.author.bot) {
+      return;
+    }
+    if (!(await this.isEnabled(message.guildId))) {
+      return;
+    }
+    const key = `${message.guildId}:${message.author.id}:${dayKey(new Date())}`;
+    this.buffer.set(key, (this.buffer.get(key) ?? 0) + 1);
+  }
+
+  private async flush(): Promise<void> {
+    const entries = [...this.buffer.entries()];
+    this.buffer.clear();
+    if (entries.length === 0) {
+      return;
+    }
+    const totals = new Map<string, number>();
+    for (const [key, count] of entries) {
+      totals.set(key, (totals.get(key) ?? 0) + count);
+    }
+    const grouped = new Map<
+      string,
+      Map<string, { day: string; count: number }[]>
+    >();
+    for (const [key, count] of totals) {
+      const [guildId, userId, day] = key.split(":");
+      if (!guildId || !userId || !day) {
+        continue;
+      }
+      const byUser = grouped.get(guildId) ?? new Map<string, { day: string; count: number }[]>();
+      const list = byUser.get(userId) ?? [];
+      list.push({ day, count });
+      byUser.set(userId, list);
+      grouped.set(guildId, byUser);
+    }
+    for (const [guildId, byUser] of grouped) {
+      const config = await prisma.guild.findUnique({ where: { id: guildId } });
+      if (!config?.activityEnabled) {
+        continue;
+      }
+      for (const [userId, days] of byUser) {
+        let added = 0;
+        for (const entry of days) {
+          await prisma.memberActivityDay
+            .upsert({
+              where: {
+                guildId_userId_dayKey: {
+                  guildId,
+                  userId,
+                  dayKey: entry.day,
+                },
+              },
+              update: { messageCount: { increment: entry.count } },
+              create: {
+                guildId,
+                userId,
+                dayKey: entry.day,
+                messageCount: entry.count,
+              },
+            })
+            .catch(() => undefined);
+          added += entry.count;
+        }
+        const stats = await prisma.memberStats
+          .upsert({
+            where: { guildId_userId: { guildId, userId } },
+            update: {
+              totalMessages: { increment: added },
+              lastActiveDay: dayKey(new Date()),
+            },
+            create: {
+              guildId,
+              userId,
+              totalMessages: added,
+              lastActiveDay: dayKey(new Date()),
+            },
+          })
+          .catch(() => null);
+        if (stats) {
+          await this.checkMessagesRoles(guildId, userId, stats.totalMessages);
+        }
+      }
+    }
+  }
+
+  private async checkMessagesRoles(
+    guildId: string,
+    userId: string,
+    total: number,
+  ): Promise<void> {
+    const roles = await prisma.activityRole.findMany({
+      where: { guildId, type: "MESSAGES" },
+      orderBy: { threshold: "asc" },
+    });
+    if (roles.length === 0) {
+      return;
+    }
+    const client = getClient();
+    const guild = await client.guilds.fetch(guildId).catch(() => null);
+    if (!guild) {
+      return;
+    }
+    const member = await guild.members.fetch(userId).catch(() => null);
+    if (!member) {
+      return;
+    }
+    for (const role of roles) {
+      if (total >= role.threshold && !member.roles.cache.has(role.roleId)) {
+        await member.roles.add(role.roleId).catch(() => undefined);
+        await prisma.auditLog
+          .create({
+            data: {
+              guildId,
+              action: "ACTIVITY_ROLE_ASSIGNED",
+              targetType: "USER",
+              targetId: userId,
+              details: { roleId: role.roleId, type: role.type, threshold: role.threshold },
+            },
+          })
+          .catch(() => undefined);
+        await this.announce(guildId, member, role.roleId, "MESSAGES");
+      }
+    }
+  }
+
+  private async announce(
+    guildId: string,
+    member: GuildMember,
+    roleId: string,
+    type: "MESSAGES" | "STREAK",
+  ): Promise<void> {
+    const config = await prisma.guild.findUnique({ where: { id: guildId } });
+    if (!config?.activityAnnounceChannelId) {
+      return;
+    }
+    const guild = member.guild;
+    const channel = await guild.channels
+      .fetch(config.activityAnnounceChannelId)
+      .catch(() => null);
+    if (!channel?.isTextBased()) {
+      return;
+    }
+    await channel
+      .send({
+        content:
+          type === "MESSAGES"
+            ? `<@${member.id}> desbloqueo el rol <@&${roleId}> por mensajes.`
+            : `<@${member.id}> desbloqueo el rol <@&${roleId}> por racha de actividad.`,
+        allowedMentions: { users: [member.id] },
+      })
+      .catch(() => undefined);
+  }
+
+  async computeStreak(
+    guildId: string,
+    userId: string,
+    minDaily: number,
+    tolerance: number,
+  ): Promise<{ streak: number; lastActive: string | null }> {
+    const rows = await prisma.memberActivityDay.findMany({
+      where: { guildId, userId },
+      select: { dayKey: true, messageCount: true },
+    });
+    if (rows.length === 0) {
+      return { streak: 0, lastActive: null };
+    }
+    const active = new Set(
+      rows
+        .filter((row) => row.messageCount >= minDaily)
+        .map((row) => row.dayKey),
+    );
+    let lastActive: string | null = null;
+    for (const row of rows) {
+      if (row.messageCount >= minDaily && (!lastActive || row.dayKey > lastActive)) {
+        lastActive = row.dayKey;
+      }
+    }
+    let streak = 0;
+    let gap = 0;
+    let cursor = dayKey(new Date());
+    for (let i = 0; i < STREAK_LOOKBACK_DAYS; i += 1) {
+      if (active.has(cursor)) {
+        streak += 1;
+        gap = 0;
+      } else {
+        gap += 1;
+        if (gap > tolerance) {
+          break;
+        }
+      }
+      cursor = shiftDay(cursor, -1);
+    }
+    return { streak, lastActive };
+  }
+
+  private async checkStreakRoles(
+    guildId: string,
+    userId: string,
+    currentStreak: number,
+  ): Promise<void> {
+    const roles = await prisma.activityRole.findMany({
+      where: { guildId, type: "STREAK" },
+      orderBy: { threshold: "asc" },
+    });
+    if (roles.length === 0) {
+      return;
+    }
+    const client = getClient();
+    const guild = await client.guilds.fetch(guildId).catch(() => null);
+    if (!guild) {
+      return;
+    }
+    const member = await guild.members.fetch(userId).catch(() => null);
+    if (!member) {
+      return;
+    }
+    for (const role of roles) {
+      const hasRole = member.roles.cache.has(role.roleId);
+      if (currentStreak >= role.threshold && !hasRole) {
+        await member.roles.add(role.roleId).catch(() => undefined);
+        await prisma.auditLog
+          .create({
+            data: {
+              guildId,
+              action: "ACTIVITY_ROLE_ASSIGNED",
+              targetType: "USER",
+              targetId: userId,
+              details: { roleId: role.roleId, type: "STREAK", threshold: role.threshold },
+            },
+          })
+          .catch(() => undefined);
+        await this.announce(guildId, member, role.roleId, "STREAK");
+      } else if (currentStreak < role.threshold && hasRole) {
+        await member.roles.remove(role.roleId).catch(() => undefined);
+        await prisma.auditLog
+          .create({
+            data: {
+              guildId,
+              action: "ACTIVITY_ROLE_REMOVED",
+              targetType: "USER",
+              targetId: userId,
+              details: { roleId: role.roleId, type: "STREAK", threshold: role.threshold },
+            },
+          })
+          .catch(() => undefined);
+      }
+    }
+  }
+
+  async runDailyJob(): Promise<void> {
+    const guilds = await prisma.guild.findMany({
+      where: { activityEnabled: true },
+      select: { id: true, activityMinDailyMessages: true, activityStreakTolerance: true },
+    });
+    for (const guild of guilds) {
+      const minDaily = guild.activityMinDailyMessages || 10;
+      const tolerance = guild.activityStreakTolerance || 1;
+      const stats = await prisma.memberStats.findMany({
+        where: { guildId: guild.id },
+        select: { userId: true, longestStreak: true, lastActiveDay: true },
+      });
+      for (const stat of stats) {
+        const { streak, lastActive } = await this.computeStreak(
+          guild.id,
+          stat.userId,
+          minDaily,
+          tolerance,
+        );
+        const longest = Math.max(stat.longestStreak, streak);
+        await prisma.memberStats
+          .update({
+            where: { guildId_userId: { guildId: guild.id, userId: stat.userId } },
+            data: {
+              currentStreak: streak,
+              longestStreak: longest,
+              lastActiveDay: lastActive ?? stat.lastActiveDay,
+            },
+          })
+          .catch(() => undefined);
+        await this.checkStreakRoles(guild.id, stat.userId, streak);
+      }
+    }
+  }
+
+  async myStats(
+    guildId: string,
+    userId: string,
+  ): Promise<{
+    totalMessages: number;
+    currentStreak: number;
+    longestStreak: number;
+    lastActiveDay: string | null;
+    nextMessagesRole: { roleId: string; threshold: number } | null;
+    nextStreakRole: { roleId: string; threshold: number } | null;
+  }> {
+    const stats = await prisma.memberStats.findUnique({
+      where: { guildId_userId: { guildId, userId } },
+    });
+    const [messagesRoles, streakRoles] = await Promise.all([
+      prisma.activityRole.findMany({
+        where: { guildId, type: "MESSAGES" },
+        orderBy: { threshold: "asc" },
+      }),
+      prisma.activityRole.findMany({
+        where: { guildId, type: "STREAK" },
+        orderBy: { threshold: "asc" },
+      }),
+    ]);
+    const total = stats?.totalMessages ?? 0;
+    const currentStreak = stats?.currentStreak ?? 0;
+    const nextMessagesRole =
+      messagesRoles.find((role) => role.threshold > total) ?? null;
+    const nextStreakRole =
+      streakRoles.find((role) => role.threshold > currentStreak) ?? null;
+    return {
+      totalMessages: total,
+      currentStreak,
+      longestStreak: stats?.longestStreak ?? 0,
+      lastActiveDay: stats?.lastActiveDay ?? null,
+      nextMessagesRole: nextMessagesRole
+        ? { roleId: nextMessagesRole.roleId, threshold: nextMessagesRole.threshold }
+        : null,
+      nextStreakRole: nextStreakRole
+        ? { roleId: nextStreakRole.roleId, threshold: nextStreakRole.threshold }
+        : null,
+    };
+  }
+
+  async runSetup(
+    guildId: string,
+  ): Promise<{
+    ok: boolean;
+    reason?: string;
+    created: string[];
+    existing: string[];
+    registered: number;
+    assigned: number;
+  }> {
+    const client = getClient();
+    const guild = await client.guilds.fetch(guildId).catch(() => null);
+    if (!guild) {
+      return { ok: false, reason: "No tengo acceso al servidor", created: [], existing: [], registered: 0, assigned: 0 };
+    }
+    await guild.roles.fetch().catch(() => undefined);
+    const created: string[] = [];
+    const existing: string[] = [];
+    const register = async (
+      type: "MESSAGES" | "STREAK",
+      defaults: RoleDefault[],
+    ): Promise<number> => {
+      let registered = 0;
+      for (const item of defaults) {
+        let role = guild.roles.cache.find((candidate) => candidate.name === item.name);
+        if (!role) {
+          role = await guild.roles.create({
+            name: item.name,
+            color: item.color,
+            reason: "Setup de actividad",
+          });
+          created.push(role.name);
+        } else {
+          existing.push(role.name);
+        }
+        await prisma.activityRole.upsert({
+          where: { guildId_type_threshold: { guildId, type, threshold: item.threshold } },
+          update: { roleId: role.id },
+          create: { guildId, roleId: role.id, type, threshold: item.threshold },
+        });
+        registered += 1;
+      }
+      return registered;
+    };
+    const registeredMessages = await register("MESSAGES", MESSAGES_DEFAULTS);
+    const registeredStreak = await register("STREAK", STREAK_DEFAULTS);
+
+    let assigned = 0;
+    const messagesRoles = await prisma.activityRole.findMany({
+      where: { guildId, type: "MESSAGES" },
+    });
+    if (messagesRoles.length > 0) {
+      const membersWithStats = await prisma.memberStats.findMany({
+        where: { guildId },
+        select: { userId: true, totalMessages: true },
+      });
+      for (const stat of membersWithStats) {
+        const member = await guild.members.fetch(stat.userId).catch(() => null);
+        if (!member) {
+          continue;
+        }
+        for (const role of messagesRoles) {
+          if (
+            stat.totalMessages >= role.threshold &&
+            !member.roles.cache.has(role.roleId)
+          ) {
+            await member.roles.add(role.roleId).catch(() => undefined);
+            assigned += 1;
+          }
+        }
+      }
+    }
+    await prisma.guild
+      .update({ where: { id: guildId }, data: { activityEnabled: true } })
+      .catch(() => undefined);
+    return {
+      ok: true,
+      created,
+      existing,
+      registered: registeredMessages + registeredStreak,
+      assigned,
+    };
+  }
+}

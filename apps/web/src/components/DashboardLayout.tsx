@@ -15,6 +15,13 @@ const MODULES_NAV = [
   { to: "autoroles", label: "Autoroles", end: false, key: "autoroles" },
 ] as const;
 
+const COMMUNITY_NAV = [
+  { to: "sugerencias", label: "Sugerencias", end: false, key: "sugerencias" },
+  { to: "moderacion", label: "Moderacion", end: false, key: "moderacion" },
+  { to: "staff", label: "Staff", end: false, key: "staff" },
+  { to: "actividad", label: "Actividad", end: false, key: "actividad" },
+] as const;
+
 export function DashboardLayout({ user }: { user: SessionUserDTO }) {
   const { guildId } = useParams<{ guildId: string }>();
   const guild = user.guilds.find((g) => g.id === guildId);
@@ -75,6 +82,7 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
         <nav className="app-stack" style={{ flex: 1, gap: 18 }}>
           <NavSection label="Tickets" items={TICKETS_NAV} />
           <NavSection label="Modulos" items={MODULES_NAV} />
+          <NavSection label="Comunidad" items={COMMUNITY_NAV} />
         </nav>
 
         <div className="discord-user-panel">
