@@ -15,6 +15,11 @@ const REVIEW_CONTEXT_NAMES = new Set([
   "Convertir a postulacion",
 ]);
 
+const SUGGESTION_REVIEW_CONTEXT_NAMES = new Set([
+  "Aprobar sugerencia",
+  "Rechazar sugerencia",
+]);
+
 type CommandPermission = {
   id: string;
   type: ApplicationCommandPermissionType;
@@ -48,9 +53,10 @@ export async function syncApplicationCommandPermissions(
     Routes.applicationGuildCommands(config.clientId, guildId),
   )) as Array<{ id: string; name: string }>;
 
-  const [reviewRoles, announceRoles] = await Promise.all([
+  const [reviewRoles, announceRoles, suggestionReviewRoles] = await Promise.all([
     prisma.applicationReviewRole.findMany({ where: { guildId } }),
     prisma.applicationAnnounceRole.findMany({ where: { guildId } }),
+    prisma.suggestionReviewRole.findMany({ where: { guildId } }),
   ]);
 
   const ownerPerms: CommandPermission[] = OWNER_DISCORD_USER_IDS.map(
@@ -84,6 +90,15 @@ export async function syncApplicationCommandPermissions(
     })),
   ]);
 
+  const suggestionReviewPerms = uniquePermissions([
+    ...ownerPerms,
+    ...suggestionReviewRoles.map((role) => ({
+      id: role.roleId,
+      type: ApplicationCommandPermissionType.Role,
+      permission: true,
+    })),
+  ]);
+
   const userRest = new REST({ authPrefix: "Bearer" }).setToken(
     userAccessToken,
   );
@@ -95,6 +110,8 @@ export async function syncApplicationCommandPermissions(
       permissions = slashPerms;
     } else if (REVIEW_CONTEXT_NAMES.has(command.name)) {
       permissions = reviewPerms;
+    } else if (SUGGESTION_REVIEW_CONTEXT_NAMES.has(command.name)) {
+      permissions = suggestionReviewPerms;
     }
     if (!permissions) {
       continue;

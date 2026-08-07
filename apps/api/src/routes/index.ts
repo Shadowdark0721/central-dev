@@ -13,6 +13,7 @@ import { suggestionRoutes } from "./suggestions.js";
 import { moderationRoutes } from "./moderation.js";
 import { reviewRoutes } from "./reviews.js";
 import { activityRoutes } from "./activity.js";
+import { auditRoutes } from "./audit.js";
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/health", async () => ({ status: "ok" }));
@@ -33,6 +34,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       await moderationRoutes(instance);
       await reviewRoutes(instance);
       await activityRoutes(instance);
+      await auditRoutes(instance);
     },
     { prefix: "/api" },
   );

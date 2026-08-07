@@ -552,28 +552,31 @@ export class ModerationService {
     await interaction.editReply({ content: result.message });
   }
 
-  buildActionMenu(targetId: string): ActionRowBuilder<ButtonBuilder> {
-    return new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`mod-action:ban:${targetId}`)
-        .setLabel("Banear")
-        .setEmoji("🔨")
-        .setStyle(ButtonStyle.Danger),
-      new ButtonBuilder()
-        .setCustomId(`mod-action:kick:${targetId}`)
-        .setLabel("Expulsar")
-        .setEmoji("👢")
-        .setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder()
-        .setCustomId(`mod-action:mute:${targetId}`)
-        .setLabel("Silenciar")
-        .setEmoji("🔇")
-        .setStyle(ButtonStyle.Primary),
-      new ButtonBuilder()
-        .setCustomId(`mod-action:warn:${targetId}`)
-        .setLabel("Advertir")
-        .setEmoji("⚠️")
-        .setStyle(ButtonStyle.Secondary),
-    );
+  buildActionMenu(
+    targetId: string,
+    allowed: ModerationAction[],
+  ): ActionRowBuilder<ButtonBuilder> {
+    const buttons: ButtonBuilder[] = [];
+    const add = (
+      action: ModerationAction,
+      label: string,
+      emoji: string,
+      style: ButtonStyle,
+    ) => {
+      if (allowed.includes(action)) {
+        buttons.push(
+          new ButtonBuilder()
+            .setCustomId(`mod-action:${action}:${targetId}`)
+            .setLabel(label)
+            .setEmoji(emoji)
+            .setStyle(style),
+        );
+      }
+    };
+    add("ban", "Banear", "🔨", ButtonStyle.Danger);
+    add("kick", "Expulsar", "👢", ButtonStyle.Secondary);
+    add("mute", "Silenciar", "🔇", ButtonStyle.Primary);
+    add("warn", "Advertir", "⚠️", ButtonStyle.Secondary);
+    return new ActionRowBuilder<ButtonBuilder>().addComponents(...buttons);
   }
 }

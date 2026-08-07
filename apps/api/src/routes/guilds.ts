@@ -46,6 +46,12 @@ async function loadConfig(guildId: string) {
     Array.isArray(guild.messageLogIgnoreChannels)
       ? (guild.messageLogIgnoreChannels as string[])
       : null;
+  const activityIgnoreChannels =
+    guild.activityIgnoreChannels &&
+    typeof guild.activityIgnoreChannels === "object" &&
+    Array.isArray(guild.activityIgnoreChannels)
+      ? (guild.activityIgnoreChannels as string[])
+      : null;
   return {
     ...guild,
     applicationAcceptImageUrl: images.accept,
@@ -72,6 +78,7 @@ async function loadConfig(guildId: string) {
       guild.moderationRateLimits,
     ) as ModerationRateLimits,
     messageLogIgnoreChannels: ignoreChannels,
+    activityIgnoreChannels,
   };
 }
 
@@ -199,6 +206,12 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
               ? Prisma.DbNull
               : updateData.messageLogIgnoreChannels;
         }
+        if ("activityIgnoreChannels" in updateData) {
+          updateData.activityIgnoreChannels =
+            updateData.activityIgnoreChannels === null
+              ? Prisma.DbNull
+              : updateData.activityIgnoreChannels;
+        }
         if ("moderationRateLimits" in updateData) {
           updateData.moderationRateLimits =
             updateData.moderationRateLimits === null
@@ -210,6 +223,19 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
           data: updateData,
         });
       }
+
+      await prisma.auditLog
+        .create({
+          data: {
+            guildId,
+            actorId: request.session?.sub ?? null,
+            action: "CONFIG_UPDATED",
+            targetType: "GUILD",
+            targetId: guildId,
+            details: { fields: Object.keys(data) },
+          },
+        })
+        .catch(() => undefined);
 
       const shouldApplyPermissions =
         Boolean(adminRoleIds) ||
@@ -233,7 +259,11 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
         }
       }
 
-      if (applicationReviewRoleIds || applicationAnnounceRoleIds) {
+      if (
+        applicationReviewRoleIds ||
+        applicationAnnounceRoleIds ||
+        suggestionReviewRoleIds
+      ) {
         const accessToken = getDiscordAccessToken(request.session?.sub ?? "");
         if (accessToken) {
           try {
@@ -247,19 +277,19 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
             if (!sync.ok) {
               request.log.warn(
                 { guildId, reason: sync.reason },
-                "Config guardada pero no se sincronizaron permisos de comandos de postulacion",
+                "Config guardada pero no se sincronizaron permisos de comandos de postulacion/sugerencias",
               );
             }
           } catch (err) {
             request.log.warn(
               { err, guildId },
-              "Config guardada pero fallo el sync de comandos de postulacion",
+              "Config guardada pero fallo el sync de comandos de postulacion/sugerencias",
             );
           }
         } else {
           request.log.warn(
             { guildId },
-            "Sin token OAuth fresco: vuelve a iniciar sesion para sincronizar quien ve los comandos de postulacion",
+            "Sin token OAuth fresco: vuelve a iniciar sesion para sincronizar quien ve los comandos de postulacion/sugerencias",
           );
         }
       }

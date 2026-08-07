@@ -11,6 +11,13 @@ export class RateLimiterService {
     const now = Date.now();
     const bucket = this.buckets.get(key);
     if (!bucket || bucket.resetAt <= now) {
+      if (this.buckets.size >= 256) {
+        for (const [bucketKey, existing] of this.buckets) {
+          if (existing.resetAt <= now) {
+            this.buckets.delete(bucketKey);
+          }
+        }
+      }
       this.buckets.set(key, { count: 1, resetAt: now + windowMs });
       return { ok: true };
     }

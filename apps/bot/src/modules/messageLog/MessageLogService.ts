@@ -7,13 +7,28 @@ import {
 } from "discord.js";
 import { DANGER_COLOR, EMBED_COLOR } from "@central-dev/shared";
 import { getClient } from "../../clientStore.js";
+import { sweepExpiredNumbers } from "../../util/expiry.js";
 
 function truncate(value: string, max = 1024): string {
   if (value.length <= max) return value;
   return `${value.slice(0, max - 3)}...`;
 }
 
+const CHANNEL_COOLDOWN_MS = 2000;
+
 export class MessageLogService {
+  private lastLogAt = new Map<string, number>();
+
+  private throttled(channelId: string): boolean {
+    const last = this.lastLogAt.get(channelId) ?? 0;
+    if (Date.now() - last < CHANNEL_COOLDOWN_MS) {
+      return true;
+    }
+    this.lastLogAt.set(channelId, Date.now());
+    sweepExpiredNumbers(this.lastLogAt, CHANNEL_COOLDOWN_MS);
+    return false;
+  }
+
   private async loadConfig(guildId: string) {
     return prisma.guild.upsert({
       where: { id: guildId },
@@ -48,11 +63,15 @@ export class MessageLogService {
 
   private async logEmbed(
     guildId: string,
+    channelId: string,
     embed: EmbedBuilder,
     action: string,
     targetId: string,
     details: Record<string, unknown>,
   ): Promise<void> {
+    if (this.throttled(channelId)) {
+      return;
+    }
     const config = await this.loadConfig(guildId);
     if (!config.messageLogChannelId) {
       return;
@@ -125,6 +144,7 @@ export class MessageLogService {
     }
     await this.logEmbed(
       newMessage.guildId,
+      newMessage.channelId,
       embed,
       "MESSAGE_EDITED",
       newMessage.id ?? "",
@@ -178,6 +198,7 @@ export class MessageLogService {
     }
     await this.logEmbed(
       message.guildId,
+      message.channelId,
       embed,
       "MESSAGE_DELETED",
       message.id ?? "",
@@ -218,6 +239,7 @@ export class MessageLogService {
       .setTimestamp(new Date());
     await this.logEmbed(
       first.guildId,
+      first.channelId,
       embed,
       "MESSAGE_BULK_DELETED",
       first.channelId,

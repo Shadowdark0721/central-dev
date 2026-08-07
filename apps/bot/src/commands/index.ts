@@ -15,7 +15,11 @@ import {
   applicationContextMenus,
   type ApplicationContextMenuHandler,
 } from "./application.js";
-import { suggestionCommands } from "./suggestions.js";
+import {
+  suggestionCommands,
+  suggestionContextMenus,
+  type SuggestionContextMenuHandler,
+} from "./suggestions.js";
 import {
   moderationCommands,
   moderationContextMenus,
@@ -32,7 +36,8 @@ export interface CommandHandler {
 export type ContextMenuHandler =
   | TicketContextMenuHandler
   | ApplicationContextMenuHandler
-  | ModerationContextMenuHandler;
+  | ModerationContextMenuHandler
+  | SuggestionContextMenuHandler;
 
 export const commands = new Map<string, CommandHandler>();
 
@@ -52,4 +57,5 @@ export const contextMenuCommands: ContextMenuHandler[] = [
   ...ticketContextMenus,
   ...applicationContextMenus,
   ...moderationContextMenus,
+  ...suggestionContextMenus,
 ];

@@ -165,6 +165,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
         reason?: string;
         panelUpdated?: boolean;
         transcriptUpdated?: boolean;
+        logsUpdated?: boolean;
         ticketsFixed?: number;
       }>(`/api/guilds/${guildId}/permissions/apply`);
       if (!result.ok) {
@@ -173,7 +174,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
       }
       toast.success(
         "Permisos aplicados",
-        `Panel: ${result.panelUpdated ? "ok" : "sin canal"}, transcripciones: ${result.transcriptUpdated ? "ok" : "sin canal"}, tickets: ${result.ticketsFixed ?? 0}.`,
+        `Panel: ${result.panelUpdated ? "ok" : "sin canal"}, transcripciones: ${result.transcriptUpdated ? "ok" : "sin canal"}, logs: ${result.logsUpdated ? "ok" : "sin canal"}, tickets: ${result.ticketsFixed ?? 0}.`,
       );
     } catch (err) {
       toast.error("No se pudieron aplicar permisos", String((err as Error).message));
@@ -193,6 +194,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
           panelName: string;
           transcriptName: string;
           ticketNameTemplate: string | null;
+          suggestionPanelName?: string;
           capturedAt: string;
         };
       }>(`/api/guilds/${guildId}/channels/capture-style`);
@@ -204,7 +206,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
       setConfig(updated);
       toast.success(
         "Estilo de canales guardado",
-        `Panel: #${result.style?.panelName ?? "?"}, transcripciones: #${result.style?.transcriptName ?? "?"}${result.style?.ticketNameTemplate ? `, tickets: ${result.style.ticketNameTemplate}` : " (abre un ticket y vuelve a capturar para el template)"}.`,
+        `Panel: #${result.style?.panelName ?? "?"}, transcripciones: #${result.style?.transcriptName ?? "?"}${result.style?.ticketNameTemplate ? `, tickets: ${result.style.ticketNameTemplate}` : " (abre un ticket y vuelve a capturar para el template)"}${result.style?.suggestionPanelName ? `, sugerencias: #${result.style.suggestionPanelName}` : ""}.`,
       );
     } catch (err) {
       toast.error("No se pudo guardar el estilo", String((err as Error).message));
@@ -229,9 +231,11 @@ function GeneralTab({ guildId }: { guildId: string }) {
         reasonsSeeded?: number;
         panelChannelId?: string;
         transcriptChannelId?: string;
+        logsChannelId?: string;
         categoryAction?: string;
         panelAction?: string;
         transcriptAction?: string;
+        logsAction?: string;
       }>(`/api/guilds/${guildId}/setup`);
       if (!result.ok) {
         toast.error("No se pudo configurar", String(result.reason ?? "desconocido"));
@@ -241,7 +245,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
       setConfig(updated);
       toast.success(
         "Setup listo",
-        `Categoria ${result.categoryAction === "created" ? "creada" : "reusada"}; panel ${describeChannelAction(result.panelAction)}; transcripciones ${describeChannelAction(result.transcriptAction)}.`,
+        `Categoria ${result.categoryAction === "created" ? "creada" : "reusada"}; panel ${describeChannelAction(result.panelAction)}; transcripciones ${describeChannelAction(result.transcriptAction)}; logs ${describeChannelAction(result.logsAction)}.`,
       );
     } catch (err) {
       toast.error("No se pudo configurar", String((err as Error).message));
@@ -713,7 +717,7 @@ function ComunidadTab({ guildId }: { guildId: string }) {
     <div className="app-stack">
       <Card
         title="Bienvenida y despedida"
-        subtitle={`Mensajes cuando alguien entra o sale del servidor. Placeholders: ${templatePlaceholders.join(" ")}. Nota: el mensaje de bienvenida se comparte con el del ticket.`}
+        subtitle={`Mensajes cuando alguien entra o sale del servidor. Placeholders: ${templatePlaceholders.join(" ")}.`}
         actions={
           <Button variant="primary" onClick={save} loading={busy}>
             Guardar configuracion
@@ -768,11 +772,14 @@ function ComunidadTab({ guildId }: { guildId: string }) {
             />
           </Field>
         </div>
-        <Field label="Mensaje de bienvenida" hint="Se usa tanto para el servidor como para el ticket (campo compartido).">
+        <Field label="Mensaje de bienvenida del servidor" hint="Solo se usa para quien entra al servidor. El del ticket se configura en General.">
           <TextArea
-            value={config.welcomeMessage ?? ""}
+            value={config.welcomeServerMessage ?? ""}
             onChange={(event) =>
-              setConfig({ ...config, welcomeMessage: event.target.value || null })
+              setConfig({
+                ...config,
+                welcomeServerMessage: event.target.value || null,
+              })
             }
           />
         </Field>

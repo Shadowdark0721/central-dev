@@ -26,6 +26,10 @@ function previewResources(): PreviewChannels {
       { id: "1000002", name: "Tickets", type: "category" },
       { id: "1000003", name: "Staff", type: "category" },
       { id: "2000000", name: "abrir-ticket", type: "text", parentId: "1000002", parentName: "Tickets" },
+      { id: "1111117", name: "sugerir", type: "text", parentId: "1000004", parentName: "Sugerencias" },
+      { id: "1111116", name: "sugerencias", type: "text", parentId: "1000004", parentName: "Sugerencias" },
+      { id: "1111118", name: "revision-sugerencias", type: "text", parentId: "1000004", parentName: "Sugerencias" },
+      { id: "1000004", name: "Sugerencias", type: "category" },
       { id: "2000001", name: "cerrar-ticket", type: "text", parentId: "1000002", parentName: "Tickets" },
       { id: "2000002", name: "transcripciones", type: "text", parentId: "1000003", parentName: "Staff" },
       { id: "3000000", name: "logs", type: "forum" },
@@ -81,8 +85,14 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
       applicationReviewRoleIds: ["r-mod"],
       applicationAnnounceRoleIds: ["r-admin"],
       welcomeMessage: "Bienvenido, un staff te atendera pronto.",
+      welcomeServerMessage: "Bienvenido {userMention} a {server}!",
       closeMessage: "Tu ticket fue cerrado.",
       suggestionChannelId: "1111112",
+      suggestionPanelChannelId: "1111117",
+      suggestionPanelMessageId: "msg-sug",
+      suggestionReviewChannelId: "1111118",
+      suggestionDmEnabled: false,
+      suggestionReviewEnabled: true,
       suggestionReviewRoleIds: ["r-mod", "r-admin"],
       moderationEnabled: true,
       moderationLogChannelId: "3000000",
@@ -107,6 +117,8 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
       activityAnnounceChannelId: "1111113",
       activityMinDailyMessages: 10,
       activityStreakTolerance: 1,
+      activityIgnoreChannels: null,
+      activityWeeklyEnabled: true,
     };
   }
   const applicationsMatch = path.match(/^\/api\/guilds\/[^/]+\/applications$/);
@@ -193,8 +205,11 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
   if (path.match(/^\/api\/guilds\/[^/]+\/resources$/)) {
     return r;
   }
+  if (path.match(/^\/api\/guilds\/[^/]+\/autorole\/apply-all$/)) {
+    return { ok: true, assigned: 12, bots: 3 };
+  }
   if (path.match(/^\/api\/guilds\/[^/]+\/autorole$/)) {
-    return { guildId, enabled: true, roleId: "r-staff" };
+    return { guildId, enabled: true, roleId: "r-staff", applyToBots: true, botRoleId: "r-bot" };
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/reaction-messages$/)) {
     return [
@@ -346,6 +361,9 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
   if (path.match(/^\/api\/guilds\/[^/]+\/suggestions\/leaderboard$/)) {
     return { items: [], total: 0 };
   }
+  if (path.match(/^\/api\/guilds\/[^/]+\/suggestions\/setup$/)) {
+    return { ok: true, categoryId: "1000004", panelChannelId: "1111117", channelId: "1111116", reviewChannelId: "1111118", messageId: "msg-sug", categoryAction: "created", panelAction: "created", channelAction: "created", reviewChannelAction: "created", messageAction: "created" };
+  }
   const suggestionDecide = path.match(/^\/api\/guilds\/[^/]+\/suggestions\/[^/]+\/decide$/);
   if (suggestionDecide) {
     return { id: "s-1", status: "APPROVED" };
@@ -353,10 +371,11 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
   if (path.match(/^\/api\/guilds\/[^/]+\/suggestions$/)) {
     return {
       items: [
+        { id: "s-3", guildId, authorId: "333333333333333333", authorName: "Carol", authorAvatarUrl: null, title: "Evento mensual de la comunidad", description: "Un evento mensual con premios para motivar la participacion.", status: "IN_REVIEW", upvotes: 0, downvotes: 0, decidedById: null, decidedAt: null, createdAt: new Date().toISOString() },
         { id: "s-1", guildId, authorId: "111111111111111111", authorName: "Alice", authorAvatarUrl: null, title: "Mas canales de voz", description: "Seria bueno tener salas de voz para trabajar en equipo.", status: "PENDING", upvotes: 12, downvotes: 2, decidedById: null, decidedAt: null, createdAt: new Date().toISOString() },
         { id: "s-2", guildId, authorId: "222222222222222222", authorName: "Bob", authorAvatarUrl: null, title: "Bot de actividad", description: "Roles por mensajes y rachas para motivar al server.", status: "APPROVED", upvotes: 21, downvotes: 1, decidedById: "r-mod", decidedAt: new Date().toISOString(), createdAt: new Date().toISOString() },
       ],
-      total: 2,
+      total: 3,
     };
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/warnings$/)) {
@@ -380,11 +399,20 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
       ],
     };
   }
+  if (path.match(/^\/api\/guilds\/[^/]+\/activity\/weekly$/)) {
+    return { ok: true, announced: 1 };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/activity\/recalc$/)) {
+    return { ok: true };
+  }
   const activityRole = path.match(/^\/api\/guilds\/[^/]+\/activity\/roles\/[^/]+$/);
   if (activityRole && (method === "PUT" || method === "DELETE")) {
     return { ok: true };
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/activity\/roles$/)) {
+    if (method === "POST") {
+      return { id: "ar-new", guildId, roleId: "r-vip", roleName: null, roleColor: null, type: "MESSAGES", threshold: 250 };
+    }
     return [
       { id: "ar-1", guildId, roleId: "r-junior", roleName: null, roleColor: null, type: "MESSAGES", threshold: 50 },
       { id: "ar-2", guildId, roleId: "r-mid", roleName: null, roleColor: null, type: "MESSAGES", threshold: 150 },
@@ -392,11 +420,45 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
     ];
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/activity\/setup$/)) {
-    return { ok: true, created: ["Nivel Junior"], existing: ["Nivel Mid"], registered: 8, assigned: 3 };
+    return { ok: true, created: ["Nivel Junior"], existing: ["Nivel Mid"], registered: 8, assigned: 3, announceChannelId: "1111113" };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/audit$/)) {
+    return {
+      items: [
+        { id: "a-1", guildId, actorId: "111111111111111111", action: "CONFIG_UPDATED", targetType: "GUILD", targetId: guildId, details: { fields: ["suggestionChannelId", "suggestionReviewEnabled", "moderationEnabled", "activityWeeklyEnabled"] }, createdAt: new Date().toISOString() },
+        { id: "a-2", guildId, actorId: "999999999999999999", action: "MOD_WARN", targetType: "USER", targetId: "222222222222222222", details: { reason: "Spam de invitaciones" }, createdAt: new Date(Date.now() - 3600_000).toISOString() },
+        { id: "a-3", guildId, actorId: "999999999999999999", action: "SUGGESTION_APPROVED", targetType: "SUGGESTION", targetId: "s-1", details: null, createdAt: new Date(Date.now() - 7200_000).toISOString() },
+        { id: "a-4", guildId, actorId: null, action: "ACTIVITY_ROLE_ASSIGNED", targetType: "USER", targetId: "555555555555555555", details: { roleId: "r-junior", type: "MESSAGES", threshold: 50 }, createdAt: new Date(Date.now() - 86400_000).toISOString() },
+        { id: "a-5", guildId, actorId: "111111111111111111", action: "ACTIVITY_WEEKLY_ANNOUNCED", targetType: "GUILD", targetId: guildId, details: null, createdAt: new Date(Date.now() - 172800_000).toISOString() },
+        { id: "a-6", guildId, actorId: null, action: "ROLE_AUTO_ASSIGN_ALL", targetType: "GUILD", targetId: guildId, details: { assigned: 12, bots: 3 }, createdAt: new Date(Date.now() - 259200_000).toISOString() },
+      ],
+      total: 6,
+      page: 1,
+      pageSize: 20,
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/activity\/streaks$/)) {
+    return {
+      items: [
+        { userId: "222222222222222222", userName: null, userAvatarUrl: null, totalMessages: 180, currentStreak: 12, longestStreak: 21, rank: 1 },
+        { userId: "111111111111111111", userName: null, userAvatarUrl: null, totalMessages: 520, currentStreak: 9, longestStreak: 14, rank: 2 },
+        { userId: "333333333333333333", userName: null, userAvatarUrl: null, totalMessages: 190, currentStreak: 3, longestStreak: 6, rank: 3 },
+      ],
+      total: 3,
+    };
   }
   const activityProfile = path.match(/^\/api\/guilds\/[^/]+\/activity\/[^/]+$/);
   if (activityProfile) {
-    return { userId: "111111111111111111", userName: null, userAvatarUrl: null, totalMessages: 520, currentStreak: 9, longestStreak: 14, lastActiveDay: new Date().toISOString().slice(0, 10), nextMessagesRole: 1000, nextStreakRole: 14 };
+    return { userId: "111111111111111111", userName: null, userAvatarUrl: null, totalMessages: 520, currentStreak: 9, longestStreak: 14, lastActiveDay: new Date().toISOString().slice(0, 10), nextMessagesRole: 1000, nextStreakRole: 14, messagesRoles: [
+      { roleId: "r-junior", threshold: 50, reached: true },
+      { roleId: "r-mid", threshold: 150, reached: true },
+      { roleId: "r-senior", threshold: 500, reached: true },
+      { roleId: "r-legend", threshold: 1000, reached: false },
+    ], streakRoles: [
+      { roleId: "r-streak3", threshold: 3, reached: true },
+      { roleId: "r-streak7", threshold: 7, reached: true },
+      { roleId: "r-streak14", threshold: 14, reached: false },
+    ] };
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/activity$/)) {
     return {

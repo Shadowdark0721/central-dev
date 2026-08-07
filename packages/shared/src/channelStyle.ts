@@ -15,5 +15,15 @@ export interface GuildChannelStyle {
   transcriptOverwrites: ChannelOverwriteSnapshot[];
   ticketNameTemplate: string | null;
   ticketOverwrites: ChannelOverwriteSnapshot[] | null;
+  suggestionCategoryName?: string;
+  suggestionPanelName?: string;
+  suggestionPanelTopic?: string | null;
+  suggestionPanelOverwrites?: ChannelOverwriteSnapshot[];
+  suggestionName?: string;
+  suggestionTopic?: string | null;
+  suggestionOverwrites?: ChannelOverwriteSnapshot[];
+  suggestionReviewName?: string;
+  suggestionReviewTopic?: string | null;
+  suggestionReviewOverwrites?: ChannelOverwriteSnapshot[];
   capturedAt: string;
 }

@@ -13,6 +13,7 @@ const TICKETS_NAV = [
 
 const MODULES_NAV = [
   { to: "autoroles", label: "Autoroles", end: false, key: "autoroles" },
+  { to: "auditoria", label: "Auditoria", end: false, key: "auditoria" },
 ] as const;
 
 const COMMUNITY_NAV = [

@@ -31,7 +31,8 @@ export class WelcomeService {
     if (!channel?.isTextBased()) {
       return;
     }
-    const template = config.welcomeMessage || DEFAULT_WELCOME_MESSAGE;
+    const template =
+      config.welcomeServerMessage || DEFAULT_WELCOME_MESSAGE;
     const content = renderTemplate(template, {
       user: member.displayName,
       userMention: `<@${member.id}>`,

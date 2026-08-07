@@ -97,6 +97,10 @@ export function registerEvents(client: Client): void {
 
       if (interaction.isButton()) {
         const customId = interaction.customId;
+        if (customId === "sugerencia-open") {
+          await interaction.showModal(suggestionService.buildCreateModal());
+          return;
+        }
         if (customId.startsWith("sugerencia-vote:")) {
           if (!interaction.inGuild() || !interaction.member) {
             return;
@@ -114,26 +118,20 @@ export function registerEvents(client: Client): void {
           await interaction.editReply({ content: result.message });
           return;
         }
-        if (
-          customId.startsWith("sugerencia-approve:") ||
-          customId.startsWith("sugerencia-reject:")
-        ) {
+        if (customId.startsWith("sugerencia-review:")) {
           if (!interaction.inGuild() || !interaction.member) {
             return;
           }
-          const suggestionId = customId.split(":").slice(1).join(":");
+          const [, decision, suggestionId] = customId.split(":");
           if (!suggestionId) {
             return;
           }
-          const decision = customId.startsWith("sugerencia-approve")
-            ? "approve"
-            : "reject";
           const member = interaction.member as GuildMember;
           if (!(await canReviewSuggestions(member))) {
-            await interaction.reply({
+            await interaction.deferReply({ flags: "Ephemeral" });
+            await interaction.editReply({
               content:
                 "Solo roles de revisar sugerencias (dashboard) pueden hacer esto.",
-              flags: "Ephemeral",
             });
             return;
           }
@@ -141,7 +139,7 @@ export function registerEvents(client: Client): void {
           const result = await suggestionService.decide(
             suggestionId,
             member.id,
-            decision,
+            decision === "publish" ? "approve" : "reject",
           );
           await interaction.editReply({ content: result.message });
           return;
@@ -308,15 +306,27 @@ export function registerEvents(client: Client): void {
             "sugerencia-description",
           );
           await interaction.deferReply({ flags: "Ephemeral" });
-          const message = await suggestionService.create(
+          const result = await suggestionService.create(
             interaction.guild!,
-            interaction.channel as TextChannel,
             (interaction.member as GuildMember).user,
             title,
             description,
           );
+          if (!result.ok) {
+            await interaction.editReply({ content: result.message });
+            return;
+          }
+          if (result.status === "IN_REVIEW") {
+            await interaction.editReply({
+              content:
+                "Sugerencia enviada a revision. El staff la publicara si la aprueba.",
+            });
+            return;
+          }
           await interaction.editReply({
-            content: `Sugerencia publicada: ${message.url}`,
+            content: result.message
+              ? `Sugerencia publicada: ${result.message.url}`
+              : "Sugerencia creada.",
           });
           return;
         }

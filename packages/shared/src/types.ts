@@ -47,6 +47,11 @@ export interface GuildConfigDTO {
   applicationAnnounceRoleIds: string[];
   channelStyle: GuildChannelStyle | null;
   suggestionChannelId: string | null;
+  suggestionPanelChannelId: string | null;
+  suggestionPanelMessageId: string | null;
+  suggestionReviewChannelId: string | null;
+  suggestionDmEnabled: boolean;
+  suggestionReviewEnabled: boolean;
   suggestionReviewRoleIds: string[];
   moderationEnabled: boolean;
   moderationLogChannelId: string | null;
@@ -61,6 +66,7 @@ export interface GuildConfigDTO {
   reviewEnabled: boolean;
   welcomeEnabled: boolean;
   welcomeChannelId: string | null;
+  welcomeServerMessage: string | null;
   goodbyeEnabled: boolean;
   goodbyeChannelId: string | null;
   goodbyeMessage: string | null;
@@ -71,6 +77,8 @@ export interface GuildConfigDTO {
   activityAnnounceChannelId: string | null;
   activityMinDailyMessages: number;
   activityStreakTolerance: number;
+  activityIgnoreChannels: string[] | null;
+  activityWeeklyEnabled: boolean;
 }
 
 export interface ModerationRateLimits {
@@ -80,7 +88,11 @@ export interface ModerationRateLimits {
   warn: number;
 }
 
-export type SuggestionStatusValue = "PENDING" | "APPROVED" | "REJECTED";
+export type SuggestionStatusValue =
+  | "PENDING"
+  | "IN_REVIEW"
+  | "APPROVED"
+  | "REJECTED";
 
 export interface SuggestionDTO {
   id: string;
@@ -165,6 +177,12 @@ export interface ActivityLeaderboardDTO {
   total: number;
 }
 
+export interface ActivityRoleProgressDTO {
+  roleId: string;
+  threshold: number;
+  reached: boolean;
+}
+
 export interface ActivityProfileDTO {
   userId: string;
   userName: string | null;
@@ -175,6 +193,8 @@ export interface ActivityProfileDTO {
   lastActiveDay: string | null;
   nextMessagesRole: number | null;
   nextStreakRole: number | null;
+  messagesRoles: ActivityRoleProgressDTO[];
+  streakRoles: ActivityRoleProgressDTO[];
 }
 
 export interface ActivitySetupResultDTO {
@@ -184,6 +204,13 @@ export interface ActivitySetupResultDTO {
   existing?: string[];
   registered?: number;
   assigned?: number;
+  announceChannelId?: string;
+}
+
+export interface ActivityWeeklyResultDTO {
+  ok: boolean;
+  reason?: string;
+  announced?: number;
 }
 
 export interface ReasonDTO {
@@ -268,6 +295,8 @@ export interface JoinRoleDTO {
   guildId: string;
   roleId: string | null;
   enabled: boolean;
+  applyToBots: boolean;
+  botRoleId: string | null;
 }
 
 export interface ReactionRoleEntryDTO {
@@ -352,4 +381,22 @@ export interface ApplicationBatchResultDTO {
   dmSent?: number;
   announced?: number;
   notified?: number;
+}
+
+export interface AuditEntryDTO {
+  id: string;
+  guildId: string | null;
+  actorId: string | null;
+  action: string;
+  targetType: string | null;
+  targetId: string | null;
+  details: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface AuditListDTO {
+  items: AuditEntryDTO[];
+  total: number;
+  page: number;
+  pageSize: number;
 }

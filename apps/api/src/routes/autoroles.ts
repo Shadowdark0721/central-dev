@@ -9,6 +9,12 @@ import {
 } from "@central-dev/shared";
 import { requireGuildAdmin } from "../plugins/auth.js";
 
+function normalizeRoleId(value: string | null | undefined): string | undefined {
+  if (value && value !== "0") return value;
+  if (value === null) return "0";
+  return undefined;
+}
+
 export async function autoroleRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     "/guilds/:guildId/autorole",
@@ -20,11 +26,40 @@ export async function autoroleRoutes(app: FastifyInstance): Promise<void> {
       });
       const roleId =
         joinRole?.roleId && joinRole.roleId !== "0" ? joinRole.roleId : null;
+      const botRoleId =
+        joinRole?.botRoleId && joinRole.botRoleId !== "0"
+          ? joinRole.botRoleId
+          : null;
       return {
         guildId,
         roleId,
         enabled: joinRole?.enabled ?? false,
+        applyToBots: joinRole?.applyToBots ?? false,
+        botRoleId,
       };
+    },
+  );
+
+  app.post(
+    "/guilds/:guildId/autorole/apply-all",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId } = request.params as { guildId: string };
+      try {
+        const { applyJoinRoleToAll } = await import(
+          "@central-dev/bot/autoroles"
+        );
+        return await applyJoinRoleToAll(guildId);
+      } catch (err) {
+        const reason =
+          err instanceof Error ? err.message : "El bot no esta disponible";
+        return reply.code(503).send({
+          ok: false,
+          reason,
+          assigned: 0,
+          bots: 0,
+        });
+      }
     },
   );
 
@@ -39,18 +74,25 @@ export async function autoroleRoutes(app: FastifyInstance): Promise<void> {
           .code(400)
           .send({ error: parsed.error.issues[0]?.message ?? "Datos invalidos" });
       }
-      const nextRoleId =
-        parsed.data.roleId && parsed.data.roleId !== "0"
-          ? parsed.data.roleId
-          : parsed.data.roleId === null
-            ? "0"
-            : undefined;
-      const update: { roleId?: string; enabled?: boolean } = {};
+      const nextRoleId = normalizeRoleId(parsed.data.roleId);
+      const nextBotRoleId = normalizeRoleId(parsed.data.botRoleId);
+      const update: {
+        roleId?: string;
+        enabled?: boolean;
+        applyToBots?: boolean;
+        botRoleId?: string;
+      } = {};
       if (nextRoleId !== undefined) {
         update.roleId = nextRoleId;
       }
       if (parsed.data.enabled !== undefined) {
         update.enabled = parsed.data.enabled;
+      }
+      if (parsed.data.applyToBots !== undefined) {
+        update.applyToBots = parsed.data.applyToBots;
+      }
+      if (nextBotRoleId !== undefined) {
+        update.botRoleId = nextBotRoleId;
       }
       const joinRole = await prisma.guildJoinRole.upsert({
         where: { guildId },
@@ -59,14 +101,23 @@ export async function autoroleRoutes(app: FastifyInstance): Promise<void> {
           guildId,
           roleId: nextRoleId && nextRoleId !== "0" ? nextRoleId : "0",
           enabled: parsed.data.enabled ?? Boolean(nextRoleId && nextRoleId !== "0"),
+          applyToBots: parsed.data.applyToBots ?? false,
+          botRoleId:
+            nextBotRoleId && nextBotRoleId !== "0" ? nextBotRoleId : null,
         },
       });
       const roleId =
         joinRole.roleId && joinRole.roleId !== "0" ? joinRole.roleId : null;
+      const botRoleId =
+        joinRole.botRoleId && joinRole.botRoleId !== "0"
+          ? joinRole.botRoleId
+          : null;
       return {
         guildId,
         roleId,
         enabled: joinRole.enabled,
+        applyToBots: joinRole.applyToBots,
+        botRoleId,
       };
     },
   );

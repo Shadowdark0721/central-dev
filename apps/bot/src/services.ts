@@ -6,6 +6,7 @@ import { JoinRoleService } from "./modules/autoroles/JoinRoleService.js";
 import { ReactionRoleService } from "./modules/autoroles/ReactionRoleService.js";
 import { ApplicationService } from "./modules/applications/ApplicationService.js";
 import { SuggestionService } from "./modules/suggestions/SuggestionService.js";
+import { SuggestionSetupService } from "./modules/suggestions/SuggestionSetupService.js";
 import { ModerationService } from "./modules/moderation/ModerationService.js";
 import { ReviewService } from "./modules/reviews/ReviewService.js";
 import { WelcomeService } from "./modules/welcome/WelcomeService.js";
@@ -17,6 +18,8 @@ export type { ModerationAction } from "./modules/moderation/ModerationService.js
 export const applicationService = new ApplicationService();
 
 export const suggestionService = new SuggestionService();
+
+export const suggestionSetupService = new SuggestionSetupService();
 
 export const moderationService = new ModerationService();
 

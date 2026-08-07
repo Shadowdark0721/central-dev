@@ -13,28 +13,6 @@ import { moderationService, type ModerationAction } from "../services.js";
 import { isGuildAdmin } from "../util/admin.js";
 import { EMBED_COLOR } from "@central-dev/shared";
 
-function canRunAny(member: GuildMember): Promise<boolean> {
-  return moderationService
-    .canRun(member, "ban")
-    .then((canBan) =>
-      canBan
-        ? true
-        : moderationService
-            .canRun(member, "kick")
-            .then((canKick) =>
-              canKick
-                ? true
-                : moderationService
-                    .canRun(member, "mute")
-                    .then((canMute) =>
-                      canMute
-                        ? true
-                        : moderationService.canRun(member, "warn"),
-                    ),
-            ),
-    );
-}
-
 type ContextInteraction =
   | ChatInputCommandInteraction
   | UserContextMenuCommandInteraction
@@ -369,7 +347,18 @@ export const moderationContextMenus: ModerationContextMenuHandler[] = [
       }
       const member = await ensureMember(interaction);
       if (!member) return;
-      if (!(await canRunAny(member))) {
+      const results = await Promise.all(
+        (["ban", "kick", "mute", "warn"] as ModerationAction[]).map(
+          async (action) => ({
+            action,
+            allowed: await moderationService.canRun(member, action),
+          }),
+        ),
+      );
+      const allowed = results
+        .filter((result) => result.allowed)
+        .map((result) => result.action);
+      if (allowed.length === 0) {
         await interaction.reply({
           content:
             "Necesitas al menos un rol de moderacion (ban/kick/mute/warn) configurado en el dashboard.",
@@ -379,7 +368,9 @@ export const moderationContextMenus: ModerationContextMenuHandler[] = [
       }
       await interaction.reply({
         content: `Acciones para <@${interaction.targetUser.id}>:`,
-        components: [moderationService.buildActionMenu(interaction.targetUser.id)],
+        components: [
+          moderationService.buildActionMenu(interaction.targetUser.id, allowed),
+        ],
         flags: "Ephemeral",
       });
     },

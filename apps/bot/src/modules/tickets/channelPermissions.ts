@@ -144,6 +144,39 @@ export function ticketOverwrites(
   return overwrites;
 }
 
+export function suggestionChannelOverwrites(guild: Guild): OverwriteResolvable[] {
+  const overwrites: OverwriteResolvable[] = [
+    {
+      id: guild.roles.everyone.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.ReadMessageHistory,
+      ],
+      deny: [
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.AddReactions,
+        PermissionFlagsBits.CreatePublicThreads,
+        PermissionFlagsBits.CreatePrivateThreads,
+        PermissionFlagsBits.SendMessagesInThreads,
+      ],
+    },
+  ];
+  if (guild.members.me) {
+    overwrites.push({
+      id: guild.members.me.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ManageMessages,
+        PermissionFlagsBits.EmbedLinks,
+        PermissionFlagsBits.AttachFiles,
+      ],
+    });
+  }
+  return overwrites;
+}
+
 export async function resolveTicketCategoryId(
   guild: Guild,
   reasonCategoryId: string | null | undefined,
@@ -197,6 +230,39 @@ export function ticketMemberAllow() {
     AttachFiles: true,
     EmbedLinks: true,
   } as const;
+}
+
+export function suggestionReviewOverwrites(
+  guild: Guild,
+  accessRoleIds: string[],
+): OverwriteResolvable[] {
+  const overwrites: OverwriteResolvable[] = [
+    {
+      id: guild.roles.everyone.id,
+      deny: [PermissionFlagsBits.ViewChannel],
+    },
+    ...accessRoleIds.map((roleId) => ({
+      id: roleId,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.SendMessages,
+      ],
+    })),
+  ];
+  if (guild.members.me) {
+    overwrites.push({
+      id: guild.members.me.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.AttachFiles,
+        PermissionFlagsBits.EmbedLinks,
+      ],
+    });
+  }
+  return overwrites;
 }
 
 export async function setChannelOverwrites(

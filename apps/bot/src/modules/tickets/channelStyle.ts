@@ -2,6 +2,9 @@ import { prisma } from "@central-dev/db";
 import {
   inferTicketNameTemplate,
   PANEL_CHANNEL_NAME,
+  SUGGESTIONS_CHANNEL_NAME,
+  SUGGESTIONS_PANEL_CHANNEL_NAME,
+  SUGGESTIONS_REVIEW_CHANNEL_NAME,
   TICKETS_CATEGORY_NAME,
   TRANSCRIPTS_CHANNEL_NAME,
   type ChannelOverwriteSnapshot,
@@ -184,6 +187,49 @@ export async function captureChannelStyle(
     }
   }
 
+  const suggestionPanel =
+    (guildRow.suggestionPanelChannelId
+      ? await guild.channels
+          .fetch(guildRow.suggestionPanelChannelId)
+          .catch(() => null)
+      : null) ??
+    guild.channels.cache.find(
+      (channel) =>
+        channel.type === ChannelType.GuildText &&
+        channel.name.toLowerCase() ===
+          SUGGESTIONS_PANEL_CHANNEL_NAME.toLowerCase(),
+    );
+  const suggestionChannel =
+    (guildRow.suggestionChannelId
+      ? await guild.channels
+          .fetch(guildRow.suggestionChannelId)
+          .catch(() => null)
+      : null) ??
+    guild.channels.cache.find(
+      (channel) =>
+        channel.type === ChannelType.GuildText &&
+        channel.name.toLowerCase() === SUGGESTIONS_CHANNEL_NAME.toLowerCase(),
+    );
+  const suggestionReviewChannel =
+    (guildRow.suggestionReviewChannelId
+      ? await guild.channels
+          .fetch(guildRow.suggestionReviewChannelId)
+          .catch(() => null)
+      : null) ??
+    guild.channels.cache.find(
+      (channel) =>
+        channel.type === ChannelType.GuildText &&
+        channel.name.toLowerCase() ===
+          SUGGESTIONS_REVIEW_CHANNEL_NAME.toLowerCase(),
+    );
+
+  const suggestionCategoryName =
+    suggestionPanel && suggestionPanel.type === ChannelType.GuildText
+      ? suggestionPanel.parentId
+        ? guild.channels.cache.get(suggestionPanel.parentId)?.name ?? null
+        : null
+      : null;
+
   const style: GuildChannelStyle = {
     categoryName: category.name,
     panelName: panel.name,
@@ -194,6 +240,35 @@ export async function captureChannelStyle(
     transcriptOverwrites: snapshotOverwrites(transcript as GuildChannel),
     ticketNameTemplate,
     ticketOverwrites,
+    suggestionCategoryName: suggestionCategoryName ?? undefined,
+    ...(suggestionPanel && suggestionPanel.type === ChannelType.GuildText
+      ? {
+          suggestionPanelName: suggestionPanel.name,
+          suggestionPanelTopic: suggestionPanel.topic,
+          suggestionPanelOverwrites: snapshotOverwrites(
+            suggestionPanel as GuildChannel,
+          ),
+        }
+      : {}),
+    ...(suggestionChannel && suggestionChannel.type === ChannelType.GuildText
+      ? {
+          suggestionName: suggestionChannel.name,
+          suggestionTopic: suggestionChannel.topic,
+          suggestionOverwrites: snapshotOverwrites(
+            suggestionChannel as GuildChannel,
+          ),
+        }
+      : {}),
+    ...(suggestionReviewChannel &&
+    suggestionReviewChannel.type === ChannelType.GuildText
+      ? {
+          suggestionReviewName: suggestionReviewChannel.name,
+          suggestionReviewTopic: suggestionReviewChannel.topic,
+          suggestionReviewOverwrites: snapshotOverwrites(
+            suggestionReviewChannel as GuildChannel,
+          ),
+        }
+      : {}),
     capturedAt: new Date().toISOString(),
   };
 

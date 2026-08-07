@@ -19,6 +19,18 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         .code(503)
         .send({ error: "OAuth de Discord no configurado" });
     }
+    const publicUrlInvalid =
+      !apiConfig.publicUrl ||
+      apiConfig.publicUrl.includes("TUAPP") ||
+      apiConfig.publicUrl.includes("cambiar") ||
+      (apiConfig.isProd &&
+        (!apiConfig.publicUrl.startsWith("https://") ||
+          apiConfig.publicUrl.includes("localhost")));
+    if (publicUrlInvalid) {
+      return reply
+        .code(503)
+        .send({ error: "PUBLIC_URL invalida para este entorno" });
+    }
     const state = randomBytes(16).toString("hex");
     const url = new URL("https://discord.com/oauth2/authorize");
     url.searchParams.set("client_id", apiConfig.clientId);
@@ -57,6 +69,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     );
     const me = await discordApi.getMe(tokenData.access_token);
     if (!OWNER_DISCORD_USER_IDS.includes(me.id)) {
+      request.log.warn(
+        { userId: me.id, username: me.username },
+        "Login denegado: no es el dueno del bot",
+      );
       reply.clearCookie("oauth_state", { path: "/" });
       return reply.redirect(`${apiConfig.publicUrl}/login?error=denied`);
     }

@@ -1,5 +1,16 @@
 import { prisma } from "@central-dev/db";
-import { type GuildMember, type Message } from "discord.js";
+import {
+  ChannelType,
+  EmbedBuilder,
+  type GuildChannel,
+  type GuildMember,
+  type Message,
+} from "discord.js";
+import {
+  ACTIVITY_ANNOUNCE_CHANNEL_NAME,
+  EMBED_COLOR,
+} from "@central-dev/shared";
+import { setChannelOverwrites, suggestionChannelOverwrites } from "../tickets/channelPermissions.js";
 import { getClient } from "../../clientStore.js";
 import { logger } from "../../logger.js";
 
@@ -42,22 +53,33 @@ const STREAK_DEFAULTS: RoleDefault[] = [
 
 export class ActivityService {
   private buffer = new Map<string, number>();
-  private enabledCache = new Map<string, { enabled: boolean; checkedAt: number }>();
+  private configCache = new Map<
+    string,
+    { enabled: boolean; ignored: Set<string>; checkedAt: number }
+  >();
   private flushTimer: NodeJS.Timeout | null = null;
   private dailyTimer: NodeJS.Timeout | null = null;
+  private weeklyTimer: NodeJS.Timeout | null = null;
 
-  private async isEnabled(guildId: string): Promise<boolean> {
-    const cached = this.enabledCache.get(guildId);
+  private async getConfig(guildId: string): Promise<{
+    enabled: boolean;
+    ignored: Set<string>;
+  }> {
+    const cached = this.configCache.get(guildId);
     if (cached && Date.now() - cached.checkedAt < 60_000) {
-      return cached.enabled;
+      return { enabled: cached.enabled, ignored: cached.ignored };
     }
     const config = await prisma.guild.findUnique({
       where: { id: guildId },
-      select: { activityEnabled: true },
+      select: { activityEnabled: true, activityIgnoreChannels: true },
     });
+    const rawIgnored = config?.activityIgnoreChannels;
+    const ignored = new Set(
+      Array.isArray(rawIgnored) ? (rawIgnored as string[]) : [],
+    );
     const enabled = config?.activityEnabled ?? false;
-    this.enabledCache.set(guildId, { enabled, checkedAt: Date.now() });
-    return enabled;
+    this.configCache.set(guildId, { enabled, ignored, checkedAt: Date.now() });
+    return { enabled, ignored };
   }
 
   start(): void {
@@ -70,6 +92,26 @@ export class ActivityService {
       );
     }, FLUSH_INTERVAL_MS);
     void this.scheduleDaily();
+    void this.scheduleWeekly();
+  }
+
+  private async scheduleWeekly(): Promise<void> {
+    const now = new Date();
+    const target = new Date(now);
+    target.setHours(12, 0, 0, 0);
+    const day = target.getDay();
+    const addDays = (1 - day + 7) % 7;
+    target.setDate(target.getDate() + addDays);
+    if (target.getTime() <= now.getTime()) {
+      target.setDate(target.getDate() + 7);
+    }
+    const delay = target.getTime() - now.getTime();
+    this.weeklyTimer = setTimeout(() => {
+      void this.runWeeklyJob().catch((err) =>
+        logger.error(err, "Fallo el job semanal de actividad"),
+      );
+      void this.scheduleWeekly();
+    }, delay);
   }
 
   private async scheduleDaily(): Promise<void> {
@@ -92,7 +134,11 @@ export class ActivityService {
     if (!message.guildId || message.author.bot) {
       return;
     }
-    if (!(await this.isEnabled(message.guildId))) {
+    const config = await this.getConfig(message.guildId);
+    if (!config.enabled) {
+      return;
+    }
+    if (config.ignored.has(message.channelId)) {
       return;
     }
     const key = `${message.guildId}:${message.author.id}:${dayKey(new Date())}`;
@@ -338,6 +384,51 @@ export class ActivityService {
     }
   }
 
+  async recalcGuild(
+    guildId: string,
+  ): Promise<{ ok: boolean; reason?: string }> {
+    const guild = await prisma.guild.findUnique({
+      where: { id: guildId },
+      select: {
+        activityEnabled: true,
+        activityMinDailyMessages: true,
+        activityStreakTolerance: true,
+      },
+    });
+    if (!guild?.activityEnabled) {
+      return { ok: false, reason: "El sistema de actividad no esta activado" };
+    }
+    const minDaily = guild.activityMinDailyMessages || 10;
+    const tolerance = guild.activityStreakTolerance || 1;
+    const stats = await prisma.memberStats.findMany({
+      where: { guildId },
+      select: { userId: true, longestStreak: true, lastActiveDay: true },
+    });
+    for (const stat of stats) {
+      const { streak, lastActive } = await this.computeStreak(
+        guildId,
+        stat.userId,
+        minDaily,
+        tolerance,
+      );
+      const longest = Math.max(stat.longestStreak, streak);
+      await prisma.memberStats
+        .update({
+          where: {
+            guildId_userId: { guildId, userId: stat.userId },
+          },
+          data: {
+            currentStreak: streak,
+            longestStreak: longest,
+            lastActiveDay: lastActive ?? stat.lastActiveDay,
+          },
+        })
+        .catch(() => undefined);
+      await this.checkStreakRoles(guildId, stat.userId, streak);
+    }
+    return { ok: true };
+  }
+
   async runDailyJob(): Promise<void> {
     const guilds = await prisma.guild.findMany({
       where: { activityEnabled: true },
@@ -371,6 +462,94 @@ export class ActivityService {
         await this.checkStreakRoles(guild.id, stat.userId, streak);
       }
     }
+  }
+
+  async runWeeklyJob(
+    guildId?: string,
+  ): Promise<{ ok: boolean; reason?: string; announced: number }> {
+    const where = guildId
+      ? { id: guildId, activityWeeklyEnabled: true }
+      : { activityWeeklyEnabled: true };
+    const guilds = await prisma.guild.findMany({
+      where,
+      select: { id: true, activityAnnounceChannelId: true },
+    });
+    let announced = 0;
+    for (const guild of guilds) {
+      if (!guild.activityAnnounceChannelId) {
+        continue;
+      }
+      const client = getClient();
+      const discordGuild = await client.guilds
+        .fetch(guild.id)
+        .catch(() => null);
+      if (!discordGuild) {
+        continue;
+      }
+      const channel = await discordGuild.channels
+        .fetch(guild.activityAnnounceChannelId)
+        .catch(() => null);
+      if (!channel?.isSendable()) {
+        continue;
+      }
+      const [topMessages, topStreaks] = await Promise.all([
+        prisma.memberStats.findMany({
+          where: { guildId: guild.id },
+          orderBy: [{ totalMessages: "desc" }, { currentStreak: "desc" }],
+          take: 5,
+        }),
+        prisma.memberStats.findMany({
+          where: { guildId: guild.id },
+          orderBy: [{ currentStreak: "desc" }, { totalMessages: "desc" }],
+          take: 5,
+        }),
+      ]);
+      const messagesLines =
+        topMessages.length === 0
+          ? "Sin datos aun."
+          : topMessages
+              .map(
+                (entry, index) =>
+                  `${index + 1}. <@${entry.userId}> - ${entry.totalMessages} mensajes (racha ${entry.currentStreak})`,
+              )
+              .join("\n");
+      const streakLines =
+        topStreaks.length === 0
+          ? "Sin datos aun."
+          : topStreaks
+              .map(
+                (entry, index) =>
+                  `${index + 1}. <@${entry.userId}> - racha ${entry.currentStreak} dias (${entry.totalMessages} mensajes)`,
+              )
+              .join("\n");
+      const embed = new EmbedBuilder()
+        .setColor(EMBED_COLOR)
+        .setTitle("Ranking de actividad")
+        .setDescription(
+          "Top 5 por mensajes totales y por racha actual del servidor.",
+        )
+        .addFields(
+          { name: "Por mensajes", value: messagesLines },
+          { name: "Por racha", value: streakLines },
+        )
+        .setTimestamp(new Date());
+      await channel
+        .send({ embeds: [embed], allowedMentions: { users: [] } })
+        .catch(() => undefined);
+      await prisma.auditLog
+        .create({
+          data: {
+            guildId: guild.id,
+            actorId: null,
+            action: "ACTIVITY_WEEKLY_ANNOUNCED",
+            targetType: "GUILD",
+            targetId: guild.id,
+          },
+        })
+        .catch(() => undefined);
+      announced += 1;
+    }
+    return { ok: true, announced };
   }
 
   async myStats(
@@ -426,6 +605,7 @@ export class ActivityService {
     existing: string[];
     registered: number;
     assigned: number;
+    announceChannelId?: string;
   }> {
     const client = getClient();
     const guild = await client.guilds.fetch(guildId).catch(() => null);
@@ -492,12 +672,48 @@ export class ActivityService {
     await prisma.guild
       .update({ where: { id: guildId }, data: { activityEnabled: true } })
       .catch(() => undefined);
+
+    let announceChannelId: string | undefined;
+    await guild.channels.fetch().catch(() => undefined);
+    const existingAnnounce = guild.channels.cache.find(
+      (channel) =>
+        channel.type === ChannelType.GuildText &&
+        channel.name.toLowerCase() === ACTIVITY_ANNOUNCE_CHANNEL_NAME.toLowerCase(),
+    );
+    if (existingAnnounce) {
+      announceChannelId = existingAnnounce.id;
+    } else {
+      const channel = await guild.channels
+        .create({
+          name: ACTIVITY_ANNOUNCE_CHANNEL_NAME,
+          type: ChannelType.GuildText,
+          reason: "Setup de actividad",
+        })
+        .catch(() => null);
+      if (channel) {
+        announceChannelId = channel.id;
+        await setChannelOverwrites(
+          channel as GuildChannel,
+          suggestionChannelOverwrites(guild),
+        ).catch(() => undefined);
+      }
+    }
+    if (announceChannelId) {
+      await prisma.guild
+        .update({
+          where: { id: guildId },
+          data: { activityAnnounceChannelId: announceChannelId },
+        })
+        .catch(() => undefined);
+    }
+
     return {
       ok: true,
       created,
       existing,
       registered: registeredMessages + registeredStreak,
       assigned,
+      announceChannelId,
     };
   }
 }

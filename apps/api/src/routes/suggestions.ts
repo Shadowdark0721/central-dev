@@ -10,6 +10,7 @@ import { requireGuildAdmin } from "../plugins/auth.js";
 
 const STATUSES: SuggestionStatusValue[] = [
   "PENDING",
+  "IN_REVIEW",
   "APPROVED",
   "REJECTED",
 ];
@@ -29,6 +30,24 @@ function toSuggestionDTO(suggestion: {
 }
 
 export async function suggestionRoutes(app: FastifyInstance): Promise<void> {
+  app.post(
+    "/guilds/:guildId/suggestions/setup",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId } = request.params as { guildId: string };
+      try {
+        const { setupSuggestions } = await import(
+          "@central-dev/bot/suggestions"
+        );
+        return await setupSuggestions(guildId);
+      } catch (err) {
+        const reason =
+          err instanceof Error ? err.message : "El bot no esta disponible";
+        return reply.code(503).send({ ok: false, reason });
+      }
+    },
+  );
+
   app.get(
     "/guilds/:guildId/suggestions",
     { preHandler: [requireGuildAdmin] },
@@ -93,7 +112,10 @@ export async function suggestionRoutes(app: FastifyInstance): Promise<void> {
       if (!existing) {
         return reply.code(404).send({ error: "Sugerencia no encontrada" });
       }
-      if (existing.status !== "PENDING") {
+      if (
+        existing.status !== "PENDING" &&
+        existing.status !== "IN_REVIEW"
+      ) {
         return reply
           .code(400)
           .send({ error: "Esta sugerencia ya fue decidida" });
@@ -115,6 +137,14 @@ export async function suggestionRoutes(app: FastifyInstance): Promise<void> {
         const reason =
           err instanceof Error ? err.message : "El bot no esta disponible";
         request.log.warn({ guildId, suggestionId, reason }, "Sin bot para decidir sugerencia");
+        if (
+          existing.status === "IN_REVIEW" &&
+          parsed.data.decision === "approve"
+        ) {
+          return reply.code(503).send({
+            error: "El bot no esta disponible para publicar la sugerencia",
+          });
+        }
         const status: SuggestionStatusValue =
           parsed.data.decision === "approve" ? "APPROVED" : "REJECTED";
         await prisma.suggestion.update({

@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+export const moderationRateLimitsSchema = z.object({
+  ban: z.number().int().min(1).max(120).optional(),
+  kick: z.number().int().min(1).max(120).optional(),
+  mute: z.number().int().min(1).max(120).optional(),
+  warn: z.number().int().min(1).max(120).optional(),
+});
+
 export const applicationQuestionSchema = z.object({
   label: z.string().min(1).max(100),
   placeholder: z.string().max(200).nullable().optional(),
@@ -33,13 +40,18 @@ export const configUpdateSchema = z.object({
   applicationAnnounceRoleIds: z.array(z.string()).optional(),
   channelStyle: z.any().nullable().optional(),
   suggestionChannelId: z.string().nullable().optional(),
+  suggestionPanelChannelId: z.string().nullable().optional(),
+  suggestionPanelMessageId: z.string().nullable().optional(),
+  suggestionReviewChannelId: z.string().nullable().optional(),
+  suggestionDmEnabled: z.boolean().optional(),
+  suggestionReviewEnabled: z.boolean().optional(),
   suggestionReviewRoleIds: z.array(z.string()).optional(),
   moderationEnabled: z.boolean().optional(),
   moderationLogChannelId: z.string().nullable().optional(),
   moderationDmEnabled: z.boolean().optional(),
   warnAutoMuteAt: z.number().int().nonnegative().nullable().optional(),
   warnAutoBanAt: z.number().int().nonnegative().nullable().optional(),
-  moderationRateLimits: z.any().nullable().optional(),
+  moderationRateLimits: moderationRateLimitsSchema.nullable().optional(),
   banRoleIds: z.array(z.string()).optional(),
   kickRoleIds: z.array(z.string()).optional(),
   muteRoleIds: z.array(z.string()).optional(),
@@ -47,6 +59,7 @@ export const configUpdateSchema = z.object({
   reviewEnabled: z.boolean().optional(),
   welcomeEnabled: z.boolean().optional(),
   welcomeChannelId: z.string().nullable().optional(),
+  welcomeServerMessage: z.string().max(2000).nullable().optional(),
   goodbyeEnabled: z.boolean().optional(),
   goodbyeChannelId: z.string().nullable().optional(),
   goodbyeMessage: z.string().max(2000).nullable().optional(),
@@ -57,10 +70,23 @@ export const configUpdateSchema = z.object({
   activityAnnounceChannelId: z.string().nullable().optional(),
   activityMinDailyMessages: z.number().int().nonnegative().optional(),
   activityStreakTolerance: z.number().int().nonnegative().optional(),
+  activityIgnoreChannels: z.array(z.string()).nullable().optional(),
+  activityWeeklyEnabled: z.boolean().optional(),
 });
 
 export const suggestionDecisionSchema = z.object({
   decision: z.enum(["approve", "reject"]),
+});
+
+export const activityRoleUpdateSchema = z.object({
+  threshold: z.number().int().min(1).max(100000).optional(),
+  type: z.enum(["MESSAGES", "STREAK"]).optional(),
+});
+
+export const activityRoleCreateSchema = z.object({
+  roleId: z.string().min(1),
+  type: z.enum(["MESSAGES", "STREAK"]),
+  threshold: z.number().int().min(1).max(100000),
 });
 
 export const reviewCreateSchema = z.object({
@@ -88,6 +114,8 @@ export const reasonUpdateSchema = reasonCreateSchema.partial();
 export const joinRoleUpdateSchema = z.object({
   roleId: z.string().nullable(),
   enabled: z.boolean().optional(),
+  applyToBots: z.boolean().optional(),
+  botRoleId: z.string().nullable().optional(),
 });
 
 export const reactionMessageCreateSchema = z.object({

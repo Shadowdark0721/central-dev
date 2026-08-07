@@ -22,4 +22,15 @@ export const PANEL_CHANNEL_NAME = "abrir-ticket";
 
 export const TRANSCRIPTS_CHANNEL_NAME = "transcripciones";
 
+export const SUGGESTIONS_CATEGORY_NAME = "SUGERENCIAS";
+
+export const SUGGESTIONS_PANEL_CHANNEL_NAME = "sugerir";
+
+export const SUGGESTIONS_CHANNEL_NAME = "sugerencias";
+
+export const SUGGESTIONS_REVIEW_CHANNEL_NAME = "revision-sugerencias";
+export const ACTIVITY_ANNOUNCE_CHANNEL_NAME = "anuncios-actividad";
+
+export const MODERATION_LOGS_CHANNEL_NAME = "logs";
+
 export const OWNER_DISCORD_USER_IDS: readonly string[] = ["1451323308871254138"];

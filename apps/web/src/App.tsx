@@ -18,6 +18,7 @@ import { SuggestionsPage } from "./pages/SuggestionsPage";
 import { ModeracionPage } from "./pages/ModeracionPage";
 import { StaffPage } from "./pages/StaffPage";
 import { ActividadPage } from "./pages/ActividadPage";
+import { AuditoriaPage } from "./pages/AuditoriaPage";
 
 const PREVIEW_USER: SessionUserDTO = {
   sub: "000000000000000000",
@@ -99,6 +100,7 @@ export default function App() {
           <Route path="moderacion" element={<ModeracionPage />} />
           <Route path="staff" element={<StaffPage />} />
           <Route path="actividad" element={<ActividadPage />} />
+          <Route path="auditoria" element={<AuditoriaPage />} />
         </Route>
       </Routes>
     </ToastProvider>

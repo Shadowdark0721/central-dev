@@ -33,6 +33,8 @@ export async function requireAuth(
   return undefined;
 }
 
+const SNOWFLAKE = /^\d{17,20}$/;
+
 export async function requireGuildAdmin(
   request: FastifyRequest,
   reply: FastifyReply,
@@ -46,6 +48,9 @@ export async function requireGuildAdmin(
       .send({ error: "Solo el dueno del bot puede acceder al dashboard" });
   }
   const { guildId } = request.params as { guildId: string };
+  if (!SNOWFLAKE.test(guildId)) {
+    return reply.code(400).send({ error: "Id de servidor invalido" });
+  }
   const canManage =
     apiConfig.adminRoleIds.includes(request.session.sub) ||
     request.session.guilds.some((guild) => guild.id === guildId);

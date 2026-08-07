@@ -1,5 +1,14 @@
 import { prisma } from "@central-dev/db";
-import { suggestionService } from "./services.js";
+import { getClient } from "./clientStore.js";
+import { suggestionService, suggestionSetupService } from "./services.js";
+import type { SuggestionSetupResult } from "./modules/suggestions/SuggestionSetupService.js";
+
+export async function setupSuggestions(
+  guildId: string,
+): Promise<SuggestionSetupResult> {
+  const guild = await getClient().guilds.fetch(guildId);
+  return suggestionSetupService.run(guild);
+}
 
 export async function decideSuggestionFromApi(
   guildId: string,

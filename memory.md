@@ -48,7 +48,7 @@ Decisiones estables. Sin secretos. Se actualiza solo con cambios estables.
 
 ## Env
 
-- `.env` local tiene tanto `DISCORD_*` (bot principal) como `TEST_DISCORD_*` (bot de pruebas). El codigo lee `DISCORD_*`; `TEST_*` queda documentado en `.env.example` para un bot de tests.
+- `.env` local tiene tanto `DISCORD_*` (app Central Dev, PRODUCCION) como `TEST_DISCORD_*` (app Central Dev Tests, PRUEBAS). Con `BOT_PROFILE=test`, `apps/bot/src/env.ts` y `apps/api/src/env.ts` leen `TEST_DISCORD_*` (token del bot + OAuth del panel); sin el perfil leen `DISCORD_*`. Son DOS apps de Discord distintas y NO se mezclan.
 - `START_BOT=true` en el proceso unificado (bot + API en Render); `apps/bot/src/index.ts` corre el bot standalone.
 
 ## Reglas globales de Cursor
@@ -57,14 +57,26 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 
 ## Sistemas comunitarios (decisiones estables)
 
-- Perfil de pruebas: `BOT_PROFILE=test` en `apps/bot/src/env.ts` lee `TEST_DISCORD_TOKEN`, `TEST_DISCORD_CLIENT_ID`, `TEST_DISCORD_GUILD_ID` (requerida). Correr con `$env:BOT_PROFILE="test"; pnpm --filter @central-dev/bot dev` y probar en Central Dev Tests (`1534393063961788476`). Misma DB SQLite local, todo separado por guildId.
+- Perfil de pruebas: `BOT_PROFILE=test` en `apps/bot/src/env.ts` y `apps/api/src/env.ts` hace que TODO use la app Central Dev Tests (`TEST_DISCORD_*`). Para que el dashboard local filtre el server del bot de pruebas y lo muestre online, la API debe arrancarse con `START_BOT=true` (el bot corre DENTRO del proceso de la API, igual que Render; `getBotGuilds` en `apps/bot/src/clientStore.ts` necesita el client de ese proceso). Comando: `cmd /c "set BOT_PROFILE=test&& set START_BOT=true&& set DOTENV_CONFIG_PATH=C:\Central Dev\.env&& pnpm --filter @central-dev/api dev"`. NO correr ademas el bot standalone con el mismo token (Discord desconecta al primero). Probar en Central Dev Tests (`1534393063961788476`). Misma DB SQLite local, todo separado por guildId.
+- OAuth del dashboard local usa la app Central Dev Tests: `apps/api/src/env.ts` respeta `BOT_PROFILE=test` y elige `TEST_DISCORD_CLIENT_ID`/`TEST_DISCORD_CLIENT_SECRET`; sin el perfil usa `DISCORD_*` (Central Dev, produccion). Arrancar la API local con `BOT_PROFILE=test` (junto a `START_BOT=false`). Redirects registrados en el portal: Central Dev (`1534781480939688138`) tiene `https://central-dev-sljc.onrender.com/api/auth/discord/callback` (prod); Central Dev Tests (`1534792803966648320`) tiene `http://localhost:8080/api/auth/discord/callback` (local). El bot de pruebas usa sus propias credenciales `TEST_DISCORD_*` solo para Discord, no para el OAuth del panel.
 - Modelos nuevos (ambos schemas): `Suggestion`/`SuggestionVote`/`SuggestionReviewRole`, `Warn`/`BanRole`/`KickRole`/`MuteRole`/`WarnRole`, `TicketReview`, `ActivityRole`/`MemberActivityDay`/`MemberStats`. Campos de `Guild`: sugerencias, moderacion, reseñas, bienvenida/despedida, logs de mensajes y actividad.
 - Moderacion: roles SEPARADOS por accion (`BanRole`/`KickRole`/`MuteRole`/`WarnRole`); cada accion exige su rol (owner siempre pasa). RateLimiter en memoria por `guildId:staffId:accion` (defaults ban 2/min, kick 3/min, mute 3/min, warn 5/min). No se modera owner ni bots; chequeo de jerarquia de roles.
-- Sugerencias: message-apps estan llenas (5/5 postulaciones), por eso aprobar/rechazar va por slash + botones en el embed. Votos con toggle atomico (transacciones). `suggestionChannelId` restringe donde se crea.
+- Sugerencias: message-apps estan llenas (5/5 postulaciones), por eso aprobar/rechazar va por slash + botones en el embed. Votos con toggle atomico (transacciones). `suggestionChannelId` restringe donde se crea. Setup (`POST /suggestions/setup` o `/sugerencia setup`): categoria `SUGERENCIAS` + canal `sugerencias` de solo lectura (ve + vota por botones, sin escribir) con embed de boton `Hacer una sugerencia` (`sugerencia-open` abre el modal). `suggestionReviewEnabled` (dashboard, default false): activado, las nuevas entran en cola `IN_REVIEW` (sin publicar, DM al autor) y un revisor las publica (PENDING) o descarta; slash sin id prioriza la IN_REVIEW mas antigua. `suggestionPanelMessageId` guarda el embed del setup.
 - Reseñas: encuesta por DM al opener al cerrar ticket (por cada staff que atendio), mejor esfuerzo sin bloquear el cierre; `TicketReview` unique(ticketId, staffId).
-- Bienvenida: `welcomeMessage` se REUTILIZA entre el embed del ticket y la bienvenida del servidor (decision del plan; el campo es compartido, advertido en la UI). Despedida con `goodbyeMessage` propio. Placeholders `{user}`, `{userMention}`, `{server}`, `{memberCount}` (helper `renderTemplate` en shared).
+- Bienvenida: `welcomeMessage` es SOLO del ticket; la bienvenida del servidor usa `welcomeServerMessage` (separado en sesion posterior al plan). Despedida con `goodbyeMessage` propio. Placeholders `{user}`, `{userMention}`, `{server}`, `{memberCount}` (helper `renderTemplate` en shared).
+- Autoroles: `GuildJoinRole` tiene `applyToBots` (default false) y `botRoleId` (rol para bots que se unen). `POST /api/guilds/:guildId/autorole/apply-all` aplica a todos los miembros actuales (asignado/bots/failed en el resultado; el bot debe tener el rol por encima y ManageRoles). Los roles managed no se asignan.
 - Actividad: buffer en memoria con flush a DB cada 60s; job diario a las 00:05 recalcula rachas (tolerancia configurable, default 1 dia). Roles MESSAGES permanentes; roles STREAK se asignan al superar el umbral y se quitan si la racha cae. `/actividad setup` crea roles por defecto SIN emojis (regla no-emoji; solo colores): Nivel Junior/Mid/Senior/Legend (50/150/500/1000 mensajes) y Racha 3/7/14/30 dias.
 - La DB local SQLite se mantiene con `db push` (drift pre-existente: 3 columnas sin migracion); la historia de `prisma/migrations` no incluye `applicationReceivedImageUrl`, `applicationWelcomeImageUrl` ni `channelStyle`. En prod sigue la politica de Management API/SQL.
+
+## Seguridad (decisiones estables)
+
+- `requireGuildAdmin` (plugins/auth.ts) valida `guildId` como snowflake `/^\d{17,20}$/` antes de cualquier logica; TODAS las rutas con `:guildId` pasan por el plugin.
+- PUT de config escribe `auditLog` con `action: CONFIG_UPDATED`, `actorId` SIEMPRE de la sesion (nunca del body) y `details.fields` solo con nombres de campos.
+- El PUT de roles de actividad valida con zod (`activityRoleUpdateSchema`) y `request.body ?? {}` (no crashea con body vacio). Rate limits de moderacion con `moderationRateLimitsSchema` (1-120 por minuto y accion).
+- Anti-spam en el bot: cooldown 2s por `userId:suggestionId` en votos y 2s por canal en logs de mensajes. Maps en memoria con limpieza lazy (`apps/bot/src/util/expiry.ts`, umbral 256 entradas). El sweep del RateLimiterService corre SOLO al insertar clave nueva.
+- Defense in depth: el user-app `Moderar` filtra las acciones por rol, y los handlers de botones/modales/selects re-verifican permisos al ejecutar (no confian en el customId).
+- CSP en `apps/api/src/server.ts`: script-src 'self', style-src 'self' 'unsafe-inline' https://fonts.googleapis.com (el index.html carga Google Fonts), img-src https: (CDN de Discord), font-src https://fonts.gstatic.com, frame-ancestors 'none'. El fondo usa un video same-origin y el liquid-glass data: + style inline (cubiertos).
+- Auditoria visible: `GET /api/guilds/:guildId/audit` (paginada, filtro por prefijo de accion y userId) + pagina Auditoria en el dashboard (nav Modulos).
 
 ## Pendientes del usuario
 

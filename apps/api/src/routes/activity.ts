@@ -1,5 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { prisma } from "@central-dev/db";
+import {
+  activityRoleCreateSchema,
+  activityRoleUpdateSchema,
+} from "@central-dev/shared";
 import type {
   ActivityLeaderboardDTO,
   ActivityProfileDTO,
@@ -56,6 +60,34 @@ export async function activityRoutes(app: FastifyInstance): Promise<void> {
   );
 
   app.get(
+    "/guilds/:guildId/activity/streaks",
+    { preHandler: [requireGuildAdmin] },
+    async (request) => {
+      const { guildId } = request.params as { guildId: string };
+      const stats = await prisma.memberStats.findMany({
+        where: { guildId },
+        orderBy: [
+          { currentStreak: "desc" },
+          { totalMessages: "desc" },
+        ],
+        take: 25,
+      });
+      return {
+        items: stats.map((stat, index) => ({
+          userId: stat.userId,
+          userName: null,
+          userAvatarUrl: null,
+          totalMessages: stat.totalMessages,
+          currentStreak: stat.currentStreak,
+          longestStreak: stat.longestStreak,
+          rank: index + 1,
+        })),
+        total: stats.length,
+      } as ActivityLeaderboardDTO;
+    },
+  );
+
+  app.get(
     "/guilds/:guildId/activity/:userId",
     { preHandler: [requireGuildAdmin] },
     async (request) => {
@@ -92,7 +124,35 @@ export async function activityRoutes(app: FastifyInstance): Promise<void> {
         nextStreakRole:
           streakRoles.find((role) => role.threshold > currentStreak)?.threshold ??
           null,
+        messagesRoles: messagesRoles.map((role) => ({
+          roleId: role.roleId,
+          threshold: role.threshold,
+          reached: totalMessages >= role.threshold,
+        })),
+        streakRoles: streakRoles.map((role) => ({
+          roleId: role.roleId,
+          threshold: role.threshold,
+          reached: currentStreak >= role.threshold,
+        })),
       } as ActivityProfileDTO;
+    },
+  );
+
+  app.post(
+    "/guilds/:guildId/activity/weekly",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId } = request.params as { guildId: string };
+      try {
+        const { runActivityWeekly } = await import(
+          "@central-dev/bot/activity"
+        );
+        return await runActivityWeekly(guildId);
+      } catch (err) {
+        const reason =
+          err instanceof Error ? err.message : "El bot no esta disponible";
+        return reply.code(503).send({ ok: false, reason, announced: 0 });
+      }
     },
   );
 
@@ -109,6 +169,61 @@ export async function activityRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
+  app.post(
+    "/guilds/:guildId/activity/roles",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId } = request.params as { guildId: string };
+      const parsed = activityRoleCreateSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: parsed.error.issues[0]?.message ?? "Datos invalidos" });
+      }
+      const duplicate = await prisma.activityRole.findUnique({
+        where: {
+          guildId_type_threshold: {
+            guildId,
+            type: parsed.data.type,
+            threshold: parsed.data.threshold,
+          },
+        },
+      });
+      if (duplicate) {
+        return reply
+          .code(409)
+          .send({ error: "Ya existe un rol con ese tipo y umbral" });
+      }
+      const created = await prisma.activityRole.create({
+        data: {
+          guildId,
+          roleId: parsed.data.roleId,
+          type: parsed.data.type,
+          threshold: parsed.data.threshold,
+        },
+      });
+      return toRoleDTO(created);
+    },
+  );
+
+  app.post(
+    "/guilds/:guildId/activity/recalc",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId } = request.params as { guildId: string };
+      try {
+        const { runActivityRecalc } = await import(
+          "@central-dev/bot/activity"
+        );
+        return await runActivityRecalc(guildId);
+      } catch (err) {
+        const reason =
+          err instanceof Error ? err.message : "El bot no esta disponible";
+        return reply.code(503).send({ ok: false, reason });
+      }
+    },
+  );
+
   app.put(
     "/guilds/:guildId/activity/roles/:roleId",
     { preHandler: [requireGuildAdmin] },
@@ -117,26 +232,24 @@ export async function activityRoutes(app: FastifyInstance): Promise<void> {
         guildId: string;
         roleId: string;
       };
-      const body = request.body as {
-        threshold?: number;
-        type?: "MESSAGES" | "STREAK";
-      };
+      const parsed = activityRoleUpdateSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: parsed.error.issues[0]?.message ?? "Datos invalidos" });
+      }
       const existing = await prisma.activityRole.findFirst({
         where: { id: roleId, guildId },
       });
       if (!existing) {
         return reply.code(404).send({ error: "Rol de actividad no encontrado" });
       }
-      const threshold =
-        body.threshold !== undefined && Number.isInteger(body.threshold)
-          ? Math.max(0, body.threshold)
-          : existing.threshold;
-      const type = body.type === "STREAK" || body.type === "MESSAGES"
-        ? body.type
-        : existing.type;
       await prisma.activityRole.update({
         where: { id: roleId },
-        data: { threshold, type },
+        data: {
+          threshold: parsed.data.threshold ?? existing.threshold,
+          type: parsed.data.type ?? existing.type,
+        },
       });
       return reply.code(200).send({ ok: true });
     },

@@ -1,38 +1,22 @@
 import {
+  ApplicationCommandType,
+  ContextMenuCommandBuilder,
   EmbedBuilder,
   SlashCommandBuilder,
-  TextInputBuilder,
-  TextInputStyle,
-  ActionRowBuilder,
-  ModalBuilder,
   type ChatInputCommandInteraction,
   type GuildMember,
+  type MessageContextMenuCommandInteraction,
+  type UserContextMenuCommandInteraction,
 } from "discord.js";
 import { prisma } from "@central-dev/db";
-import { suggestionService } from "../services.js";
-import { canReviewSuggestions } from "../util/admin.js";
+import {
+  suggestionService,
+  suggestionSetupService,
+} from "../services.js";
+import { canReviewSuggestions, isGuildAdmin } from "../util/admin.js";
 
 function openCreateModal(interaction: ChatInputCommandInteraction): void {
-  const modal = new ModalBuilder()
-    .setCustomId("sugerencia-create")
-    .setTitle("Nueva sugerencia");
-  const title = new TextInputBuilder()
-    .setCustomId("sugerencia-title")
-    .setLabel("Titulo")
-    .setStyle(TextInputStyle.Short)
-    .setMaxLength(100)
-    .setRequired(true);
-  const description = new TextInputBuilder()
-    .setCustomId("sugerencia-description")
-    .setLabel("Descripcion")
-    .setStyle(TextInputStyle.Paragraph)
-    .setMaxLength(2000)
-    .setRequired(false);
-  modal.addComponents(
-    new ActionRowBuilder<TextInputBuilder>().addComponents(title),
-    new ActionRowBuilder<TextInputBuilder>().addComponents(description),
-  );
-  void interaction.showModal(modal);
+  void interaction.showModal(suggestionService.buildCreateModal());
 }
 
 async function runDecide(
@@ -59,16 +43,25 @@ async function runDecide(
     interaction.options.getString("id")?.trim() ?? "";
 
   if (!suggestionId) {
-    const pending = await prisma.suggestion.findFirst({
+    let pending = await prisma.suggestion.findFirst({
       where: {
         guildId: interaction.guildId!,
-        status: "PENDING",
+        status: "IN_REVIEW",
       },
       orderBy: { createdAt: "asc" },
     });
     if (!pending) {
+      pending = await prisma.suggestion.findFirst({
+        where: {
+          guildId: interaction.guildId!,
+          status: "PENDING",
+        },
+        orderBy: { createdAt: "asc" },
+      });
+    }
+    if (!pending) {
       await interaction.reply({
-        content: "No hay sugerencias pendientes por decidir.",
+        content: "No hay sugerencias en revision ni pendientes por decidir.",
         flags: "Ephemeral",
       });
       return;
@@ -131,6 +124,13 @@ export const suggestionCommands = [
         sub
           .setName("listar")
           .setDescription("Lista tus sugerencias"),
+      )
+      .addSubcommand((sub) =>
+        sub
+          .setName("setup")
+          .setDescription(
+            "Crea la categoria y el canal de sugerencias con su boton (solo admins)",
+          ),
       ),
     async execute(interaction: ChatInputCommandInteraction) {
       if (!interaction.inGuild() || !interaction.member) {
@@ -145,12 +145,17 @@ export const suggestionCommands = [
         const guildRow = await prisma.guild.findUnique({
           where: { id: interaction.guildId! },
         });
+        const allowedChannels = [
+          guildRow?.suggestionChannelId,
+          guildRow?.suggestionPanelChannelId,
+        ].filter(Boolean);
         if (
-          guildRow?.suggestionChannelId &&
-          interaction.channelId !== guildRow.suggestionChannelId
+          allowedChannels.length > 0 &&
+          !allowedChannels.includes(interaction.channelId)
         ) {
           await interaction.reply({
-            content: `Las sugerencias se crean solo en <#${guildRow.suggestionChannelId}>.`,
+            content:
+              "Las sugerencias se crean con el boton del canal de sugerencias o con este comando ahi mismo.",
             flags: "Ephemeral",
           });
           return;
@@ -163,6 +168,43 @@ export const suggestionCommands = [
           interaction,
           subcommand === "aprobar" ? "approve" : "reject",
         );
+        return;
+      }
+      if (subcommand === "setup") {
+        const member = interaction.member as GuildMember;
+        if (!(await isGuildAdmin(member))) {
+          await interaction.reply({
+            content: "No tienes permisos para configurar el servidor.",
+            flags: "Ephemeral",
+          });
+          return;
+        }
+        await interaction.deferReply({ flags: "Ephemeral" });
+        const result = await suggestionSetupService.run(interaction.guild!);
+        if (!result.ok) {
+          await interaction.editReply({
+            content: `Fallo el setup: ${result.reason ?? "error desconocido"}`,
+          });
+          return;
+        }
+        const actionLabel = (action?: string) => {
+          if (action === "created") return "creado";
+          if (action === "moved") return "movido a SUGERENCIAS";
+          if (action === "kept") return "ya en SUGERENCIAS";
+          return "listo";
+        };
+        const lines = [
+          "Setup de sugerencias completado.",
+          `Categoria: ${result.categoryAction === "created" ? "creada" : "reusada"}`,
+          `Canal publico: ${actionLabel(result.channelAction)}`,
+          `Canal de revision (staff): ${actionLabel(result.reviewChannelAction)}`,
+          `Boton: ${result.messageAction === "created" ? "embed publicado" : "embed actualizado"}`,
+          result.channelId ? `Publico en <#${result.channelId}>` : "",
+          result.reviewChannelId
+            ? `Revision en <#${result.reviewChannelId}>`
+            : "",
+        ].filter(Boolean);
+        await interaction.editReply({ content: lines.join("\n") });
         return;
       }
       if (subcommand === "listar") {
@@ -187,9 +229,11 @@ export const suggestionCommands = [
                   `${index + 1}. **${suggestion.title}** — ${
                     suggestion.status === "PENDING"
                       ? "pendiente"
-                      : suggestion.status === "APPROVED"
-                        ? "aprobada"
-                        : "rechazada"
+                      : suggestion.status === "IN_REVIEW"
+                        ? "en revision"
+                        : suggestion.status === "APPROVED"
+                          ? "aprobada"
+                          : "rechazada"
                   } (${suggestion.upvotes} a favor / ${suggestion.downvotes} en contra)`,
               )
               .join("\n"),
@@ -199,6 +243,78 @@ export const suggestionCommands = [
           flags: "Ephemeral",
         });
       }
+    },
+  },
+];
+
+export interface SuggestionContextMenuHandler {
+  name: string;
+  type: ApplicationCommandType.User;
+  builder: ContextMenuCommandBuilder;
+  execute: (
+    interaction:
+      | MessageContextMenuCommandInteraction
+      | UserContextMenuCommandInteraction,
+  ) => Promise<void>;
+}
+
+async function runDecideOnAuthor(
+  interaction: UserContextMenuCommandInteraction,
+  decision: "approve" | "reject",
+): Promise<void> {
+  if (!interaction.inGuild() || !interaction.member) {
+    await interaction.reply({
+      content: "Este comando solo funciona dentro de un servidor.",
+      flags: "Ephemeral",
+    });
+    return;
+  }
+  const member = interaction.member as GuildMember;
+  if (!(await canReviewSuggestions(member))) {
+    await interaction.reply({
+      content:
+        "Solo roles de revisar sugerencias (dashboard) pueden hacer esto.",
+      flags: "Ephemeral",
+    });
+    return;
+  }
+  await interaction.deferReply({ flags: "Ephemeral" });
+  const result = await suggestionService.decideLatestForAuthor(
+    interaction.guildId,
+    interaction.targetUser.id,
+    member.id,
+    decision,
+  );
+  await interaction.editReply({ content: result.message });
+}
+
+export const suggestionContextMenus: SuggestionContextMenuHandler[] = [
+  {
+    name: "Aprobar sugerencia",
+    type: ApplicationCommandType.User,
+    builder: new ContextMenuCommandBuilder()
+      .setName("Aprobar sugerencia")
+      .setType(ApplicationCommandType.User)
+      .setDefaultMemberPermissions(0n),
+    async execute(interaction) {
+      if (!interaction.isUserContextMenuCommand()) {
+        return;
+      }
+      await runDecideOnAuthor(interaction, "approve");
+    },
+  },
+  {
+    name: "Rechazar sugerencia",
+    type: ApplicationCommandType.User,
+    builder: new ContextMenuCommandBuilder()
+      .setName("Rechazar sugerencia")
+      .setType(ApplicationCommandType.User)
+      .setDefaultMemberPermissions(0n),
+    async execute(interaction) {
+      if (!interaction.isUserContextMenuCommand()) {
+        return;
+      }
+      await runDecideOnAuthor(interaction, "reject");
     },
   },
 ];

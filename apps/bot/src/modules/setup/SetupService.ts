@@ -6,6 +6,7 @@ import {
 } from "discord.js";
 import {
   DEFAULT_TICKET_REASONS,
+  MODERATION_LOGS_CHANNEL_NAME,
   PANEL_CHANNEL_NAME,
   TICKETS_CATEGORY_NAME,
   TRANSCRIPTS_CHANNEL_NAME,
@@ -31,11 +32,13 @@ export interface SetupResult {
   categoryId?: string;
   panelChannelId?: string;
   transcriptChannelId?: string;
+  logsChannelId?: string;
   panelMessageId?: string;
   reasonsSeeded: number;
   categoryAction?: "created" | "reused";
   panelAction?: "created" | "moved" | "kept";
   transcriptAction?: "created" | "moved" | "kept";
+  logsAction?: "created" | "moved" | "kept";
 }
 
 export interface ApplyPermissionsResult {
@@ -43,6 +46,7 @@ export interface ApplyPermissionsResult {
   reason?: string;
   panelUpdated: boolean;
   transcriptUpdated: boolean;
+  logsUpdated: boolean;
   ticketsFixed: number;
 }
 
@@ -97,6 +101,11 @@ export class SetupService {
         transcriptDisplayName,
         category.id,
       );
+      const logs = await this.ensureTextChannelInCategory(
+        guild,
+        MODERATION_LOGS_CHANNEL_NAME,
+        category.id,
+      );
       const panelChannel = panel.channel;
       const transcriptChannel = transcript.channel;
 
@@ -111,6 +120,10 @@ export class SetupService {
         style?.transcriptOverwrites?.length
           ? snapshotsToOverwrites(style.transcriptOverwrites)
           : transcriptOverwrites(guild, accessRoleIds),
+      );
+      await setChannelOverwrites(
+        logs.channel,
+        transcriptOverwrites(guild, accessRoleIds),
       );
 
       if (
@@ -136,6 +149,7 @@ export class SetupService {
           panelChannelId: panelChannel.id,
           ticketCategoryId: category.id,
           transcriptChannelId: transcriptChannel.id,
+          moderationLogChannelId: logs.channel.id,
         },
       });
 
@@ -188,11 +202,13 @@ export class SetupService {
         categoryId: category.id,
         panelChannelId: panelChannel.id,
         transcriptChannelId: transcriptChannel.id,
+        logsChannelId: logs.channel.id,
         panelMessageId,
         reasonsSeeded,
         categoryAction,
         panelAction: panel.action,
         transcriptAction: transcript.action,
+        logsAction: logs.action,
       };
     } catch (err) {
       logger.error(err, "Fallo el auto-setup del servidor");
@@ -260,6 +276,7 @@ export class SetupService {
           reason: "El servidor no esta configurado",
           panelUpdated: false,
           transcriptUpdated: false,
+          logsUpdated: false,
           ticketsFixed: 0,
         };
       }
@@ -325,6 +342,20 @@ export class SetupService {
       }
 
       let transcriptUpdated = false;
+      let logsUpdated = false;
+      if (guildRow.moderationLogChannelId) {
+        const logs = await guild.channels
+          .fetch(guildRow.moderationLogChannelId)
+          .catch(() => null);
+        if (logs && logs.type === ChannelType.GuildText) {
+          await setChannelOverwrites(
+            logs as GuildChannel,
+            transcriptOverwrites(guild, accessRoleIds),
+          );
+          logsUpdated = true;
+        }
+      }
+
       if (guildRow.transcriptChannelId) {
         let transcript = await guild.channels
           .fetch(guildRow.transcriptChannelId)
@@ -374,6 +405,7 @@ export class SetupService {
         ok: true,
         panelUpdated,
         transcriptUpdated,
+        logsUpdated,
         ticketsFixed,
       };
     } catch (err) {
@@ -383,6 +415,7 @@ export class SetupService {
         reason: err instanceof Error ? err.message : "Error desconocido",
         panelUpdated: false,
         transcriptUpdated: false,
+        logsUpdated: false,
         ticketsFixed: 0,
       };
     }

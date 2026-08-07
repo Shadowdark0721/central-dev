@@ -37,6 +37,11 @@ model Guild {
   applicationAnnounceRoles ApplicationAnnounceRole[]
   channelStyle           Json?
   suggestionChannelId    String?
+  suggestionPanelChannelId String?
+  suggestionPanelMessageId String?
+  suggestionReviewChannelId String?
+  suggestionDmEnabled    Boolean  @default(false)
+  suggestionReviewEnabled  Boolean  @default(false)
   suggestions            Suggestion[]
   suggestionReviewRoles  SuggestionReviewRole[]
   moderationEnabled      Boolean  @default(false)
@@ -54,6 +59,7 @@ model Guild {
   ticketReviews          TicketReview[]
   welcomeEnabled         Boolean  @default(false)
   welcomeChannelId       String?
+  welcomeServerMessage   String?
   goodbyeEnabled         Boolean  @default(false)
   goodbyeChannelId       String?
   goodbyeMessage         String?
@@ -64,9 +70,12 @@ model Guild {
   activityAnnounceChannelId  String?
   activityMinDailyMessages   Int      @default(10)
   activityStreakTolerance    Int      @default(1)
+  activityIgnoreChannels     Json?
+  activityWeeklyEnabled      Boolean  @default(false)
   activityRoles              ActivityRole[]
   memberActivityDays         MemberActivityDay[]
   memberStats                MemberStats[]
+  economy                    EconomyConfig?
 }
 
 model AdminRole {
@@ -227,11 +236,13 @@ model TicketMessage {
 }
 
 model GuildJoinRole {
-  id      String  @id @default(cuid())
-  guildId String
-  guild   Guild   @relation(fields: [guildId], references: [id], onDelete: Cascade)
-  roleId  String
-  enabled Boolean @default(true)
+  id          String   @id @default(cuid())
+  guildId     String
+  guild       Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId      String
+  enabled     Boolean  @default(true)
+  applyToBots Boolean  @default(false)
+  botRoleId   String?
 
   @@unique([guildId])
 }
@@ -315,6 +326,7 @@ model Application {
 
 enum SuggestionStatus {
   PENDING
+  IN_REVIEW
   APPROVED
   REJECTED
 }
@@ -333,6 +345,7 @@ model Suggestion {
   authorAvatarUrl String?
   channelId   String
   messageId   String           @unique
+  reviewMessageId String?
   title       String
   description String
   status      SuggestionStatus @default(PENDING)
@@ -438,4 +451,283 @@ model MemberStats {
 
   @@unique([guildId, userId])
   @@index([guildId])
+}
+
+model EconomyConfig {
+  id                 String   @id @default(cuid())
+  guildId            String   @unique
+  guild              Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  currencyName       String   @default("monedas")
+  currencyEmoji      String?
+  gemName            String   @default("gemas")
+  gemEmoji           String?
+  dailyCoins         Int      @default(250)
+  dailyStreakBonus   Int      @default(50)
+  workCooldownMs     Int      @default(3600000)
+  workMin            Int      @default(50)
+  workMax            Int      @default(250)
+  startingBalance    Int      @default(100)
+  startingGems       Int      @default(0)
+  transferTaxPercent Int      @default(2)
+  maxWallet          Int      @default(1000000)
+  maxBank            Int      @default(5000000)
+  leaderboardPeriod  String   @default("WEEKLY")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  users              EconomyUser[]
+  items              EconomyItem[]
+  gameConfigs        EconomyGameConfig[]
+  jobs               EconomyJob[]
+  businesses         EconomyBusinessDefinition[]
+  fish               EconomyFish[]
+  triviaQuestions    EconomyTriviaQuestion[]
+}
+
+model EconomyUser {
+  id           String   @id @default(cuid())
+  guildId      String
+  userId       String
+  wallet       Int      @default(0)
+  bank         Int      @default(0)
+  gems         Int      @default(0)
+  totalEarned  Int      @default(0)
+  totalSpent   Int      @default(0)
+  totalWagered Int      @default(0)
+  totalWon     Int      @default(0)
+  dailyStreak  Int      @default(0)
+  lastDailyAt  DateTime?
+  lastWorkAt   DateTime?
+  xp           Int      @default(0)
+  level        Int      @default(1)
+  dungeonLevel Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  config       EconomyConfig      @relation(fields: [guildId], references: [guildId])
+  catches      FishCatch[]
+  businesses   EconomyBusiness[]
+
+  @@unique([guildId, userId])
+  @@index([guildId, level])
+}
+
+enum EconomyTransactionType {
+  DAILY
+  WORK
+  JOB
+  BUSINESS_PAYOUT
+  SHOP_BUY
+  SHOP_SELL
+  TRANSFER_IN
+  TRANSFER_OUT
+  GAME_WAGER
+  GAME_WIN
+  GAME_LOSS
+  GEM_REWARD
+  ITEM_USE
+  FISHING_SELL
+  DUNGEON_LOOT
+  TAX
+  ADMIN_GRANT
+  ADMIN_REVOKE
+  ADMIN_RESET
+  PRESTIGE
+  REFUND
+}
+
+enum EconomyCurrency {
+  COINS
+  GEMS
+}
+
+model EconomyTransaction {
+  id           String                @id @default(cuid())
+  guildId      String
+  userId       String?
+  type         EconomyTransactionType
+  currency     EconomyCurrency       @default(COINS)
+  amount       Int
+  balanceAfter Int
+  meta         Json?
+  createdAt    DateTime              @default(now())
+
+  @@index([guildId, userId, createdAt])
+  @@index([guildId, createdAt])
+  @@index([guildId, type])
+}
+
+model EconomyItem {
+  id          String   @id @default(cuid())
+  guildId     String
+  name        String
+  description String?
+  priceCoins  Int      @default(0)
+  priceGems   Int      @default(0)
+  sellPrice   Int      @default(0)
+  rarity      String   @default("COMMON")
+  category    String   @default("CONSUMABLE")
+  roleId      String?
+  effect      Json?
+  stock       Int?
+  maxOwned    Int      @default(1)
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  config    EconomyConfig      @relation(fields: [guildId], references: [guildId])
+  inventory EconomyInventory[]
+
+  @@index([guildId])
+}
+
+model EconomyInventory {
+  id       String      @id @default(cuid())
+  guildId  String
+  userId   String
+  itemId   String
+  quantity Int         @default(0)
+  item     EconomyItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, userId, itemId])
+  @@index([guildId, userId])
+}
+
+model EconomyGameConfig {
+  id               String @id @default(cuid())
+  guildId          String
+  game             String
+  enabled          Boolean @default(true)
+  minBet           Int     @default(10)
+  maxBet           Int     @default(10000)
+  houseEdgePercent Int     @default(3)
+  config           EconomyConfig @relation(fields: [guildId], references: [guildId])
+
+  @@unique([guildId, game])
+}
+
+model GameSession {
+  id         String   @id @default(cuid())
+  guildId    String
+  channelId  String
+  messageId  String?
+  userId     String
+  game       String
+  betCoins   Int      @default(0)
+  betGems    Int      @default(0)
+  state      Json
+  status     String   @default("ACTIVE")
+  expiresAt  DateTime @default(now())
+  createdAt  DateTime @default(now())
+  finishedAt DateTime?
+
+  @@index([guildId, status, expiresAt])
+}
+
+model GameRecord {
+  id        String   @id @default(cuid())
+  guildId   String
+  userId    String
+  game      String
+  bet       Int
+  payout    Int
+  net       Int
+  createdAt DateTime @default(now())
+
+  @@index([guildId, userId, createdAt])
+  @@index([guildId, createdAt])
+}
+
+model EconomyJob {
+  id         String @id @default(cuid())
+  guildId    String
+  name       String
+  minPay     Int
+  maxPay     Int
+  minLevel   Int    @default(1)
+  cooldownMs Int    @default(3600000)
+  enabled    Boolean @default(true)
+
+  config EconomyConfig @relation(fields: [guildId], references: [guildId])
+
+  @@unique([guildId, name])
+}
+
+model EconomyBusinessDefinition {
+  id               String @id @default(cuid())
+  guildId          String
+  name             String
+  baseCost         Int
+  basePayout       Int
+  payoutIntervalMs Int
+  maxLevel         Int    @default(5)
+  enabled          Boolean @default(true)
+
+  config EconomyConfig   @relation(fields: [guildId], references: [guildId])
+  owned  EconomyBusiness[]
+
+  @@unique([guildId, name])
+}
+
+model EconomyBusiness {
+  id           String   @id @default(cuid())
+  guildId      String
+  ownerId      String
+  definitionId String
+  level        Int      @default(1)
+  lastPayoutAt DateTime?
+  nextPayoutAt DateTime?
+  createdAt    DateTime @default(now())
+
+  owner      EconomyUser                @relation(fields: [ownerId], references: [id])
+  definition EconomyBusinessDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, ownerId, definitionId])
+}
+
+model EconomyFish {
+  id        String @id @default(cuid())
+  guildId   String
+  name      String
+  rarity    String
+  minLength Int
+  maxLength Int
+  baseValue Int
+  weight    Json?
+  enabled   Boolean @default(true)
+  config    EconomyConfig @relation(fields: [guildId], references: [guildId])
+  catches   FishCatch[]
+
+  @@unique([guildId, name])
+}
+
+model FishCatch {
+  id        String   @id @default(cuid())
+  guildId   String
+  userId    String
+  fishId    String
+  length    Int
+  weight    Float?
+  soldFor   Int?
+  createdAt DateTime @default(now())
+
+  user EconomyUser @relation(fields: [userId], references: [id])
+  fish EconomyFish @relation(fields: [fishId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, userId, createdAt])
+}
+
+model EconomyTriviaQuestion {
+  id          String @id @default(cuid())
+  guildId     String
+  question    String
+  options     Json
+  answerIndex Int
+  category    String
+  difficulty  String @default("MEDIUM")
+  reward      Int    @default(0)
+  enabled     Boolean @default(true)
+
+  config EconomyConfig @relation(fields: [guildId], references: [guildId])
+
+  @@index([guildId, category])
 }

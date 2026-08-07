@@ -4,6 +4,9 @@ import {
   ButtonBuilder,
   ButtonStyle,
   EmbedBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
   type Guild,
   type Message,
   type TextChannel,
@@ -11,7 +14,7 @@ import {
 } from "discord.js";
 import { DANGER_COLOR, EMBED_COLOR, SUCCESS_COLOR } from "@central-dev/shared";
 import { getClient } from "../../clientStore.js";
-import { logger } from "../../logger.js";
+import { sweepExpiredNumbers } from "../../util/expiry.js";
 
 interface SuggestionRow {
   id: string;
@@ -21,9 +24,10 @@ interface SuggestionRow {
   authorAvatarUrl: string | null;
   channelId: string;
   messageId: string;
+  reviewMessageId: string | null;
   title: string;
   description: string;
-  status: "PENDING" | "APPROVED" | "REJECTED";
+  status: "PENDING" | "IN_REVIEW" | "APPROVED" | "REJECTED";
   upvotes: number;
   downvotes: number;
   decidedById: string | null;
@@ -35,6 +39,7 @@ interface SuggestionRow {
 function statusLabel(status: SuggestionRow["status"]): string {
   if (status === "APPROVED") return "Aprobada";
   if (status === "REJECTED") return "Rechazada";
+  if (status === "IN_REVIEW") return "En revision";
   return "Pendiente";
 }
 
@@ -44,13 +49,42 @@ function embedColor(status: SuggestionRow["status"]): number {
   return EMBED_COLOR;
 }
 
+const VOTE_COOLDOWN_MS = 2000;
+
 export class SuggestionService {
-  buildEmbed(suggestion: SuggestionRow): EmbedBuilder {
-    const descriptionParts = [
-      suggestion.description || "(sin descripcion)",
-      "",
-      `Votos: ${suggestion.upvotes} a favor / ${suggestion.downvotes} en contra`,
-    ];
+  private voteCooldowns = new Map<string, number>();
+
+  buildCreateModal(): ModalBuilder {
+    const modal = new ModalBuilder()
+      .setCustomId("sugerencia-create")
+      .setTitle("Nueva sugerencia");
+    const title = new TextInputBuilder()
+      .setCustomId("sugerencia-title")
+      .setLabel("Titulo")
+      .setStyle(TextInputStyle.Short)
+      .setMaxLength(100)
+      .setRequired(true);
+    const description = new TextInputBuilder()
+      .setCustomId("sugerencia-description")
+      .setLabel("Descripcion")
+      .setStyle(TextInputStyle.Paragraph)
+      .setMaxLength(2000)
+      .setRequired(false);
+    modal.addComponents(
+      new ActionRowBuilder<TextInputBuilder>().addComponents(title),
+      new ActionRowBuilder<TextInputBuilder>().addComponents(description),
+    );
+    return modal;
+  }
+
+  buildEmbed(
+    suggestion: SuggestionRow,
+    statusOverride?: "PUBLISHED",
+  ): EmbedBuilder {
+    const label =
+      statusOverride === "PUBLISHED"
+        ? "Publicada (en votacion)"
+        : statusLabel(suggestion.status);
     const embed = new EmbedBuilder()
       .setColor(embedColor(suggestion.status))
       .setAuthor({
@@ -60,9 +94,11 @@ export class SuggestionService {
         iconURL: suggestion.authorAvatarUrl ?? undefined,
       })
       .setTitle(suggestion.title)
-      .setDescription(descriptionParts.join("\n"))
-      .addFields({ name: "Estado", value: statusLabel(suggestion.status) });
-    if (suggestion.status !== "PENDING" && suggestion.decidedAt) {
+      .setDescription(suggestion.description || "(sin descripcion)")
+      .addFields({ name: "Estado", value: label });
+    if (statusOverride === "PUBLISHED") {
+      embed.setFooter({ text: "Publicada · el staff la paso a votacion" });
+    } else if (suggestion.status !== "PENDING" && suggestion.decidedAt) {
       embed.setFooter({
         text: `${statusLabel(suggestion.status)} · ${suggestion.decidedAt.toLocaleString("es")}`,
       });
@@ -88,28 +124,141 @@ export class SuggestionService {
         .setStyle(ButtonStyle.Danger)
         .setDisabled(decided),
     );
-    const decideRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    return [voteRow];
+  }
+
+  private async maybeDm(
+    guildId: string,
+    author: User,
+    content: string,
+  ): Promise<void> {
+    const guildRow = await prisma.guild.findUnique({ where: { id: guildId } });
+    if (!guildRow?.suggestionDmEnabled) return;
+    await author.send(content).catch(() => undefined);
+  }
+
+  private buildReviewRows(
+    suggestion: SuggestionRow,
+  ): ActionRowBuilder<ButtonBuilder> {
+    return new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
-        .setCustomId(`sugerencia-approve:${suggestion.id}`)
-        .setLabel("Aprobar")
-        .setStyle(ButtonStyle.Success)
-        .setDisabled(decided),
+        .setCustomId(`sugerencia-review:publish:${suggestion.id}`)
+        .setLabel("Publicar")
+        .setStyle(ButtonStyle.Success),
       new ButtonBuilder()
-        .setCustomId(`sugerencia-reject:${suggestion.id}`)
+        .setCustomId(`sugerencia-review:reject:${suggestion.id}`)
         .setLabel("Rechazar")
-        .setStyle(ButtonStyle.Danger)
-        .setDisabled(decided),
+        .setStyle(ButtonStyle.Danger),
     );
-    return [voteRow, decideRow];
+  }
+
+  private async postToReviewChannel(
+    guild: Guild,
+    suggestion: SuggestionRow,
+  ): Promise<void> {
+    const guildRow = await prisma.guild.findUnique({
+      where: { id: guild.id },
+      select: { suggestionReviewChannelId: true },
+    });
+    if (!guildRow?.suggestionReviewChannelId) {
+      return;
+    }
+    const channel = await getClient()
+      .channels.fetch(guildRow.suggestionReviewChannelId)
+      .catch(() => null);
+    if (!channel?.isSendable()) {
+      return;
+    }
+    const message = await channel
+      .send({
+        embeds: [this.buildEmbed(suggestion)],
+        components: [this.buildReviewRows(suggestion)],
+      })
+      .catch(() => null);
+    if (!message) {
+      return;
+    }
+    await prisma.suggestion.update({
+      where: { id: suggestion.id },
+      data: { reviewMessageId: message.id },
+    });
+  }
+
+  private async markReviewMessage(
+    suggestion: SuggestionRow,
+    status: "PUBLISHED" | "REJECTED",
+    actorId: string,
+  ): Promise<void> {
+    if (!suggestion.reviewMessageId) {
+      return;
+    }
+    const guildRow = await prisma.guild.findUnique({
+      where: { id: suggestion.guildId },
+      select: { suggestionReviewChannelId: true },
+    });
+    if (!guildRow?.suggestionReviewChannelId) {
+      return;
+    }
+    const channel = await getClient()
+      .channels.fetch(guildRow.suggestionReviewChannelId)
+      .catch(() => null);
+    if (!channel?.isTextBased()) {
+      return;
+    }
+    const message = await channel.messages
+      .fetch(suggestion.reviewMessageId)
+      .catch(() => null);
+    if (!message || !("edit" in message)) {
+      return;
+    }
+    const reviewed: SuggestionRow = {
+      ...suggestion,
+      status: status === "PUBLISHED" ? "PENDING" : "REJECTED",
+      decidedById: actorId,
+      decidedAt: new Date(),
+    };
+    await message
+      .edit({
+        embeds: [
+          this.buildEmbed(
+            reviewed,
+            status === "PUBLISHED" ? "PUBLISHED" : undefined,
+          ),
+        ],
+        components: [],
+      })
+      .catch(() => undefined);
   }
 
   async create(
     guild: Guild,
-    channel: TextChannel,
     author: User,
     title: string,
     description: string,
-  ): Promise<Message> {
+  ): Promise<
+    | { ok: true; message: Message | null; status: "PENDING" | "IN_REVIEW" }
+    | { ok: false; message: string }
+  > {
+    const guildRow = await prisma.guild.findUnique({
+      where: { id: guild.id },
+    });
+    const requiresReview = guildRow?.suggestionReviewEnabled ?? false;
+    const channelId = guildRow?.suggestionChannelId;
+    if (!channelId) {
+      return {
+        ok: false,
+        message:
+          "No hay canal de sugerencias configurado. Un admin debe ejecutar el setup en el dashboard.",
+      };
+    }
+    const channel = await getClient().channels.fetch(channelId).catch(() => null);
+    if (!channel?.isSendable()) {
+      return {
+        ok: false,
+        message: "El canal de sugerencias no esta disponible.",
+      };
+    }
+    const placeholderId = `pending-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     const suggestion = await prisma.suggestion.create({
       data: {
         guildId: guild.id,
@@ -117,11 +266,21 @@ export class SuggestionService {
         authorName: author.displayName,
         authorAvatarUrl: author.displayAvatarURL(),
         channelId: channel.id,
-        messageId: "pending",
+        messageId: placeholderId,
         title,
         description,
+        status: requiresReview ? "IN_REVIEW" : "PENDING",
       },
     });
+    if (requiresReview) {
+      await this.postToReviewChannel(guild, suggestion);
+      await this.maybeDm(
+        guild.id,
+        author,
+        "Tu sugerencia quedo en revision. Te avisaremos cuando se publique o se rechace.",
+      );
+      return { ok: true, message: null, status: "IN_REVIEW" };
+    }
     const embed = this.buildEmbed(suggestion);
     const message = await channel.send({
       embeds: [embed],
@@ -131,7 +290,71 @@ export class SuggestionService {
       where: { id: suggestion.id },
       data: { messageId: message.id },
     });
-    return message;
+    return { ok: true, message, status: "PENDING" };
+  }
+
+  async publish(
+    suggestionId: string,
+    actorId: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const suggestion = await prisma.suggestion.findUnique({
+      where: { id: suggestionId },
+    });
+    if (!suggestion) {
+      return { ok: false, message: "Esa sugerencia ya no existe." };
+    }
+    if (suggestion.status !== "IN_REVIEW") {
+      return {
+        ok: false,
+        message: "Esta sugerencia ya esta publicada o decidida.",
+      };
+    }
+    const channel = await getClient().channels.fetch(suggestion.channelId);
+    if (!channel?.isSendable()) {
+      return {
+        ok: false,
+        message: "El canal de sugerencias no esta disponible.",
+      };
+    }
+    const pending: SuggestionRow = { ...suggestion, status: "PENDING" };
+    const message = await channel.send({
+      embeds: [this.buildEmbed(pending)],
+      components: this.buildRows(pending),
+    });
+    await prisma.suggestion.update({
+      where: { id: suggestionId },
+      data: { status: "PENDING", messageId: message.id },
+    });
+    await this.markReviewMessage(
+      { ...suggestion, status: "PENDING" },
+      "PUBLISHED",
+      actorId,
+    );
+
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: suggestion.guildId,
+          actorId,
+          action: "SUGGESTION_PUBLISHED",
+          targetType: "SUGGESTION",
+          targetId: suggestion.id,
+        },
+      })
+      .catch(() => undefined);
+
+    const author = await getClient()
+      .users.fetch(suggestion.authorId)
+      .catch(() => null);
+    if (author) {
+      await this.maybeDm(
+        suggestion.guildId,
+        author,
+        `Tu sugerencia "${suggestion.title}" fue publicada en el canal de sugerencias.`,
+      );
+    }
+
+    return { ok: true, message: `Sugerencia publicada: "${suggestion.title}".` };
   }
 
   private async fetchMessage(
@@ -163,11 +386,28 @@ export class SuggestionService {
       return { ok: false, message: "Esa sugerencia ya no existe." };
     }
     if (suggestion.status !== "PENDING") {
+      if (suggestion.status === "IN_REVIEW") {
+        return {
+          ok: false,
+          message: "Esta sugerencia aun no fue publicada.",
+        };
+      }
       return { ok: false, message: "Esa sugerencia ya fue decidida." };
     }
     if (suggestion.authorId === userId) {
       return { ok: false, message: "No puedes votar tu propia sugerencia." };
     }
+
+    const cooldownKey = `${userId}:${suggestionId}`;
+    const lastVote = this.voteCooldowns.get(cooldownKey) ?? 0;
+    if (Date.now() - lastVote < VOTE_COOLDOWN_MS) {
+      return {
+        ok: false,
+        message: "Espera un segundo entre votos para evitar spam.",
+      };
+    }
+    this.voteCooldowns.set(cooldownKey, Date.now());
+    sweepExpiredNumbers(this.voteCooldowns, VOTE_COOLDOWN_MS);
 
     const existing = await prisma.suggestionVote.findUnique({
       where: { suggestionId_userId: { suggestionId, userId } },
@@ -261,6 +501,45 @@ export class SuggestionService {
     if (!suggestion) {
       return { ok: false, message: "Esa sugerencia ya no existe." };
     }
+    if (suggestion.status === "IN_REVIEW") {
+      if (decision === "approve") {
+        return this.publish(suggestionId, actorId);
+      }
+      await prisma.suggestion.update({
+        where: { id: suggestionId },
+        data: {
+          status: "REJECTED",
+          decidedById: actorId,
+          decidedAt: new Date(),
+        },
+      });
+      await prisma.auditLog
+        .create({
+          data: {
+            guildId: suggestion.guildId,
+            actorId,
+            action: "SUGGESTION_REJECTED",
+            targetType: "SUGGESTION",
+            targetId: suggestion.id,
+          },
+        })
+        .catch(() => undefined);
+      await this.markReviewMessage(suggestion, "REJECTED", actorId);
+      const author = await getClient()
+        .users.fetch(suggestion.authorId)
+        .catch(() => null);
+      if (author) {
+        await this.maybeDm(
+          suggestion.guildId,
+          author,
+          `Tu sugerencia "${suggestion.title}" fue rechazada.`,
+        );
+      }
+      return {
+        ok: true,
+        message: `Sugerencia rechazada: "${suggestion.title}".`,
+      };
+    }
     if (suggestion.status !== "PENDING") {
       return { ok: false, message: "Esa sugerencia ya fue decidida." };
     }
@@ -291,17 +570,40 @@ export class SuggestionService {
       .users.fetch(suggestion.authorId)
       .catch(() => null);
     if (author) {
-      await author
-        .send(
-          `Tu sugerencia "${suggestion.title}" fue ${decision === "approve" ? "aprobada" : "rechazada"}.`,
-        )
-        .catch(() => undefined);
+      await this.maybeDm(
+        suggestion.guildId,
+        author,
+        `Tu sugerencia "${suggestion.title}" fue ${decision === "approve" ? "aprobada" : "rechazada"}.`,
+      );
     }
 
     return {
       ok: true,
-      message: `Sugerencia ${decision === "approve" ? "aprobada" : "rechazada"}.`,
+      message: `Sugerencia ${decision === "approve" ? "aprobada" : "rechazada"}: "${suggestion.title}".`,
     };
+  }
+
+  async decideLatestForAuthor(
+    guildId: string,
+    authorId: string,
+    actorId: string,
+    decision: "approve" | "reject",
+  ): Promise<{ ok: boolean; message: string }> {
+    const suggestion = await prisma.suggestion.findFirst({
+      where: {
+        guildId,
+        authorId,
+        status: { in: ["PENDING", "IN_REVIEW"] },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!suggestion) {
+      return {
+        ok: false,
+        message: "Ese usuario no tiene sugerencias pendientes o en revision.",
+      };
+    }
+    return this.decide(suggestion.id, actorId, decision);
   }
 
   async listForAuthor(

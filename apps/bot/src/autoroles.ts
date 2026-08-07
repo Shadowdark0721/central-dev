@@ -1,8 +1,15 @@
 import { getClient } from "./clientStore.js";
-import { reactionRoleService } from "./services.js";
+import { reactionRoleService, joinRoleService } from "./services.js";
 import { parseEmoji } from "./modules/autoroles/ReactionRoleService.js";
 
 export { parseEmoji };
+
+export async function applyJoinRoleToAll(
+  guildId: string,
+): Promise<{ ok: boolean; reason?: string; assigned: number; bots: number }> {
+  const guild = await getClient().guilds.fetch(guildId);
+  return joinRoleService.applyToAll(guild);
+}
 
 export interface ReactionEntryInput {
   emoji: string;

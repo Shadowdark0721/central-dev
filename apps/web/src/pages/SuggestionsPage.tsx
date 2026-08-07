@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import type {
   GuildConfigDTO,
+  SuggestionDTO,
   SuggestionListDTO,
   SuggestionStatusValue,
 } from "@central-dev/shared";
@@ -26,12 +27,14 @@ const PAGE_TABS: TabItem<PageTab>[] = [
 const STATUS_TABS: TabItem<SuggestionStatusValue | "">[] = [
   { id: "", label: "Todas" },
   { id: "PENDING", label: "Pendientes" },
+  { id: "IN_REVIEW", label: "En revision" },
   { id: "APPROVED", label: "Aprobadas" },
   { id: "REJECTED", label: "Rechazadas" },
 ];
 
 const STATUS_CHIP: Record<SuggestionStatusValue, string> = {
   PENDING: "chip chip--warn",
+  IN_REVIEW: "chip",
   APPROVED: "chip chip--success",
   REJECTED: "chip chip--danger",
 };
@@ -39,6 +42,7 @@ const STATUS_CHIP: Record<SuggestionStatusValue, string> = {
 function statusLabel(status: SuggestionStatusValue): string {
   if (status === "APPROVED") return "Aprobada";
   if (status === "REJECTED") return "Rechazada";
+  if (status === "IN_REVIEW") return "En revision";
   return "Pendiente";
 }
 
@@ -52,8 +56,8 @@ export function SuggestionsPage() {
         <p className="text-meta">Comunidad</p>
         <h1 className="text-h1">Sugerencias</h1>
         <p className="text-body">
-          La comunidad propone ideas, vota con botones y el staff las aprueba o
-          rechaza desde Discord.
+          La comunidad propone ideas desde un boton, vota con botones y el staff
+          las publica, aprueba o rechaza.
         </p>
       </header>
       <Tabs
@@ -68,6 +72,13 @@ export function SuggestionsPage() {
       </div>
     </div>
   );
+}
+
+function describeAction(action?: string): string {
+  if (action === "created") return "creado";
+  if (action === "moved") return "movido a SUGERENCIAS";
+  if (action === "kept") return "ya en SUGERENCIAS";
+  return "listo";
 }
 
 function ConfigTab({ guildId }: { guildId: string }) {
@@ -113,18 +124,66 @@ function ConfigTab({ guildId }: { guildId: string }) {
     }
   };
 
+  const runSetup = async () => {
+    setBusy(true);
+    try {
+      const result = await api.post<{
+        ok: boolean;
+        reason?: string;
+        categoryAction?: string;
+        panelAction?: string;
+        channelAction?: string;
+        reviewChannelAction?: string;
+        messageAction?: string;
+      }>(`/api/guilds/${guildId}/suggestions/setup`);
+      if (!result.ok) {
+        toast.error(
+          "No se pudo configurar",
+          String(result.reason ?? "desconocido"),
+        );
+        return;
+      }
+      await reload();
+      toast.success(
+        "Setup de sugerencias listo",
+        `Categoria ${result.categoryAction === "created" ? "creada" : "reusada"}; canal del boton ${describeAction(result.panelAction)}; canal publico ${describeAction(result.channelAction)}; canal de revision ${describeAction(result.reviewChannelAction)}; embed ${result.messageAction === "created" ? "publicado" : "actualizado"}.`,
+      );
+    } catch (err) {
+      toast.error("No se pudo configurar", String((err as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Card
-      title="Canal y roles de sugerencias"
-      subtitle="El canal restringe donde se puede crear con /sugerencia. Los roles de review ven y usan aprobar/rechazar (slash y botones)."
+      title="Canales, setup y revision"
+      subtitle="El setup crea la categoria SUGERENCIAS con el boton 'Hacer una sugerencia', el canal publico con votos y un canal de revision solo para el staff con botones Publicar/Rechazar. Nadie escribe salvo el bot."
       actions={
-        <Button variant="primary" onClick={save} loading={busy}>
-          Guardar configuracion
-        </Button>
+        <div className="app-row">
+          <Button variant="ghost" onClick={() => void runSetup()} loading={busy}>
+            Configurar sugerencias
+          </Button>
+          <Button variant="primary" onClick={save} loading={busy}>
+            Guardar configuracion
+          </Button>
+        </div>
       }
     >
       <div className="app-grid app-grid--2">
-        <Field label="Canal de sugerencias" hint="Solo aqui se puede publicar con /sugerencia crear.">
+        <Field label="Canal con el boton" hint="Aqui vive el embed 'Hacer una sugerencia'. Solo lectura.">
+          <DiscordPicker
+            guildId={guildId}
+            kind="channel"
+            channelTypes={["text", "news"]}
+            value={config.suggestionPanelChannelId ?? ""}
+            onChange={(value) =>
+              setConfig({ ...config, suggestionPanelChannelId: value || null })
+            }
+            placeholder="Elegir canal..."
+          />
+        </Field>
+        <Field label="Canal de sugerencias publicadas" hint="Aqui el bot publica cada sugerencia con sus votos. Solo lectura.">
           <DiscordPicker
             guildId={guildId}
             kind="channel"
@@ -136,7 +195,19 @@ function ConfigTab({ guildId }: { guildId: string }) {
             placeholder="Elegir canal..."
           />
         </Field>
-        <Field label="Roles que revisan" hint="Unicos que pueden aprobar o rechazar sugerencias (slash y botones del embed).">
+        <Field label="Canal de revision del staff" hint="Solo el staff lo ve. Con la revision activada, cada sugerencia nueva llega aqui con botones Publicar/Rechazar.">
+          <DiscordPicker
+            guildId={guildId}
+            kind="channel"
+            channelTypes={["text", "news"]}
+            value={config.suggestionReviewChannelId ?? ""}
+            onChange={(value) =>
+              setConfig({ ...config, suggestionReviewChannelId: value || null })
+            }
+            placeholder="Elegir canal..."
+          />
+        </Field>
+        <Field label="Roles que revisan" hint="Unicos que ven las apps 'Aprobar/Rechazar sugerencia' en el menu de Apps (sobre el autor).">
           <DiscordPicker
             guildId={guildId}
             kind="role"
@@ -148,7 +219,42 @@ function ConfigTab({ guildId }: { guildId: string }) {
             placeholder="Elegir roles..."
           />
         </Field>
+        <Field label="Requiere revision del staff" hint="Activado: las sugerencias nuevas entran en cola 'En revision' y solo se publican cuando un revisor las aprueba.">
+          <Button
+            variant={config.suggestionReviewEnabled ? "primary" : "ghost"}
+            onClick={() =>
+              setConfig({
+                ...config,
+                suggestionReviewEnabled: !config.suggestionReviewEnabled,
+              })
+            }
+            disabled={busy}
+          >
+            {config.suggestionReviewEnabled ? "Activada" : "Desactivada"}
+          </Button>
+        </Field>
+        <Field label="Avisos por DM" hint="El bot avisa por DM cuando una sugerencia se publica o se decide. Apagado por defecto para evitar reportes de spam.">
+          <Button
+            variant={config.suggestionDmEnabled ? "primary" : "ghost"}
+            onClick={() =>
+              setConfig({
+                ...config,
+                suggestionDmEnabled: !config.suggestionDmEnabled,
+              })
+            }
+            disabled={busy}
+          >
+            {config.suggestionDmEnabled ? "Activados" : "Apagados"}
+          </Button>
+        </Field>
       </div>
+      <p className="text-meta">
+        {config.suggestionPanelChannelId &&
+        config.suggestionChannelId &&
+        config.suggestionPanelMessageId
+          ? "Setup listo: canal del boton, canal publico, canal de revision y embed configurados. Pulsa Configurar sugerencias para recrearlos si los borraste."
+          : "Sin setup: pulsa Configurar sugerencias para crear la categoria, los canales y el boton."}
+      </p>
     </Card>
   );
 }
@@ -180,19 +286,23 @@ function ListTab({ guildId }: { guildId: string }) {
   }, [reload]);
 
   const decide = async (
-    suggestionId: string,
+    suggestion: SuggestionDTO,
     decision: "approve" | "reject",
   ) => {
     setBusy(true);
     try {
       await api.post(
-        `/api/guilds/${guildId}/suggestions/${suggestionId}/decide`,
+        `/api/guilds/${guildId}/suggestions/${suggestion.id}/decide`,
         { decision },
       );
       await reload();
-      toast.success(
-        decision === "approve" ? "Sugerencia aprobada" : "Sugerencia rechazada",
-      );
+      if (decision === "reject") {
+        toast.success("Sugerencia rechazada");
+      } else if (suggestion.status === "IN_REVIEW") {
+        toast.success("Sugerencia publicada");
+      } else {
+        toast.success("Sugerencia aprobada");
+      }
     } catch (err) {
       toast.error("No se pudo decidir", String((err as Error).message));
     } finally {
@@ -256,12 +366,13 @@ function ListTab({ guildId }: { guildId: string }) {
                   {" · "}
                   {new Date(suggestion.createdAt).toLocaleString("es")}
                 </span>
-                {suggestion.status === "PENDING" && (
+                {(suggestion.status === "PENDING" ||
+                  suggestion.status === "IN_REVIEW") && (
                   <div className="app-row">
                     <Button
                       variant="danger"
                       size="sm"
-                      onClick={() => void decide(suggestion.id, "reject")}
+                      onClick={() => void decide(suggestion, "reject")}
                       disabled={busy}
                     >
                       Rechazar
@@ -269,10 +380,10 @@ function ListTab({ guildId }: { guildId: string }) {
                     <Button
                       variant="primary"
                       size="sm"
-                      onClick={() => void decide(suggestion.id, "approve")}
+                      onClick={() => void decide(suggestion, "approve")}
                       disabled={busy}
                     >
-                      Aprobar
+                      {suggestion.status === "IN_REVIEW" ? "Publicar" : "Aprobar"}
                     </Button>
                   </div>
                 )}
