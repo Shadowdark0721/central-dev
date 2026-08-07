@@ -192,7 +192,7 @@ function ConfigTab({ guildId }: { guildId: string }) {
               placeholder="Elegir rol..."
             />
           </Field>
-          <Field label="Roles que revisan" hint="Aprueban o rechazan postulaciones.">
+          <Field label="Roles que revisan" hint="Unicos que ven y usan aprobar/rechazar/recibida (Apps y slash). Nadie mas.">
             <DiscordPicker
               guildId={guildId}
               kind="role"
@@ -204,7 +204,7 @@ function ConfigTab({ guildId }: { guildId: string }) {
               placeholder="Elegir roles..."
             />
           </Field>
-          <Field label="Roles que anuncian" hint="Ejecutan anunciar y terminar.">
+          <Field label="Roles que anuncian" hint="Unicos que ven y usan anunciar/terminar. Al guardar se sincroniza quien ve los comandos en Discord.">
             <DiscordPicker
               guildId={guildId}
               kind="role"

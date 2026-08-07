@@ -54,7 +54,8 @@ async function runDecideInChannel(
   const member = interaction.member as GuildMember;
   if (!(await canReviewApplications(member))) {
     await interaction.reply({
-      content: "No tienes permisos para revisar postulaciones.",
+      content:
+        "Solo roles de revisar postulaciones (dashboard) pueden hacer esto.",
       flags: "Ephemeral",
     });
     return;
@@ -93,7 +94,8 @@ async function runAcknowledgeInChannel(
   const member = interaction.member as GuildMember;
   if (!(await canReviewApplications(member))) {
     await interaction.reply({
-      content: "No tienes permisos para revisar postulaciones.",
+      content:
+        "Solo roles de revisar postulaciones (dashboard) pueden hacer esto.",
       flags: "Ephemeral",
     });
     return;
@@ -132,7 +134,8 @@ async function runAnnounceBatch(
   const member = interaction.member as GuildMember;
   if (!(await canAnnounceApplications(member))) {
     await interaction.reply({
-      content: "No tienes permisos para anunciar postulaciones.",
+      content:
+        "Solo roles de anunciar postulaciones (dashboard) pueden hacer esto.",
       flags: "Ephemeral",
     });
     return;
@@ -152,6 +155,7 @@ export const applicationCommands = [
     builder: new SlashCommandBuilder()
       .setName("postulacion")
       .setDescription("Gestion de postulaciones a staff")
+      .setDefaultMemberPermissions(0n)
       .addSubcommand((sub) =>
         sub
           .setName("aprobar")
@@ -225,7 +229,8 @@ export const applicationContextMenus: ApplicationContextMenuHandler[] = [
     type: ApplicationCommandType.Message,
     builder: new ContextMenuCommandBuilder()
       .setName("Aprobar postulacion")
-      .setType(ApplicationCommandType.Message),
+      .setType(ApplicationCommandType.Message)
+      .setDefaultMemberPermissions(0n),
     async execute(interaction) {
       if (!interaction.isMessageContextMenuCommand()) {
         return;
@@ -238,7 +243,8 @@ export const applicationContextMenus: ApplicationContextMenuHandler[] = [
     type: ApplicationCommandType.Message,
     builder: new ContextMenuCommandBuilder()
       .setName("Rechazar postulacion")
-      .setType(ApplicationCommandType.Message),
+      .setType(ApplicationCommandType.Message)
+      .setDefaultMemberPermissions(0n),
     async execute(interaction) {
       if (!interaction.isMessageContextMenuCommand()) {
         return;
@@ -251,7 +257,8 @@ export const applicationContextMenus: ApplicationContextMenuHandler[] = [
     type: ApplicationCommandType.Message,
     builder: new ContextMenuCommandBuilder()
       .setName("Postulacion recibida")
-      .setType(ApplicationCommandType.Message),
+      .setType(ApplicationCommandType.Message)
+      .setDefaultMemberPermissions(0n),
     async execute(interaction) {
       if (!interaction.isMessageContextMenuCommand()) {
         return;

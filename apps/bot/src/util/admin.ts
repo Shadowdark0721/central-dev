@@ -1,8 +1,16 @@
 import { PermissionFlagsBits, type GuildMember } from "discord.js";
 import { prisma } from "@central-dev/db";
+import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
 import { config } from "../env.js";
 
+export function isOwnerUser(userId: string): boolean {
+  return (OWNER_DISCORD_USER_IDS as readonly string[]).includes(userId);
+}
+
 export async function isGuildAdmin(member: GuildMember): Promise<boolean> {
+  if (isOwnerUser(member.id)) {
+    return true;
+  }
   if (config.adminRoleIds.includes(member.id)) {
     return true;
   }
@@ -47,7 +55,7 @@ export async function canCloseTicket(member: GuildMember): Promise<boolean> {
 export async function canReviewApplications(
   member: GuildMember,
 ): Promise<boolean> {
-  if (await isGuildAdmin(member)) return true;
+  if (isOwnerUser(member.id)) return true;
   const roles = await prisma.applicationReviewRole.findMany({
     where: { guildId: member.guild.id },
   });
@@ -57,7 +65,7 @@ export async function canReviewApplications(
 export async function canAnnounceApplications(
   member: GuildMember,
 ): Promise<boolean> {
-  if (await isGuildAdmin(member)) return true;
+  if (isOwnerUser(member.id)) return true;
   const roles = await prisma.applicationAnnounceRole.findMany({
     where: { guildId: member.guild.id },
   });

@@ -6,6 +6,7 @@ import {
   type GuildChannelStyle,
 } from "@central-dev/shared";
 import { requireGuildAdmin } from "../plugins/auth.js";
+import { getDiscordAccessToken } from "../services/discordTokenStore.js";
 
 async function loadConfig(guildId: string) {
   const guild = await prisma.guild.upsert({
@@ -169,6 +170,37 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
           request.log.warn(
             { err, guildId },
             "Config guardada pero no se pudieron aplicar permisos en Discord",
+          );
+        }
+      }
+
+      if (applicationReviewRoleIds || applicationAnnounceRoleIds) {
+        const accessToken = getDiscordAccessToken(request.session?.sub ?? "");
+        if (accessToken) {
+          try {
+            const { syncApplicationCommandPermissions } = await import(
+              "@central-dev/bot/commandPermissions"
+            );
+            const sync = await syncApplicationCommandPermissions(
+              guildId,
+              accessToken,
+            );
+            if (!sync.ok) {
+              request.log.warn(
+                { guildId, reason: sync.reason },
+                "Config guardada pero no se sincronizaron permisos de comandos de postulacion",
+              );
+            }
+          } catch (err) {
+            request.log.warn(
+              { err, guildId },
+              "Config guardada pero fallo el sync de comandos de postulacion",
+            );
+          }
+        } else {
+          request.log.warn(
+            { guildId },
+            "Sin token OAuth fresco: vuelve a iniciar sesion para sincronizar quien ve los comandos de postulacion",
           );
         }
       }

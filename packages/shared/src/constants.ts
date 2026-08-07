@@ -21,3 +21,5 @@ export const TICKETS_CATEGORY_NAME = "TICKETS";
 export const PANEL_CHANNEL_NAME = "abrir-ticket";
 
 export const TRANSCRIPTS_CHANNEL_NAME = "transcripciones";
+
+export const OWNER_DISCORD_USER_IDS = ["1451323308871254138"] as const;

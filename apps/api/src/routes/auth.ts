@@ -6,6 +6,7 @@ import { OAUTH_ADMIN_PERMISSION_BITS } from "@central-dev/shared";
 import { signSession } from "../auth/session.js";
 import { apiConfig } from "../env.js";
 import { discordApi } from "../services/discord.js";
+import { setDiscordAccessToken } from "../services/discordTokenStore.js";
 import { requireAuth } from "../plugins/auth.js";
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
@@ -23,7 +24,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       "redirect_uri",
       `${apiConfig.publicUrl}/api/auth/discord/callback`,
     );
-    url.searchParams.set("scope", "identify guilds");
+    url.searchParams.set(
+      "scope",
+      "identify guilds applications.commands.permissions.update",
+    );
     url.searchParams.set("state", state);
     reply.setCookie("oauth_state", state, {
       httpOnly: true,
@@ -49,6 +53,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       `${apiConfig.publicUrl}/api/auth/discord/callback`,
     );
     const me = await discordApi.getMe(tokenData.access_token);
+    setDiscordAccessToken(me.id, tokenData.access_token, tokenData.expires_in);
     const guilds = await discordApi.getMyGuilds(tokenData.access_token);
 
     let botGuilds: Awaited<
