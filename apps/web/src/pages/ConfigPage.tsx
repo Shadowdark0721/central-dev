@@ -110,7 +110,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
       if (result.ok) {
         toast.success(
           "Panel actualizado",
-          `Razones en el mensaje: ${result.reasonCount ?? "?"}.`,
+          `Servidor ${guildId}. Razones en el mensaje: ${result.reasonCount ?? "?"}.`,
         );
       } else {
         toast.error(
@@ -140,7 +140,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
       if (result.ok) {
         toast.success(
           "Mensaje del panel republicado",
-          `Nuevo mensaje con ${result.reasonCount ?? "?"} razones. No se tocaron canales ni categorias.`,
+          `Servidor ${guildId}. Nuevo mensaje con ${result.reasonCount ?? "?"} razones. No se tocaron canales ni categorias.`,
         );
       } else {
         toast.error(
@@ -383,25 +383,28 @@ function ReasonsTab({ guildId }: { guildId: string }) {
     }
   };
 
+  const pushPanelToDiscord = async (quiet = false) => {
+    const result = await api.post<{
+      ok: boolean;
+      reason?: string;
+      reasonCount?: number;
+    }>(`/api/guilds/${guildId}/panel/sync`);
+    if (!result.ok) {
+      throw new Error(result.reason ?? "No se pudo actualizar el panel");
+    }
+    if (!quiet) {
+      toast.success(
+        "Panel actualizado en Discord",
+        `Servidor actual: ${guildId}. Razones: ${result.reasonCount ?? "?"}.`,
+      );
+    }
+    return result;
+  };
+
   const syncPanelFromReasons = async () => {
     setBusy(true);
     try {
-      const result = await api.post<{
-        ok: boolean;
-        reason?: string;
-        reasonCount?: number;
-      }>(`/api/guilds/${guildId}/panel/republish`);
-      if (result.ok) {
-        toast.success(
-          "Panel republicado",
-          `El select en Discord ahora tiene ${result.reasonCount ?? "?"} razones.`,
-        );
-      } else {
-        toast.error(
-          "No se pudo actualizar Discord",
-          String(result.reason ?? "desconocido"),
-        );
-      }
+      await pushPanelToDiscord(false);
     } catch (err) {
       toast.error(
         "No se pudo actualizar Discord",
@@ -425,7 +428,8 @@ function ReasonsTab({ guildId }: { guildId: string }) {
     try {
       await api.put(`/api/guilds/${guildId}/reasons/${id}`, body);
       await reload();
-      toast.success("Razon actualizada");
+      await pushPanelToDiscord(true);
+      toast.success("Razon actualizada y panel sincronizado");
     } catch (err) {
       toast.error("No se pudo actualizar", String((err as Error).message));
     } finally {
@@ -441,7 +445,8 @@ function ReasonsTab({ guildId }: { guildId: string }) {
         sortOrder: reasons.length,
       });
       await reload();
-      toast.success("Razon creada");
+      await pushPanelToDiscord(true);
+      toast.success("Razon creada y panel sincronizado");
     } catch (err) {
       toast.error("No se pudo crear", String((err as Error).message));
     } finally {
@@ -454,7 +459,8 @@ function ReasonsTab({ guildId }: { guildId: string }) {
     try {
       await api.del(`/api/guilds/${guildId}/reasons/${id}`);
       await reload();
-      toast.success("Razon eliminada");
+      await pushPanelToDiscord(true);
+      toast.success("Razon eliminada y panel sincronizado");
     } catch (err) {
       toast.error("No se pudo eliminar", String((err as Error).message));
     } finally {
@@ -481,7 +487,8 @@ function ReasonsTab({ guildId }: { guildId: string }) {
         }),
       ]);
       await reload();
-      toast.success("Orden actualizado");
+      await pushPanelToDiscord(true);
+      toast.success("Orden actualizado y panel sincronizado");
     } catch (err) {
       toast.error("No se pudo reordenar", String((err as Error).message));
     } finally {
@@ -492,7 +499,7 @@ function ReasonsTab({ guildId }: { guildId: string }) {
   return (
     <Card
       title="Razones del panel de tickets"
-      subtitle="Orden, etiquetas y rol a llamar para cada razon."
+      subtitle={`Cambios se aplican al servidor seleccionado (${guildId}) y actualizan su panel en Discord.`}
       actions={
         <div className="app-row">
           <Button
@@ -500,7 +507,7 @@ function ReasonsTab({ guildId }: { guildId: string }) {
             onClick={() => void syncPanelFromReasons()}
             loading={busy}
           >
-            Actualizar panel en Discord
+            Aplicar al Discord de este servidor
           </Button>
           <Button variant="primary" onClick={create} loading={busy}>
             Agregar razon
@@ -522,6 +529,9 @@ function ReasonsTab({ guildId }: { guildId: string }) {
                 >
                   {reason.enabled ? "Habilitada" : "Deshabilitada"}
                 </span>
+                {reason.isApplication ? (
+                  <span className="chip chip--success">Postulacion</span>
+                ) : null}
               </div>
               <div className="app-row">
                 <Button
@@ -618,6 +628,17 @@ function ReasonsTab({ guildId }: { guildId: string }) {
               />
             </Field>
             <div className="app-row" style={{ justifyContent: "flex-end" }}>
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  void patch(reason.id, { isApplication: !reason.isApplication })
+                }
+                disabled={busy}
+              >
+                {reason.isApplication
+                  ? "Quitar postulacion"
+                  : "Marcar como postulacion"}
+              </Button>
               <Button
                 variant="ghost"
                 onClick={() => void patch(reason.id, { enabled: !reason.enabled })}

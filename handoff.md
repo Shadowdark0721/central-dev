@@ -1,19 +1,19 @@
 # Handoff
 
 ## Objetivo
-Quitar texto "Panel de tickets actualizado" y arreglar confusion Central Dev vs Tests.
+Dashboard manda al guild seleccionado; no hardcodear guilds en scripts.
 
 ## Estado
-- Causa: se sembraba/republicaba en guild Tests (`1534393063961788476`). Prod real es **Central Dev** `1485419548571336737`.
-- Main: razon Postulacion a staff creada, panel editado (sin content banner), 6 opciones con staff encima de Otro.
-- Tests: mismo panel limpio (content vacio).
-- Preguntas de aplicacion copiadas de Tests a Main.
+- El dashboard YA usaba `guildId` de la URL. El fallo fue sembrar a mano con `DISCORD_GUILD_ID` del `.env` (Tests).
+- Mejoras: Razones auto-sincroniza el panel del guild seleccionado al crear/editar/ordenar/borrar; toggle "Marcar como postulacion"; toasts muestran el guildId.
+- Central Dev y Tests ya tienen Postulacion a staff en Discord.
 
 ## Archivos en vuelo
-- `memory.md` (IDs de ambos guilds).
+- `apps/web/src/pages/ConfigPage.tsx`
+- `apps/bot/src/modules/tickets/PanelService.ts`
 
 ## Intentos fallidos
 Ninguno.
 
 ## Siguiente paso
-Usuario abre el select en **Central Dev** canal ticket; debe ver Postulacion a staff. Dashboard con Central Dev seleccionado ya apunta al guild correcto.
+Push; usuario usa Config > Razones en el servidor que elija y "Aplicar al Discord de este servidor".
