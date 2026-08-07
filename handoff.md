@@ -1,18 +1,19 @@
 # Handoff
 
 ## Objetivo
-Republicar panel de tickets con Postulacion a staff + boton dashboard (sin tocar canales/categorias).
+Quitar texto "Panel de tickets actualizado" y arreglar confusion Central Dev vs Tests.
 
 ## Estado
-- YA hecho en Discord prod: mensaje nuevo con 6 razones (Postulacion encima de Otro). Mensaje viejo borrado.
-- Codigo: `POST /panel/republish`, botones "Actualizar panel" / "Republicar mensaje" en Config general, y "Actualizar panel en Discord" en Razones.
-- Pendiente push/deploy del boton dashboard.
+- Causa: se sembraba/republicaba en guild Tests (`1534393063961788476`). Prod real es **Central Dev** `1485419548571336737`.
+- Main: razon Postulacion a staff creada, panel editado (sin content banner), 6 opciones con staff encima de Otro.
+- Tests: mismo panel limpio (content vacio).
+- Preguntas de aplicacion copiadas de Tests a Main.
 
 ## Archivos en vuelo
-- `PanelService.republish`, `sync.ts`, `routes/panel.ts`, `ConfigPage.tsx`
+- `memory.md` (IDs de ambos guilds).
 
 ## Intentos fallidos
-Ninguno en el republish REST (OK).
+Ninguno.
 
 ## Siguiente paso
-Push main; usuario verifica select en Discord; usa botones del dashboard la proxima vez.
+Usuario abre el select en **Central Dev** canal ticket; debe ver Postulacion a staff. Dashboard con Central Dev seleccionado ya apunta al guild correcto.

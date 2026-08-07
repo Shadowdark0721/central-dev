@@ -36,6 +36,8 @@ Decisiones estables. Sin secretos. Se actualiza solo con cambios estables.
 
 - Repo: `github.com/ShadowDark696/central-dev` (privado).
 - Discord App ID / Client ID: `1534781480939688138`.
+- Guild prod **Central Dev**: `1485419548571336737` (panel `➺・🎫ticket`).
+- Guild tests **Central Dev Tests**: `1534393063961788476` (panel `abrir-ticket`). El `.env` local `DISCORD_GUILD_ID` suele apuntar al de tests; no confundir al sembrar datos.
 - Supabase Project Ref: `lljiyafofhjqlwkssbdt`.
 - URL Supabase: `https://lljiyafofhjqlwkssbdt.supabase.co`.
 - Render service: `srv-d9q2jmrm8hqs73drjqsg`, URL `https://central-dev-jcyi.onrender.com`, cuenta `` (workspace `tea-d60rpdkhg0os73f79740`).
