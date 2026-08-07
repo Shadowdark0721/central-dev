@@ -11,8 +11,10 @@ import {
   type Rarity,
 } from "@central-dev/shared";
 import {
+  businessService,
   dailyService,
   economyService,
+  leaderboardService,
   shopService,
   workService,
 } from "../services.js";
@@ -81,6 +83,15 @@ export const economiaCommands = [
                 { name: "Gemas", value: "gems" },
                 { name: "Patrimonio", value: "netWorth" },
               ),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("periodo")
+              .setDescription("Solo usuarios con actividad en ese periodo")
+              .addChoices(
+                { name: "Ultima semana", value: "WEEKLY" },
+                { name: "Ultimo mes", value: "MONTHLY" },
+              ),
           ),
       )
       .addSubcommand((sub) =>
@@ -143,6 +154,36 @@ export const economiaCommands = [
       )
       .addSubcommand((sub) =>
         sub.setName("setup").setDescription("Siembra los datos por defecto de la economia (admin)"),
+      )
+      .addSubcommandGroup((group) =>
+        group
+          .setName("businesses")
+          .setDescription("Tus negocios pasivos: generan monedas con el tiempo")
+          .addSubcommand((sub) =>
+            sub.setName("list").setDescription("Tus negocios y las ganancias pendientes"),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("buy")
+              .setDescription("Compra un negocio")
+              .addStringOption((option) =>
+                option
+                  .setName("negocio")
+                  .setDescription("Nombre del negocio")
+                  .setRequired(true),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("upgrade")
+              .setDescription("Mejora un negocio al siguiente nivel")
+              .addStringOption((option) =>
+                option
+                  .setName("negocio")
+                  .setDescription("Nombre del negocio")
+                  .setRequired(true),
+              ),
+          ),
       ),
     async execute(interaction: ChatInputCommandInteraction) {
       if (!interaction.inGuild() || !interaction.member) {
@@ -243,11 +284,22 @@ export const economiaCommands = [
         }
 
         if (subcommand === "leaderboard") {
-          const by =
-            interaction.options.getString("criterio") ??
-            "wallet";
+          const by = interaction.options.getString("criterio") ?? "wallet";
+          const period = interaction.options.getString("periodo");
           await interaction.deferReply({ flags: "Ephemeral" });
-          const entries = await economyService.getLeaderboard(guildId, by as "wallet" | "gems" | "netWorth", 10);
+          const entries =
+            period === "WEEKLY" || period === "MONTHLY"
+              ? await leaderboardService.top(
+                  guildId,
+                  period,
+                  by as "wallet" | "gems" | "netWorth",
+                  10,
+                )
+              : await economyService.getLeaderboard(
+                  guildId,
+                  by as "wallet" | "gems" | "netWorth",
+                  10,
+                );
           const config = await economyService.getConfig(guildId);
           const label =
             by === "gems" ? config.gemName : by === "netWorth" ? "patrimonio" : config.currencyName;
@@ -362,6 +414,81 @@ export const economiaCommands = [
             result = await shopService.use(guildId, member.id, match.item.id);
           }
           await interaction.editReply({ content: result.message });
+          return;
+        }
+
+        if (interaction.options.getSubcommandGroup() === "businesses") {
+          const businessSub = interaction.options.getSubcommand();
+          await interaction.deferReply({ flags: "Ephemeral" });
+          if (businessSub === "list") {
+            const config = await economyService.getConfig(guildId);
+            const result = await businessService.list(guildId, member.id);
+            const ownedLines =
+              result.owned.length === 0
+                ? "Todavia no tenes negocios. Compra uno con /economia businesses buy."
+                : result.owned
+                    .map(
+                      (entry) =>
+                        `**${entry.definition.name}** nivel ${entry.level}/${entry.definition.maxLevel} - ${entry.definition.basePayout * entry.level} ${config.currencyName}/ciclo`,
+                    )
+                    .join("\n");
+            const catalogLines = result.definitions
+              .map((definition) => {
+                const state =
+                  definition.owned && definition.owned.level > 0
+                    ? `nivel ${definition.owned.level}`
+                    : `comprar ${definition.baseCost}`;
+                return `${definition.name} - ${definition.basePayout} ${config.currencyName}/ciclo (${state})`;
+              })
+              .join("\n");
+            const embed = new EmbedBuilder()
+              .setColor(EMBED_COLOR)
+              .setTitle("Tus negocios")
+              .setDescription(
+                `${ownedLines}\n\n**Catalogo disponible**\n${catalogLines}`,
+              );
+            await interaction.editReply({ embeds: [embed] });
+            return;
+          }
+          const name = interaction.options.getString("negocio", true).trim();
+          const result = await businessService.list(guildId, member.id);
+          if (businessSub === "buy") {
+            const definition = result.definitions.find(
+              (entry) => entry.name.toLowerCase() === name.toLowerCase(),
+            );
+            if (!definition) {
+              await interaction.editReply({
+                content: `No hay un negocio llamado "${name}". Mira /economia businesses list.`,
+              });
+              return;
+            }
+            const message = await businessService.buy(
+              guildId,
+              member.id,
+              definition.id,
+            );
+            await interaction.editReply({ content: message });
+            return;
+          }
+          if (businessSub === "upgrade") {
+            const owned = result.owned.find(
+              (entry) =>
+                entry.definition.name.toLowerCase() === name.toLowerCase(),
+            );
+            if (!owned) {
+              await interaction.editReply({
+                content: `No tenes un negocio llamado "${name}".`,
+              });
+              return;
+            }
+            const message = await businessService.upgrade(
+              guildId,
+              member.id,
+              owned.definitionId,
+            );
+            await interaction.editReply({ content: message });
+            return;
+          }
           return;
         }
 

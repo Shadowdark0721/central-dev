@@ -1,36 +1,37 @@
 # Handoff
 
 ## Objetivo
-Aplicar `docs/ECONOMIA.md` por fases, todo local sin deploy a produccion. Esta sesion: commit local de Fases 3-4 (hecho) y Fase 5 completa (Blackjack + Roulette) sin commitear. Sin push ni deploy hasta autorizacion del usuario.
+Aplicar `docs/ECONOMIA.md` por fases, todo local sin deploy a produccion. Esta sesion: commit local de Fase 5 (hecho) y Fases 6-7 completas (Fishing, Trivia, Dungeon, Negocios pasivos, Leaderboards) sin commitear. Sin push ni deploy hasta autorizacion del usuario.
 
 ## Estado actual
 ### Funciona
 - `pnpm -r build` en verde (exit 0).
-- Commit local `308ad7e` ("fase 3-4: la casa ahora tiene crash, mines y la moneda para arriba") con la engine de minijuegos + GifEngine + quicks + higher-lower + crash + mines. NO pusheado.
-- Fase 5 escrita (sin commit, esperando siguiente mensaje):
-  - `apps/bot/src/modules/economy/games/cards.ts`: helper de cartas (drawCard, handLabel, handValue con ases 11/1, isBlackjack), sin emojis (palos en texto).
-  - `BlackjackGame.ts`: crupier se planta en 17, botones Pedir/Plantarse/Doblar (doble solo con 2 cartas y saldo, debita otro GAME_WAGER y duplica `betCoins` de la sesion + DB), pago 1:1 (bet*2), blackjack natural 1.5:1 (bet*2.5), push devuelve (REFUND), double-bust SIEMPRE pierde el jugador (`compareHands` chequea la quiebra del jugador primero).
-  - `RouletteGame.ts`: un solo cero, tipos ROJO/NEGRO/PAR/IMPAR/BAJA/ALTA/NUMERO (pagos 1:1 o 35:1 => bet*2 / bet*36), animacion de giro con 2 edits de ~650ms y GIF, el edge sale del cero (no aplica houseEdgePercent).
-  - `MinigameEngine.ts`: `GameContext` ahora expone `economy` (EconomyService) y `reply` (ephemeral para botones); `bet` paso a getter sobre `session.betCoins` (refleja el doble del blackjack).
-  - Comandos `/blackjack` y `/roulette` (tipo con choices + numero requerido si NUMERO) en games.ts, juegos registrados en services.ts.
-- Smoke test de blackjack y roulette (temporal, borrado): 13 PASS / 0 FAIL (hits hasta resolver, pago valido 0/1x/2x, wallet consistente, doble con apuesta duplicada en el record y wallet, roulette rojo 2x/0 y numero 36x/0, animacion con 2+ edits).
+- Commit local `941f073` ("fase 5: blackjack con doble o nada y ruleta que nunca duerme") con Blackjack + Roulette + helper de cartas + `economy`/`reply` en el GameContext + getter de `bet`. NO pusheado.
+- Fases 6-7 escritas (sin commit, esperando siguiente mensaje):
+  - `apps/bot/src/modules/economy/games/FishingGame.ts`: picada random 2-6s (tick 500ms), boton Atrapalo con ventana de 3s, pez por rareza ponderada, `FishCatch` + menu Conservar/Vender. Tras atrapar re-registra un tick no-op (fix de la review: el tick stale con estado en memoria resolvia la sesion como perdida mientras el jugador decidiia).
+  - `apps/bot/src/modules/economy/games/TriviaGame.ts`: pregunta random de la DB, botones A-D, timer 20s con tick 1s, paga `reward`.
+  - `apps/bot/src/modules/economy/games/DungeonGame.ts`: 5 etapas por turnos, dificultad por `dungeonLevel`, Atacar/Defender/Huir/Usar llave, eventos aleatorios, boss da 3+lvl gemas y sube dungeonLevel.
+  - `apps/bot/src/modules/economy/BusinessService.ts`: comprar/mejorar + sweep perezoso de pagos por ciclos.
+  - `apps/bot/src/modules/economy/LeaderboardService.ts`: top con periodos WEEKLY/MONTHLY filtrando por actividad en el ledger.
+  - Wiring: `services.ts` (2 servicios + 3 juegos registrados), `games.ts` (`/fishing /trivia /dungeon` con guard de datos sembrados), `economia.ts` (subcommand group `businesses list|buy|upgrade` + opcion `periodo` en leaderboard).
+- Smoke test temporal (borrado): 26 PASS / 0 FAIL (fishing picada-atrapa-vende, trivia correcta, dungeon 5 etapas + boss con gemas y payout, negocio compra-sweep-upgrade, leaderboard semanal). Mini-test del fix del tick de fishing: 7 PASS / 0 FAIL (la sesion sigue ACTIVE 4s despues de atrapar y se puede vender).
 
 ### Sin probar
-- En Discord real: `/blackjack /roulette` en Central Dev Tests (BOT_PROFILE=test). La animacion de ruleta y los GIFs dependen de GIPHY_API_KEY.
-- Fases 6+ (fishing, trivia, dungeon, negocios pasivos, leaderboards, API routes, dashboard Economy).
+- En Discord real: `/fishing /trivia /dungeon` y `/economia businesses` en Central Dev Tests (BOT_PROFILE=test). Los GIFs dependen de GIPHY_API_KEY.
+- Fase 8: API routes + pagina Economy (dashboard) + herramientas admin + ampliar simulateFlow.
 
 ## Archivos en vuelo
-- Nuevos: `apps/bot/src/modules/economy/games/{cards,BlackjackGame,RouletteGame}.ts`.
-- Modificados: `apps/bot/src/modules/economy/MinigameEngine.ts`, `apps/bot/src/commands/games.ts`, `apps/bot/src/services.ts`, `memory.md`, `handoff.md`.
+- Nuevos: `apps/bot/src/modules/economy/games/{FishingGame,TriviaGame,DungeonGame}.ts`, `apps/bot/src/modules/economy/{BusinessService,LeaderboardService}.ts`.
+- Modificados: `apps/bot/src/services.ts`, `apps/bot/src/commands/games.ts`, `apps/bot/src/commands/economia.ts`, `memory.md`, `handoff.md`.
 
 ## Cambios de sesion
-- Commit local 308ad7e (Fases 3-4).
-- Fase 5: blackjack + roulette + helper de cartas + economy/reply en el GameContext + getter de bet.
+- Commit local 941f073 (Fase 5).
+- Fases 6-7: fishing, trivia, dungeon, negocios pasivos, leaderboard con periodos.
 
 ## Intentos fallidos
-- Primer BlackjackGame: import de prisma al final del archivo (compila por hoisting pero feo) y `ctx.bet` quedaba como snapshot viejo tras doblar -> reescrito usando `ctx.session.betCoins` y luego getter en el engine.
-- Smoke doblar sin saldo: la mano resolvia como blackjack natural al azar y saltaba el caso -> el caso queda cubierto por el guard canAfford + reply (no probado directamente, solo por codigo).
-- Review: `compareHands` pagaba WIN si el crupier quiebra antes de chequear la quiebra del jugador (doble quiebra tras doblar pagaba 2x) -> chequeo de quiebra del jugador primero.
+- Builder de `/economia`: el `addStringOption` del periodo quedo encadenado dentro del option del criterio (TS2339) y luego un `),` extra (TS1128) -> movido al nivel del subcomando.
+- Smoke test fishing: manipular `biteAt` en la DB no dispara el tick (el tick lee `ctx.session.state` en memoria, no la DB) y datos residuales entre runs (el rm de la DB no siempre limpiaba) -> polling de la picada natural + limpieza programatica de tablas economy al inicio del test.
+- Review (CRITICO corregido): el tick de fishing quedaba stale tras atrapar (contexto original vs contexto nuevo del boton) y a los ~3s de la picada resolvia la sesion como GAME_LOSS mientras el jugador decidiia -> `ctx.tick` no-op de 60s al atrapar; validado con espera de 4s antes de vender.
 
 ## Siguiente paso
-Probar los minijuegos nuevos en Central Dev Tests (levantar API+bot de pruebas + web) y, cuando el usuario lo autorice, commit con humor + push a main.
+Probar los juegos y negocios en Central Dev Tests y, cuando el usuario lo autorice, commit con humor + push a main.

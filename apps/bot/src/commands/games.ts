@@ -2,6 +2,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from "discord.js";
+import { prisma } from "@central-dev/db";
 import { gameManager } from "../services.js";
 import type { GameId } from "@central-dev/shared";
 
@@ -171,6 +172,78 @@ export const gameCommands = [
         tipo,
         numero: numero ?? undefined,
       });
+    },
+  },
+  {
+    name: "fishing",
+    builder: new SlashCommandBuilder()
+      .setName("fishing")
+      .setDescription("Lanza el anzuelo y atrapa el pez cuando pique")
+      .addIntegerOption((option) =>
+        option
+          .setName("monto")
+          .setDescription("Cuanto apostas")
+          .setMinValue(1)
+          .setRequired(true),
+      ),
+    async execute(interaction: ChatInputCommandInteraction) {
+      const guildId = interaction.guildId!;
+      const count = await prisma.economyFish.count({
+        where: { guildId, enabled: true },
+      });
+      if (count === 0) {
+        await interaction.reply({
+          content:
+            "No hay peces configurados. Un admin debe correr /economia setup.",
+          flags: "Ephemeral",
+        });
+        return;
+      }
+      await runGame(interaction, "FISHING");
+    },
+  },
+  {
+    name: "trivia",
+    builder: new SlashCommandBuilder()
+      .setName("trivia")
+      .setDescription("Responde una pregunta antes de que se acabe el tiempo")
+      .addIntegerOption((option) =>
+        option
+          .setName("monto")
+          .setDescription("Cuanto apostas")
+          .setMinValue(1)
+          .setRequired(true),
+      ),
+    async execute(interaction: ChatInputCommandInteraction) {
+      const guildId = interaction.guildId!;
+      const count = await prisma.economyTriviaQuestion.count({
+        where: { guildId, enabled: true },
+      });
+      if (count === 0) {
+        await interaction.reply({
+          content:
+            "No hay preguntas de trivia configuradas. Un admin debe correr /economia setup.",
+          flags: "Ephemeral",
+        });
+        return;
+      }
+      await runGame(interaction, "TRIVIA");
+    },
+  },
+  {
+    name: "dungeon",
+    builder: new SlashCommandBuilder()
+      .setName("dungeon")
+      .setDescription("Cinco etapas de combate. El boss da gemas y sube de nivel")
+      .addIntegerOption((option) =>
+        option
+          .setName("monto")
+          .setDescription("Cuanto apostas")
+          .setMinValue(1)
+          .setRequired(true),
+      ),
+    async execute(interaction: ChatInputCommandInteraction) {
+      await runGame(interaction, "DUNGEON");
     },
   },
   {

@@ -25,6 +25,11 @@ import { crashGame } from "./modules/economy/games/CrashGame.js";
 import { minesGame } from "./modules/economy/games/MinesGame.js";
 import { blackjackGame } from "./modules/economy/games/BlackjackGame.js";
 import { rouletteGame } from "./modules/economy/games/RouletteGame.js";
+import { fishingGame } from "./modules/economy/games/FishingGame.js";
+import { triviaGame } from "./modules/economy/games/TriviaGame.js";
+import { dungeonGame } from "./modules/economy/games/DungeonGame.js";
+import { BusinessService } from "./modules/economy/BusinessService.js";
+import { LeaderboardService } from "./modules/economy/LeaderboardService.js";
 
 export type { ModerationAction } from "./modules/moderation/ModerationService.js";
 
@@ -54,6 +59,10 @@ export const shopService = new ShopService(economyService);
 
 export const gifEngine = new GifEngine(process.env.GIPHY_API_KEY);
 
+export const businessService = new BusinessService(economyService);
+
+export const leaderboardService = new LeaderboardService(economyService);
+
 export const gameManager = new MinigameEngine(economyService, gifEngine);
 
 gameManager.register(coinflipGame);
@@ -63,6 +72,9 @@ gameManager.register(crashGame);
 gameManager.register(minesGame);
 gameManager.register(blackjackGame);
 gameManager.register(rouletteGame);
+gameManager.register(fishingGame);
+gameManager.register(triviaGame);
+gameManager.register(dungeonGame);
 
 export const ticketService = new TicketService(
   new TranscriptService(),
