@@ -1,4 +1,6 @@
 export function LoginPage() {
+  const params = new URLSearchParams(window.location.search);
+  const denied = params.get("error") === "denied";
   return (
     <div
       className="lg-shell"
@@ -53,6 +55,18 @@ export function LoginPage() {
         >
           Iniciar sesion con Discord
         </a>
+        {denied && (
+          <p
+            className="text-body"
+            style={{
+              textAlign: "center",
+              color: "var(--danger, #f87171)",
+              fontSize: 14,
+            }}
+          >
+            Acceso denegado: el dashboard es solo del dueno del bot.
+          </p>
+        )}
         <p className="text-meta" style={{ textAlign: "center", marginTop: 8 }}>
           Solo se usa tu ID de Discord, sin datos personales.
         </p>

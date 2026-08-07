@@ -58,9 +58,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const me = await discordApi.getMe(tokenData.access_token);
     if (!OWNER_DISCORD_USER_IDS.includes(me.id)) {
       reply.clearCookie("oauth_state", { path: "/" });
-      return reply
-        .code(403)
-        .send({ error: "Solo el dueno del bot puede acceder al dashboard" });
+      return reply.redirect(`${apiConfig.publicUrl}/login?error=denied`);
     }
     setDiscordAccessToken(me.id, tokenData.access_token, tokenData.expires_in);
     const guilds = await discordApi.getMyGuilds(tokenData.access_token);
