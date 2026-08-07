@@ -108,6 +108,72 @@ export const gameCommands = [
     },
   },
   {
+    name: "blackjack",
+    builder: new SlashCommandBuilder()
+      .setName("blackjack")
+      .setDescription("Llegale a 21 sin pasarte. El crupier se planta en 17")
+      .addIntegerOption((option) =>
+        option
+          .setName("monto")
+          .setDescription("Cuanto apostas")
+          .setMinValue(1)
+          .setRequired(true),
+      ),
+    async execute(interaction: ChatInputCommandInteraction) {
+      await runGame(interaction, "BLACKJACK");
+    },
+  },
+  {
+    name: "roulette",
+    builder: new SlashCommandBuilder()
+      .setName("roulette")
+      .setDescription("Aposta a color, paridad, mitad o numero (pagos de ruleta con un cero)")
+      .addIntegerOption((option) =>
+        option
+          .setName("monto")
+          .setDescription("Cuanto apostas")
+          .setMinValue(1)
+          .setRequired(true),
+      )
+      .addStringOption((option) =>
+        option
+          .setName("tipo")
+          .setDescription("Tipo de apuesta")
+          .setRequired(true)
+          .addChoices(
+            { name: "Rojo", value: "ROJO" },
+            { name: "Negro", value: "NEGRO" },
+            { name: "Par", value: "PAR" },
+            { name: "Impar", value: "IMPAR" },
+            { name: "Baja (1-18)", value: "BAJA" },
+            { name: "Alta (19-36)", value: "ALTA" },
+            { name: "Numero", value: "NUMERO" },
+          ),
+      )
+      .addIntegerOption((option) =>
+        option
+          .setName("numero")
+          .setDescription("Numero exacto (0-36), requerido si tipo es Numero")
+          .setMinValue(0)
+          .setMaxValue(36),
+      ),
+    async execute(interaction: ChatInputCommandInteraction) {
+      const tipo = interaction.options.getString("tipo", true);
+      const numero = interaction.options.getInteger("numero");
+      if (tipo === "NUMERO" && numero === null) {
+        await interaction.reply({
+          content: "Para apostar a numero necesitas elegir el numero (0-36).",
+          flags: "Ephemeral",
+        });
+        return;
+      }
+      await runGame(interaction, "ROULETTE", {
+        tipo,
+        numero: numero ?? undefined,
+      });
+    },
+  },
+  {
     name: "mines",
     builder: new SlashCommandBuilder()
       .setName("mines")

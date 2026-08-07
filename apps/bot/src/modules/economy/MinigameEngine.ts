@@ -39,7 +39,9 @@ export interface GameContext {
   gif: GifEngine;
   resolved: boolean;
   isResolved: () => boolean;
+  economy: EconomyService;
   edit: (payload: GameEmbedPayload) => Promise<void>;
+  reply: (content: string) => Promise<void>;
   setState: (state: unknown) => Promise<void>;
   tick: (callback: () => Promise<void>, intervalMs: number) => void;
   finish: (options: {
@@ -239,7 +241,7 @@ export class MinigameEngine {
         .catch(() => undefined);
     };
     this.editors.set(session.id, editor);
-    context = this.buildContext(session, config, editor);
+    context = this.buildContext(session, config, editor, async () => undefined);
 
     try {
       const initial = await game.start(context);
@@ -337,7 +339,16 @@ export class MinigameEngine {
         .editReply({ embeds: payload.embeds, components: payload.components })
         .catch(() => undefined);
     };
-    const context = this.buildContext(session, config, editor);
+    const context = this.buildContext(
+      session,
+      config,
+      editor,
+      async (content: string) => {
+        await interaction
+          .reply({ content, flags: "Ephemeral" })
+          .catch(() => undefined);
+      },
+    );
     try {
       await game.handleButton(context, action, data);
     } catch (err) {
@@ -352,18 +363,23 @@ export class MinigameEngine {
     session: GameSession,
     config: EconomyGameConfig,
     edit: (payload: GameEmbedPayload) => Promise<void>,
+    reply: (content: string) => Promise<void>,
   ): GameContext {
     const context: GameContext = {
       session,
       guildId: session.guildId,
       channelId: session.channelId,
       userId: session.userId,
-      bet: session.betCoins,
+      get bet() {
+        return session.betCoins;
+      },
       config,
       gif: this.gifEngine,
       resolved: false,
       isResolved: () => this.resolvedSessions.has(session.id),
+      economy: this.economyService,
       edit,
+      reply,
       setState: async (state: unknown) => {
         session.state = state as GameSession["state"];
         await prisma.gameSession
@@ -465,11 +481,16 @@ export class MinigameEngine {
         session.guildId,
         session.game as GameId,
       );
-      const context = this.buildContext(session, config, async (payload) => {
-        if (editor) {
-          await editor(payload).catch(() => undefined);
-        }
-      });
+      const context = this.buildContext(
+        session,
+        config,
+        async (payload) => {
+          if (editor) {
+            await editor(payload).catch(() => undefined);
+          }
+        },
+        async () => undefined,
+      );
       try {
         embed = await game.onTimeout(context);
       } catch (err) {

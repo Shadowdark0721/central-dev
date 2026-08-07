@@ -23,6 +23,8 @@ import { diceGame } from "./modules/economy/games/DiceGame.js";
 import { higherLowerGame } from "./modules/economy/games/HigherLowerGame.js";
 import { crashGame } from "./modules/economy/games/CrashGame.js";
 import { minesGame } from "./modules/economy/games/MinesGame.js";
+import { blackjackGame } from "./modules/economy/games/BlackjackGame.js";
+import { rouletteGame } from "./modules/economy/games/RouletteGame.js";
 
 export type { ModerationAction } from "./modules/moderation/ModerationService.js";
 
@@ -59,6 +61,8 @@ gameManager.register(diceGame);
 gameManager.register(higherLowerGame);
 gameManager.register(crashGame);
 gameManager.register(minesGame);
+gameManager.register(blackjackGame);
+gameManager.register(rouletteGame);
 
 export const ticketService = new TicketService(
   new TranscriptService(),
