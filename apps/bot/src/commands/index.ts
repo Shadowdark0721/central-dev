@@ -26,6 +26,7 @@ import {
   type ModerationContextMenuHandler,
 } from "./moderation.js";
 import { activityCommands } from "./activity.js";
+import { economiaCommands } from "./economia.js";
 
 export interface CommandHandler {
   name: string;
@@ -49,6 +50,7 @@ for (const command of [
   ...suggestionCommands,
   ...moderationCommands,
   ...activityCommands,
+  ...economiaCommands,
 ]) {
   commands.set(command.name, command);
 }

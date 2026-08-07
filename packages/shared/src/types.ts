@@ -400,3 +400,175 @@ export interface AuditListDTO {
   page: number;
   pageSize: number;
 }
+
+export type EconomyCurrencyValue = "COINS" | "GEMS";
+
+export interface EconomyConfigDTO {
+  guildId: string;
+  currencyName: string;
+  currencyEmoji: string | null;
+  gemName: string;
+  gemEmoji: string | null;
+  dailyCoins: number;
+  dailyStreakBonus: number;
+  workCooldownMs: number;
+  workMin: number;
+  workMax: number;
+  startingBalance: number;
+  startingGems: number;
+  transferTaxPercent: number;
+  maxWallet: number;
+  maxBank: number;
+  leaderboardPeriod: "WEEKLY" | "MONTHLY";
+}
+
+export interface EconomyProfileDTO {
+  userId: string;
+  username: string | null;
+  userAvatarUrl: string | null;
+  wallet: number;
+  bank: number;
+  gems: number;
+  totalEarned: number;
+  totalSpent: number;
+  totalWagered: number;
+  totalWon: number;
+  dailyStreak: number;
+  level: number;
+  xp: number;
+  dungeonLevel: number;
+  netWorth: number;
+}
+
+export interface EconomyTransactionDTO {
+  id: string;
+  guildId: string;
+  userId: string | null;
+  type: string;
+  currency: EconomyCurrencyValue;
+  amount: number;
+  balanceAfter: number;
+  meta: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface EconomyTransactionListDTO {
+  items: EconomyTransactionDTO[];
+  total: number;
+}
+
+export interface EconomyItemDTO {
+  id: string;
+  guildId: string;
+  name: string;
+  description: string | null;
+  priceCoins: number;
+  priceGems: number;
+  sellPrice: number;
+  rarity: string;
+  category: string;
+  roleId: string | null;
+  effect: Record<string, unknown> | null;
+  stock: number | null;
+  maxOwned: number;
+  enabled: boolean;
+}
+
+export interface EconomyInventoryEntryDTO {
+  itemId: string;
+  name: string;
+  description: string | null;
+  rarity: string;
+  category: string;
+  quantity: number;
+  sellPrice: number;
+  maxOwned: number;
+}
+
+export interface EconomyGameConfigDTO {
+  guildId: string;
+  game: string;
+  enabled: boolean;
+  minBet: number;
+  maxBet: number;
+  houseEdgePercent: number;
+}
+
+export interface EconomyJobDTO {
+  id: string;
+  guildId: string;
+  name: string;
+  minPay: number;
+  maxPay: number;
+  minLevel: number;
+  cooldownMs: number;
+  enabled: boolean;
+}
+
+export interface EconomyBusinessDTO {
+  id: string;
+  guildId: string;
+  name: string;
+  level: number;
+  baseCost: number;
+  basePayout: number;
+  payoutIntervalMs: number;
+  nextPayoutAt: string | null;
+}
+
+export interface EconomyFishDTO {
+  id: string;
+  guildId: string;
+  name: string;
+  rarity: string;
+  minLength: number;
+  maxLength: number;
+  baseValue: number;
+  weight: Record<string, number> | null;
+  enabled: boolean;
+}
+
+export interface FishCatchDTO {
+  id: string;
+  guildId: string;
+  userId: string;
+  fishId: string;
+  fishName: string;
+  rarity: string;
+  length: number;
+  weight: number | null;
+  soldFor: number | null;
+  createdAt: string;
+}
+
+export interface EconomyTriviaQuestionDTO {
+  id: string;
+  guildId: string;
+  question: string;
+  options: { index: number; text: string }[];
+  answerIndex: number;
+  category: string;
+  difficulty: "EASY" | "MEDIUM" | "HARD";
+  reward: number;
+  enabled: boolean;
+}
+
+export interface LeaderboardEntryDTO {
+  userId: string;
+  username: string | null;
+  total: number;
+  rank: number;
+}
+
+export interface LeaderboardDTO {
+  items: LeaderboardEntryDTO[];
+  total: number;
+}
+
+export interface GameResultDTO {
+  game: string;
+  bet: number;
+  payout: number;
+  net: number;
+  message: string;
+}

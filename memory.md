@@ -68,6 +68,17 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - Actividad: buffer en memoria con flush a DB cada 60s; job diario a las 00:05 recalcula rachas (tolerancia configurable, default 1 dia). Roles MESSAGES permanentes; roles STREAK se asignan al superar el umbral y se quitan si la racha cae. `/actividad setup` crea roles por defecto SIN emojis (regla no-emoji; solo colores): Nivel Junior/Mid/Senior/Legend (50/150/500/1000 mensajes) y Racha 3/7/14/30 dias.
 - La DB local SQLite se mantiene con `db push` (drift pre-existente: 3 columnas sin migracion); la historia de `prisma/migrations` no incluye `applicationReceivedImageUrl`, `applicationWelcomeImageUrl` ni `channelStyle`. En prod sigue la politica de Management API/SQL.
 
+## Economia (Fases 1-2 del plan ECONOMIA.md)
+
+- Ledger inmutable: todo movimiento pasa por `EconomyService` (apps/bot/src/modules/economy/EconomyService.ts) dentro de un `$transaction`; siempre escribe `EconomyTransaction` con `balanceAfter` del saldo tras el cambio. Debit/spend/transfer usan `updateMany` condicional (`WHERE balance >= amount`) para evitar carreras; nunca lectura->escritura sin guard.
+- Config con cache de 60s (`getConfig` hace upsert del Guild si falta); `setConfig` invalida. Defaults en schema + `ECONOMY_DEFAULTS` en shared.
+- Daily (`DailyService`) y Work (`WorkService`) usan guard atomico `updateMany` sobre `lastDailyAt`/`lastWorkAt` (rechaza doble claim); si el credit falla, revierten el timestamp.
+- Transfer aplica `transferTaxPercent` (2%): el sender paga amount+tax, el receiver recibe amount, ledger `TRANSFER_OUT/IN` + `TAX` con userId null. Receiver cap al maxWallet.
+- Shop (`ShopService`): items ROLE asignan rol por Discord (requiere bot con ManageRoles y rol por encima; si falla, refund), LUCKY_BOX se abre al comprar (no queda en inventario), maxOwned/stock validados, boosters en memoria (Map guild:user, v1). ROLE y LUCKY_BOX solo qty 1.
+- Seeds (shared `defaults.ts`): `defaultGamesConfig` (10 juegos con `GAME_DEFAULT_EDGE`), `defaultJobs`, `defaultBusinesses`, `defaultFishCatalog`, `defaultItems`, `defaultTriviaPack`. `/economia setup` (admin) siembra todo idempotente (items/trivia por nombre, resto por unique); game configs y jobs se auto-siembran en primer acceso.
+- Comandos: `/economia balance|pay|daily|work|jobs|leaderboard|stats|shop|inventory|buy|sell|use|setup`. Todos ephemeral; manejo de `EconomyError`.
+- Sin emojis en seeds de economia (regla no-emoji). `RARITY_COLORS` en shared para UI.
+
 ## Seguridad (decisiones estables)
 
 - `requireGuildAdmin` (plugins/auth.ts) valida `guildId` como snowflake `/^\d{17,20}$/` antes de cualquier logica; TODAS las rutas con `:guildId` pasan por el plugin.

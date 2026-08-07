@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_BET, MIN_BET, RARITIES } from "./constants.js";
 
 export const moderationRateLimitsSchema = z.object({
   ban: z.number().int().min(1).max(120).optional(),
@@ -151,4 +152,81 @@ export const reactionMessageUpdateSchema = z.object({
   description: z.string().max(2000).nullable().optional(),
   color: z.number().int().min(0).max(0xffffff).nullable().optional(),
   active: z.boolean().optional(),
+});
+
+export const economyConfigSchema = z.object({
+  currencyName: z.string().min(1).max(32).optional(),
+  currencyEmoji: z.string().max(64).nullable().optional(),
+  gemName: z.string().min(1).max(32).optional(),
+  gemEmoji: z.string().max(64).nullable().optional(),
+  dailyCoins: z.number().int().min(0).max(1_000_000).optional(),
+  dailyStreakBonus: z.number().int().min(0).max(100_000).optional(),
+  workCooldownMs: z.number().int().min(60_000).max(86_400_000).optional(),
+  workMin: z.number().int().min(0).max(100_000).optional(),
+  workMax: z.number().int().min(0).max(1_000_000).optional(),
+  startingBalance: z.number().int().min(0).max(1_000_000).optional(),
+  startingGems: z.number().int().min(0).max(1_000_000).optional(),
+  transferTaxPercent: z.number().int().min(0).max(25).optional(),
+  maxWallet: z.number().int().min(0).max(1_000_000_000).optional(),
+  maxBank: z.number().int().min(0).max(1_000_000_000).optional(),
+  leaderboardPeriod: z.enum(["WEEKLY", "MONTHLY"]).optional(),
+});
+
+export const economyItemSchema = z.object({
+  name: z.string().min(1).max(64),
+  description: z.string().max(2000).nullable().optional(),
+  priceCoins: z.number().int().min(0).optional(),
+  priceGems: z.number().int().min(0).optional(),
+  sellPrice: z.number().int().min(0).optional(),
+  rarity: z.enum(RARITIES).optional(),
+  category: z
+    .enum(["CONSUMABLE", "ROLE", "BOOSTER", "COLLECTIBLE", "LUCKY_BOX"])
+    .optional(),
+  roleId: z.string().regex(/^\d{17,20}$/).nullable().optional(),
+  effect: z.any().nullable().optional(),
+  stock: z.number().int().min(0).nullable().optional(),
+  maxOwned: z.number().int().min(1).optional(),
+  enabled: z.boolean().optional(),
+});
+
+export const economyItemUpdateSchema = economyItemSchema.partial();
+
+export const economyGameConfigSchema = z.object({
+  enabled: z.boolean().optional(),
+  minBet: z.number().int().min(1).max(1_000_000).optional(),
+  maxBet: z.number().int().min(1).max(100_000_000).optional(),
+  houseEdgePercent: z.number().int().min(0).max(25).optional(),
+});
+
+export const economyAdjustBalanceSchema = z.object({
+  currency: z.enum(["COINS", "GEMS"]),
+  amount: z.number().int().min(-1_000_000).max(1_000_000),
+  reason: z.string().max(200).optional(),
+});
+
+export const economyBetSchema = z.object({
+  amount: z.number().int().min(MIN_BET).max(MAX_BET),
+  currency: z.enum(["COINS", "GEMS"]).default("COINS"),
+});
+
+export const economyJobSchema = z.object({
+  name: z.string().min(1).max(64),
+  minPay: z.number().int().min(0).max(1_000_000),
+  maxPay: z.number().int().min(0).max(10_000_000),
+  minLevel: z.number().int().min(1).max(100).optional(),
+  cooldownMs: z.number().int().min(60_000).max(86_400_000).optional(),
+  enabled: z.boolean().optional(),
+});
+
+export const economyTriviaQuestionSchema = z.object({
+  question: z.string().min(1).max(500),
+  options: z
+    .array(z.object({ index: z.number().int().min(0).max(3), text: z.string().min(1).max(200) }))
+    .min(2)
+    .max(4),
+  answerIndex: z.number().int().min(0).max(3),
+  category: z.string().min(1).max(64),
+  difficulty: z.enum(["EASY", "MEDIUM", "HARD"]).optional(),
+  reward: z.number().int().min(0).optional(),
+  enabled: z.boolean().optional(),
 });

@@ -12,6 +12,10 @@ import { ReviewService } from "./modules/reviews/ReviewService.js";
 import { WelcomeService } from "./modules/welcome/WelcomeService.js";
 import { MessageLogService } from "./modules/messageLog/MessageLogService.js";
 import { ActivityService } from "./modules/activity/ActivityService.js";
+import { EconomyService } from "./modules/economy/EconomyService.js";
+import { DailyService } from "./modules/economy/DailyService.js";
+import { WorkService } from "./modules/economy/WorkService.js";
+import { ShopService } from "./modules/economy/ShopService.js";
 
 export type { ModerationAction } from "./modules/moderation/ModerationService.js";
 
@@ -30,6 +34,14 @@ export const welcomeService = new WelcomeService();
 export const messageLogService = new MessageLogService();
 
 export const activityService = new ActivityService();
+
+export const economyService = new EconomyService();
+
+export const dailyService = new DailyService(economyService);
+
+export const workService = new WorkService(economyService);
+
+export const shopService = new ShopService(economyService);
 
 export const ticketService = new TicketService(
   new TranscriptService(),
