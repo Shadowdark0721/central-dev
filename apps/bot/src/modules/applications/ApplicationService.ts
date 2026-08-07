@@ -545,25 +545,67 @@ export class ApplicationService {
       };
     }
 
-    await prisma.ticket.update({
-      where: { id: ticket.id },
-      data: {
-        reasonId: reason.id,
-        reason: reason.label,
-      },
-    });
+    let number = ticket.number;
+    let cycle = ticket.cycle;
+    const needsRenumber = ticket.reasonId !== reason.id;
 
-    await prisma.application.create({
-      data: {
-        guildId: ticket.guildId,
-        ticketId: ticket.id,
-        userId: ticket.openerId,
-        reasonId: reason.id,
-        reasonLabel: reason.label,
-        answers: [] as never,
-        status: "PENDING",
-      },
-    });
+    try {
+      if (needsRenumber) {
+        const activeTickets = await prisma.ticket.count({
+          where: {
+            guildId: ticket.guildId,
+            reasonId: reason.id,
+            status: { in: ["OPEN", "CLAIMED"] },
+          },
+        });
+        if (activeTickets === 0) {
+          await prisma.ticketReason.update({
+            where: { id: reason.id },
+            data: { ticketCounter: 0, ticketCycle: { increment: 1 } },
+          });
+        }
+        const updatedReason = await prisma.ticketReason.update({
+          where: { id: reason.id },
+          data: { ticketCounter: { increment: 1 } },
+          select: { ticketCounter: true, ticketCycle: true },
+        });
+        number = updatedReason.ticketCounter;
+        cycle = updatedReason.ticketCycle;
+      }
+
+      await prisma.$transaction([
+        prisma.ticket.update({
+          where: { id: ticket.id },
+          data: {
+            reasonId: reason.id,
+            reason: reason.label,
+            number,
+            cycle,
+          },
+        }),
+        prisma.application.create({
+          data: {
+            guildId: ticket.guildId,
+            ticketId: ticket.id,
+            userId: ticket.openerId,
+            reasonId: reason.id,
+            reasonLabel: reason.label,
+            answers: [] as never,
+            status: "PENDING",
+          },
+        }),
+      ]);
+    } catch (err) {
+      logger.error(
+        { err, ticketId: ticket.id, reasonId: reason.id },
+        "Fallo al convertir ticket a postulacion",
+      );
+      return {
+        ok: false,
+        message:
+          "No se pudo convertir el ticket a postulacion. Reintenta; si persiste avisa al equipo.",
+      };
+    }
 
     try {
       const client = getClient();
@@ -575,7 +617,7 @@ export class ApplicationService {
           channel as TextChannel,
           {
             id: ticket.id,
-            number: ticket.number,
+            number,
             label: reason.label,
           },
           ticket.openerId,
@@ -588,13 +630,13 @@ export class ApplicationService {
       );
       return {
         ok: true,
-        message: `Convertido a ${reason.label}, pero no se pudo publicar el formulario en el canal.`,
+        message: `Convertido a ${reason.label} #${number}, pero no se pudo publicar el formulario en el canal.`,
       };
     }
 
     return {
       ok: true,
-      message: `Ticket convertido a postulacion (${reason.label}). Formulario enviado.`,
+      message: `Ticket convertido a postulacion (${reason.label} #${number}). Formulario enviado.`,
     };
   }
 
