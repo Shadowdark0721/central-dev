@@ -1,37 +1,39 @@
 # Handoff
 
 ## Objetivo
-Aplicar el plan `docs/ECONOMIA.md` por fases. Esta sesion: commit local (sin push) de todo el trabajo pendiente previo, y Fases 1 y 2 completas (shared + ledger + daily/work + shop/inventario/items/roles + EconomyGameConfig) con build en verde y smoke test pasado. Sin push a GitHub ni deploy hasta que el usuario lo autorice.
+Aplicar `docs/ECONOMIA.md` por fases, todo local sin deploy a produccion. Esta sesion: commit local de Fases 1-2 (hecho), y Fases 3-4 completas (MinigameEngine + GifEngine + quicks + higher-lower + crash + mines) sin commitear. Sin push ni deploy hasta autorizacion del usuario.
 
 ## Estado actual
 ### Funciona
-- Monorepo compila completo: `pnpm -r build` en verde (exit 0).
-- Commit local `3016f93` ("sugerencias v2, actividad editable y auditoria: el dashboard ya no es una vitrina") con TODO el trabajo pendiente previo (sugerencias v2, actividad configurable, auditoria, seguridad, autoroles apply-all, migraciones economy_init). NO pusheado (pedido del usuario).
-- Fases 1-2 de economia escritas (sin commit, esperando siguiente mensaje del usuario):
-  - `packages/shared`: `ECONOMY_DEFAULTS`, `GAME_IDS`/`GameId`, `GAME_DEFAULT_EDGE`, `RARITIES`/`Rarity`, `ITEM_CATEGORIES`, `RARITY_COLORS`, `MIN_BET`/`MAX_BET`/`SESSION_TTL_MS` (constants); DTOs de economia (types); `economyConfigSchema`, `economyItemSchema`, `economyGameConfigSchema`, `economyAdjustBalanceSchema`, `economyBetSchema`, `economyJobSchema`, `economyTriviaQuestionSchema` (validators); semillas `defaultGamesConfig/defaultJobs/defaultBusinesses/defaultFishCatalog/defaultItems/defaultTriviaPack` (defaults).
-  - `apps/bot/src/modules/economy/`: `EconomyService` (ledger transaccional: ensureUser/getConfig/getProfile/credit/debit/spend/grant/transfer/adjustBalance/resetUser/getTransactions/getLeaderboard/getGameConfig/setGameConfig/seedDefaults/seedGamesIfMissing), `DailyService` (racha + guard atomico), `WorkService` (jobs + cooldown), `ShopService` (buy/sell/use/inventory, roles por Discord, lucky box, boosters en memoria).
-  - Comando `/economia` (balance, pay, daily, work, jobs, leaderboard, stats, shop, inventory, buy, sell, use, setup) en `apps/bot/src/commands/economia.ts`, registrado en commands/index.ts. Servicios en services.ts con inyeccion por constructor.
-  - `packages/db/src/index.ts` exporta los tipos de economia.
-- Smoke test temporal (borrado tras pasar): 38 PASS / 0 FAIL cubriendo ledger (credit/debit/insuficiente), transferencia con impuesto 2% + ledger TAX, daily (doble claim rechazado), work (cooldown), shop (compra/inventario/maxOwned/venta/uso/rol/caja), admin (adjust coins+gemas, reset), game config (seed + update). Se corrio contra una SQLite temporal `smoke-eco.db` con `DATABASE_URL` inline y `prisma db push`.
-- DB local `dev.db` sincronizada con `prisma db push` (los modelos de economia ya estaban en schema desde la sesion previa; la migracion espejo `20260808000000_economy_init` existia sin commitear y quedo incluida en el commit local).
+- `pnpm -r build` en verde (exit 0).
+- Commit local `181169c` ("economia fases 1-2: ledger a prueba de balas, daily, trabajo y shop con rol VIP") con Fases 1-2. NO pusheado (pedido del usuario).
+- Fases 3-4 escritas (sin commit, esperando siguiente mensaje):
+  - `apps/bot/src/modules/economy/GifEngine.ts`: Giphy con cache 10 min y fallback a null; key `GIPHY_API_KEY` (agregada a `.env.example` como placeholder; sin key funciona igual).
+  - `apps/bot/src/modules/economy/MinigameEngine.ts`: GameContext (edit, setState, tick, finish, isResolved), Minigame interface, `encodeMinigameAction` con nonce, create (validaciones + wager + sesion + start con refund si falla), handleCustomId (parseo `minigame:<sid>:<action>:<data?>:<nonce>`, valida existencia/estado/dueno/expiración), resolveSession con guard `updateMany WHERE status=ACTIVE` (sin doble payout), timeoutSession con REFUND + TIMEOUT, cleanup cada `SESSION_CLEANUP_INTERVAL_MS`, `resolvedSessions` Set para cortar ticks en vuelo.
+  - Juegos en `apps/bot/src/modules/economy/games/`: CoinflipGame (2x sin edge), DiceGame (exacto 6x / over 2x), HigherLowerGame (mult (2(1-edge))^g, redraw en empate, max 10 aciertos), CrashGame (crashPoint=(1-edge)/r clamp [1.01,10000], tick 1.15^n cada CRASH_TICK_MS, cashout bet*mult*(1-edge), explosion con GIF), MinesGame (24 celdas + cobrar en 5 filas x 5 botones = limite de Discord, mult=(1-edge)*prod((25-(i-1))/(25-b-(i-1))), bomba pierde).
+  - Comandos `/coinflip /dice /higher-lower /crash /mines` en `apps/bot/src/commands/games.ts`; `CommandHandler.builder` ampliado con `SlashCommandOptionsOnlyBuilder`.
+  - Wiring: services.ts registra gifEngine + gameManager (5 juegos), events/index.ts rutea `minigame:` antes de sugerencia-vote, boot.ts arranca `gameManager.start()`.
+- Smoke test de la engine (temporal, borrado): 26 PASS / 0 FAIL (quicks, higher-lower cashout y acierto, crash tick + cashout + payout exacto, mines revelar/cashout/bomba, guards de duplicado/otro usuario/monto minimo). Mini test posterior de las correcciones de review: 5 PASS / 0 FAIL (reorden wager-sesion y sin doble payout tras tick).
+- Los `.db` temporales de smoke viven en `packages/db/prisma/` (relativos al schema), no en `packages/db/`.
 
 ### Sin probar
-- En Discord real: comandos `/economia` en Central Dev Tests (`1534393063961788476`) con BOT_PROFILE=test y START_BOT=true. Hace falta `deployCommands` (corre al boot) y sesion con el bot de pruebas.
-- Fases 3+ (minijuegos, GifEngine, API routes, dashboard Economy) todavia NO escritas.
+- En Discord real: `/coinflip /dice /higher-lower /crash /mines` y los botones en Central Dev Tests con BOT_PROFILE=test. La animacion de crash en vivo y los GIFs (sin GIPHY_API_KEY local no hay GIFs, solo embeds estaticos).
+- Fases 5+ (blackjack, roulette, fishing, trivia, dungeon, negocios, leaderboards, API routes, dashboard Economy).
 
 ## Archivos en vuelo
-- Nuevos: `apps/bot/src/modules/economy/{EconomyService,DailyService,WorkService,ShopService}.ts`, `apps/bot/src/commands/economia.ts`.
-- Modificados: `packages/shared/src/{constants,types,validators,defaults}.ts`, `packages/db/src/index.ts`, `apps/bot/src/{services,commands/index}.ts`, `memory.md`, `handoff.md`.
+- Nuevos: `apps/bot/src/modules/economy/{GifEngine,MinigameEngine}.ts`, `apps/bot/src/modules/economy/games/{CoinflipGame,DiceGame,HigherLowerGame,CrashGame,MinesGame}.ts`, `apps/bot/src/commands/games.ts`.
+- Modificados: `apps/bot/src/{services,commands/index,events/index,boot}.ts`, `.env.example`, `memory.md`, `handoff.md`.
 
 ## Cambios de sesion
-- Commit local del backlog previo (3016f93), sin push.
-- Fases 1-2 de ECONOMIA.md: shared + ledger + daily/work + shop + game config + comandos.
-- Build en verde y smoke test 38/38 (archivo temporal eliminado).
+- Commit local 181169c (Fases 1-2).
+- Fases 3-4: engine de minijuegos + GIFs + 5 juegos + comandos.
+- Fixes de code review: reorden create (sesion antes que wager, si falla borra la sesion), `resolvedSessions` en el engine para cortar el tick de crash tras un cashout, `isResolved()` en el contexto, guard de nulidad de sesion.
 
 ## Intentos fallidos
-- `updateMany` con `where: { guildId_userId }`: TS2353, el compound unique solo vale en where de unique/upsert; se cambio a scalares `guildId, userId`.
-- Smoke test inicial: Alice no llegaba a pagar 2x350 en el shop; se agrego `adjustBalance` de fondo de prueba. Tambien el ledger esperaba 3 movimientos antes del transfer (eran 2) y `getInventory` no devuelve filas con quantity 0 (la asercion esperaba 0 en vez de ausencia).
-- Code review: `getLeaderboard` ordenaba en JS tras `take` sin orderBy (top incorrecto) -> orderBy en DB (wallet/gems), netWorth con fetch completo; `resetUser` no registraba bank/gems ni limpiaba FishCatch/GameRecord; ledger de `use` con balanceAfter 0; `listJobs` con unlocked siempre true; ROLE/LUCKY_BOX con qty>1; transfer sin cap al receiver. Todo corregido.
+- Build inicial: comas sueltas en la cadena del SlashCommandBuilder de games.ts (TS1003); `SlashCommandOptionsOnlyBuilder` no entraba en CommandHandler; cast de Json sin pasar por `unknown` (TS2352/TS2339); `Record<string, string|number>` no aceptaba `undefined`. Corregido.
+- Smoke: crash con crashPoint aleatorio bajo explota en tick 1, la asercion esperaba mult>1 a los 1.2s (flaky) -> asercion acepta FINISHED o mult>1.
+- Smoke DB: los archivos viven en `packages/db/prisma/`, borraba la ruta equivocada y el reset no limpiaba tablas sembradas (FK fail en EconomyConfig) -> borrar `packages/db/prisma/smoke-*.db` antes de push.
+- Review: doble edit del tick de crash tras cashout (per-context resolved no compartido) -> Set global `resolvedSessions`; wager antes de crear sesion podia perder la apuesta si fallaba el create -> sesion primero, delete si falla el wager.
 
 ## Siguiente paso
-Probar `/economia` en Central Dev Tests (levantar API+bot de pruebas y web, deploy de comandos) y, cuando el usuario lo autorice, commit con humor + push a main y aplicar schema a Supabase (la migracion economy_init ya existe para ambos providers).
+Probar los 5 minijuegos en Central Dev Tests (levantar API+bot de pruebas + web, deploy de comandos) y, cuando el usuario lo autorice, commit con humor + push a main.

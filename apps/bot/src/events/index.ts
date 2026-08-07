@@ -28,6 +28,7 @@ import {
   welcomeService,
   messageLogService,
   activityService,
+  gameManager,
 } from "../services.js";
 import { logger } from "../logger.js";
 
@@ -99,6 +100,13 @@ export function registerEvents(client: Client): void {
         const customId = interaction.customId;
         if (customId === "sugerencia-open") {
           await interaction.showModal(suggestionService.buildCreateModal());
+          return;
+        }
+        if (customId.startsWith("minigame:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await gameManager.handleCustomId(interaction);
           return;
         }
         if (customId.startsWith("sugerencia-vote:")) {

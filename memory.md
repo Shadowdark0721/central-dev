@@ -79,6 +79,14 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - Comandos: `/economia balance|pay|daily|work|jobs|leaderboard|stats|shop|inventory|buy|sell|use|setup`. Todos ephemeral; manejo de `EconomyError`.
 - Sin emojis en seeds de economia (regla no-emoji). `RARITY_COLORS` en shared para UI.
 
+### Minijuegos (Fases 3-4)
+
+- `MinigameEngine` (apps/bot/src/modules/economy/MinigameEngine.ts): sesiones en `GameSession` (ACTIVE/FINISHED/TIMEOUT, TTL 15 min), wager con `spend` y guard `updateMany WHERE status=ACTIVE` en resolve (sin doble payout ni doble click), customId compacto `minigame:<sessionId>:<action>:<data?>:<nonce>` (nonce rompe cache de Discord), timers de animacion por sesion limpios en resolve, y job de cleanup cada 60s que hace TIMEOUT + REFUND. Los juegos registran un handler `start/handleButton/onTimeout` (~100 lineas para un juego nuevo).
+- Games: quicks `COINFLIP` (2x, sin edge), `DICE` (numero exacto 6x, default over 2x), `HIGHERLOWER` (mult (2(1-edge))^aciertos, cartas sin emojis, redraw en empate, auto-cashout a 10 aciertos), `CRASH` (crashPoint=(1-edge)/r clamp [1.01,10000], animacion 1.15^n por segundo via tick, cashout bet*mult*(1-edge), barra con bloques), `MINES` (24 celdas + cobrar en 5 filas x 5 botones, mult=(1-edge)*prod((25-(i-1))/(25-b-(i-1)))).
+- `GifEngine` (Giphy): key `GIPHY_API_KEY` del .env (gitignored, placeholder en .env.example), cache 10 min, fallback a null (embed estatico). Sin key el sistema funciona igual.
+- Comandos: `/coinflip`, `/dice`, `/higher-lower`, `/crash`, `/mines` en `apps/bot/src/commands/games.ts`. `CommandHandler.builder` ahora acepta `SlashCommandOptionsOnlyBuilder`.
+- Los juegos usan `Math.random` (RNG de servidor); el RNG cripto (crypto.randomBytes) del plan queda para cuando se necesite fairness auditable.
+
 ## Seguridad (decisiones estables)
 
 - `requireGuildAdmin` (plugins/auth.ts) valida `guildId` como snowflake `/^\d{17,20}$/` antes de cualquier logica; TODAS las rutas con `:guildId` pasan por el plugin.

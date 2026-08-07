@@ -1,6 +1,7 @@
 import type {
   ChatInputCommandInteraction,
   SlashCommandBuilder,
+  SlashCommandOptionsOnlyBuilder,
   SlashCommandSubcommandsOnlyBuilder,
 } from "discord.js";
 import {
@@ -27,10 +28,14 @@ import {
 } from "./moderation.js";
 import { activityCommands } from "./activity.js";
 import { economiaCommands } from "./economia.js";
+import { gameCommands } from "./games.js";
 
 export interface CommandHandler {
   name: string;
-  builder: SlashCommandBuilder | SlashCommandSubcommandsOnlyBuilder;
+  builder:
+    | SlashCommandBuilder
+    | SlashCommandOptionsOnlyBuilder
+    | SlashCommandSubcommandsOnlyBuilder;
   execute: (interaction: ChatInputCommandInteraction) => Promise<void>;
 }
 
@@ -51,6 +56,7 @@ for (const command of [
   ...moderationCommands,
   ...activityCommands,
   ...economiaCommands,
+  ...gameCommands,
 ]) {
   commands.set(command.name, command);
 }
