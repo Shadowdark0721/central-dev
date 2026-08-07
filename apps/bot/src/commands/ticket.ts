@@ -278,38 +278,4 @@ export const ticketContextMenus: TicketContextMenuHandler[] = [
       await runMemberAction(interaction, "remove", interaction.targetUser.id);
     },
   },
-  {
-    name: "Añadir al ticket",
-    type: ApplicationCommandType.Message,
-    builder: new ContextMenuCommandBuilder()
-      .setName("Añadir al ticket")
-      .setType(ApplicationCommandType.Message),
-    async execute(interaction) {
-      if (!interaction.isMessageContextMenuCommand()) {
-        return;
-      }
-      await runMemberAction(
-        interaction,
-        "add",
-        interaction.targetMessage.author.id,
-      );
-    },
-  },
-  {
-    name: "Quitar del ticket",
-    type: ApplicationCommandType.Message,
-    builder: new ContextMenuCommandBuilder()
-      .setName("Quitar del ticket")
-      .setType(ApplicationCommandType.Message),
-    async execute(interaction) {
-      if (!interaction.isMessageContextMenuCommand()) {
-        return;
-      }
-      await runMemberAction(
-        interaction,
-        "remove",
-        interaction.targetMessage.author.id,
-      );
-    },
-  },
 ];

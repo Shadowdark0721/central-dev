@@ -456,6 +456,82 @@ export class ApplicationService {
     return this.decide(application.id, decision, actorId);
   }
 
+  async undoDecisionByChannel(
+    channelId: string,
+    _actorId: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const ticket = await prisma.ticket.findUnique({
+      where: { channelId },
+    });
+    if (!ticket) {
+      return { ok: false, message: "Este canal no es un ticket." };
+    }
+
+    const application = await prisma.application.findUnique({
+      where: { ticketId: ticket.id },
+    });
+    if (!application) {
+      return { ok: false, message: "Este ticket no es una postulacion." };
+    }
+    if (application.status === "PENDING") {
+      return {
+        ok: false,
+        message: "Esta postulacion sigue pendiente; no hay decision que cancelar.",
+      };
+    }
+
+    const previous = application.status;
+    const wasAnnounced = application.announced;
+    const wasNotified = application.notified;
+
+    await prisma.application.update({
+      where: { id: application.id },
+      data: {
+        status: "PENDING",
+        decidedById: null,
+        decidedAt: null,
+        announced: false,
+        notified: false,
+      },
+    });
+
+    const notes: string[] = [];
+    if (previous === "ACCEPTED" && wasAnnounced) {
+      const guildRow = await prisma.guild.findUnique({
+        where: { id: ticket.guildId },
+      });
+      if (guildRow?.applicationRoleId) {
+        try {
+          const guild = await getClient().guilds.fetch(ticket.guildId);
+          const member = await guild.members.fetch(application.userId);
+          await member.roles.remove(
+            guildRow.applicationRoleId,
+            "Decision de postulacion cancelada",
+          );
+          notes.push("se quito el rol de postulacion");
+        } catch (err) {
+          logger.warn(
+            { err, applicationId: application.id },
+            "No se pudo quitar el rol al cancelar la decision",
+          );
+          notes.push(
+            "no se pudo quitar el rol (revisa jerarquia del bot o quitalo a mano)",
+          );
+        }
+      }
+      notes.push("ya se habia anunciado; avisa al usuario si hace falta");
+    } else if (previous === "REJECTED" && wasNotified) {
+      notes.push("ya se habia avisado el rechazo; avisa al usuario si hace falta");
+    }
+
+    const label = previous === "ACCEPTED" ? "aprobacion" : "rechazo";
+    const extra = notes.length > 0 ? ` (${notes.join("; ")})` : "";
+    return {
+      ok: true,
+      message: `Decision cancelada: volvio a pendiente (antes era ${label})${extra}.`,
+    };
+  }
+
   async acknowledgeByChannel(
     channelId: string,
     actorId: string,

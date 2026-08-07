@@ -192,6 +192,45 @@ async function runConvertInChannel(
   await interaction.editReply({ content: result.message });
 }
 
+async function runUndoDecisionInChannel(
+  interaction:
+    | ChatInputCommandInteraction
+    | MessageContextMenuCommandInteraction,
+): Promise<void> {
+  if (!interaction.inGuild() || !interaction.member) {
+    await interaction.reply({
+      content: "Este comando solo funciona dentro de un servidor.",
+      flags: "Ephemeral",
+    });
+    return;
+  }
+
+  const member = interaction.member as GuildMember;
+  if (!(await canReviewApplications(member))) {
+    await interaction.reply({
+      content:
+        "Solo roles de revisar postulaciones (dashboard) pueden hacer esto.",
+      flags: "Ephemeral",
+    });
+    return;
+  }
+
+  if (!interaction.channel?.isTextBased() || !interaction.channelId) {
+    await interaction.reply({
+      content: "Usa este comando dentro del canal de la postulacion.",
+      flags: "Ephemeral",
+    });
+    return;
+  }
+
+  await interaction.deferReply({ flags: "Ephemeral" });
+  const result = await applicationService.undoDecisionByChannel(
+    interaction.channelId,
+    member.id,
+  );
+  await interaction.editReply({ content: result.message });
+}
+
 export const applicationCommands = [
   {
     name: "postulacion",
@@ -211,6 +250,13 @@ export const applicationCommands = [
           .setName("rechazar")
           .setDescription(
             "Rechaza la postulacion del canal actual",
+          ),
+      )
+      .addSubcommand((sub) =>
+        sub
+          .setName("cancelar-decision")
+          .setDescription(
+            "Deshace aprobar/rechazar y vuelve la postulacion a pendiente",
           ),
       )
       .addSubcommand((sub) =>
@@ -246,6 +292,10 @@ export const applicationCommands = [
           interaction,
           subcommand === "aprobar" ? "approve" : "reject",
         );
+        return;
+      }
+      if (subcommand === "cancelar-decision") {
+        await runUndoDecisionInChannel(interaction);
         return;
       }
       if (subcommand === "recibida") {
@@ -304,6 +354,20 @@ export const applicationContextMenus: ApplicationContextMenuHandler[] = [
         return;
       }
       await runDecideInChannel(interaction, "reject");
+    },
+  },
+  {
+    name: "Cancelar decision",
+    type: ApplicationCommandType.Message,
+    builder: new ContextMenuCommandBuilder()
+      .setName("Cancelar decision")
+      .setType(ApplicationCommandType.Message)
+      .setDefaultMemberPermissions(0n),
+    async execute(interaction) {
+      if (!interaction.isMessageContextMenuCommand()) {
+        return;
+      }
+      await runUndoDecisionInChannel(interaction);
     },
   },
   {

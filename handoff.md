@@ -1,21 +1,23 @@
 # Handoff
 
 ## Objetivo
-Arreglar conversion de tickets categoria "Otro" a postulacion que fallaba con unique constraint `(guildId, reasonId, cycle, number)`.
+Comando Cancelar decision (deshacer aprobar/rechazar) + explicar/mitigar 503 del dashboard.
 
 ## Estado
-- Causa: `convertByChannel` cambiaba `reasonId` a la razon de postulacion pero reutilizaba el `number`/`cycle` del ticket original. Si ya existia una postulacion con ese numero en el mismo ciclo, Prisma explotaba. "Soporte general" a veces pasaba por suerte (sin colision de numero).
-- Fix en `apps/bot/src/modules/applications/ApplicationService.ts`: al convertir a otra razon, reasigna `number`/`cycle` con el mismo contador de `TicketService.open`, en transaccion con el create de `Application`. Mensaje de error amigable si falla.
-- Commit `345ddec` pusheado a `main`. Deploy `dep-d9qkskjtqb8s73b1ub2g` **live** en `https://central-dev-sljc.onrender.com`, health OK.
-- Typecheck bot OK.
+- Nuevo: `/postulacion cancelar-decision` + Apps `Cancelar decision` (junto a Aprobar/Rechazar). `undoDecisionByChannel` vuelve a PENDING, limpia decided*, announced/notified; si estaba anunciado intenta quitar el rol.
+- Cupo Discord: quite Apps Message de Añadir/Quitar al ticket (siguen en Apps sobre usuario). Message Apps de postulacion: Aprobar, Rechazar, Cancelar decision, Recibida, Convertir (5/5).
+- 503 en config/autorole/css/favicon: el servicio entero cae durante redeploy en Render (no es bug de esas rutas). El push del handoff anterior disparo un deploy. Health vuelve a 200 cuando el deploy esta `live`.
+- Pendiente: commit+push de este cambio y esperar deploy live.
 
 ## Archivos en vuelo
-- Untracked (no tocar / no commitear): `apps/bot/scripts/.tmp_patch_convert_menu.mjs`, `apps/bot/scripts/.tmp_seed_images.mjs`.
+- `apps/bot/src/modules/applications/ApplicationService.ts`
+- `apps/bot/src/commands/application.ts`
+- `apps/bot/src/commands/ticket.ts`
+- `memory.md`, `handoff.md`
+- Untracked: `apps/bot/scripts/.tmp_patch_convert_menu.mjs`, `apps/bot/scripts/.tmp_seed_images.mjs`
 
 ## Intentos fallidos
-- Ninguno en este fix.
+Ninguno.
 
 ## Siguiente paso
-- Esperar deploy live en Render y reintentar "Convertir a postulacion" en un ticket "Otro".
-- Borrar los `.tmp_*.mjs` untracked cuando se confirme.
-- MCP sin auth al inicio: Notion, Vercel, Figma, Cloudflare builds, UptimeRobot, Supabase-selfbot (no bloquean este fix).
+Push main; tras live probar Cancelar decision en un ticket ya aprobado/rechazado. Dashboard: recargar cuando health de 200 (no durante build).
