@@ -606,6 +606,22 @@ export class SuggestionService {
     return this.decide(suggestion.id, actorId, decision);
   }
 
+  async decideByMessage(
+    messageId: string,
+    actorId: string,
+    decision: "approve" | "reject",
+  ): Promise<{ ok: boolean; message: string }> {
+    const suggestion = await prisma.suggestion.findFirst({
+      where: {
+        OR: [{ messageId }, { reviewMessageId: messageId }],
+      },
+    });
+    if (!suggestion) {
+      return { ok: false, message: "Ese mensaje no es una sugerencia." };
+    }
+    return this.decide(suggestion.id, actorId, decision);
+  }
+
   async listForAuthor(
     guildId: string,
     authorId: string,

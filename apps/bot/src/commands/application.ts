@@ -357,20 +357,6 @@ export const applicationContextMenus: ApplicationContextMenuHandler[] = [
     },
   },
   {
-    name: "Cancelar decision",
-    type: ApplicationCommandType.Message,
-    builder: new ContextMenuCommandBuilder()
-      .setName("Cancelar decision")
-      .setType(ApplicationCommandType.Message)
-      .setDefaultMemberPermissions(0n),
-    async execute(interaction) {
-      if (!interaction.isMessageContextMenuCommand()) {
-        return;
-      }
-      await runUndoDecisionInChannel(interaction);
-    },
-  },
-  {
     name: "Postulacion recibida",
     type: ApplicationCommandType.Message,
     builder: new ContextMenuCommandBuilder()
@@ -382,20 +368,6 @@ export const applicationContextMenus: ApplicationContextMenuHandler[] = [
         return;
       }
       await runAcknowledgeInChannel(interaction);
-    },
-  },
-  {
-    name: "Convertir a postulacion",
-    type: ApplicationCommandType.Message,
-    builder: new ContextMenuCommandBuilder()
-      .setName("Convertir a postulacion")
-      .setType(ApplicationCommandType.Message)
-      .setDefaultMemberPermissions(0n),
-    async execute(interaction) {
-      if (!interaction.isMessageContextMenuCommand()) {
-        return;
-      }
-      await runConvertInChannel(interaction);
     },
   },
 ];

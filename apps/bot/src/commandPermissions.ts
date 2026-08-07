@@ -12,7 +12,6 @@ const REVIEW_CONTEXT_NAMES = new Set([
   "Aprobar postulacion",
   "Rechazar postulacion",
   "Postulacion recibida",
-  "Convertir a postulacion",
 ]);
 
 const SUGGESTION_REVIEW_CONTEXT_NAMES = new Set([

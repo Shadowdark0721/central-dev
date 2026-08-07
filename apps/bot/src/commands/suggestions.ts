@@ -249,7 +249,7 @@ export const suggestionCommands = [
 
 export interface SuggestionContextMenuHandler {
   name: string;
-  type: ApplicationCommandType.User;
+  type: ApplicationCommandType.Message;
   builder: ContextMenuCommandBuilder;
   execute: (
     interaction:
@@ -258,8 +258,8 @@ export interface SuggestionContextMenuHandler {
   ) => Promise<void>;
 }
 
-async function runDecideOnAuthor(
-  interaction: UserContextMenuCommandInteraction,
+async function runDecideOnMessage(
+  interaction: MessageContextMenuCommandInteraction,
   decision: "approve" | "reject",
 ): Promise<void> {
   if (!interaction.inGuild() || !interaction.member) {
@@ -279,9 +279,8 @@ async function runDecideOnAuthor(
     return;
   }
   await interaction.deferReply({ flags: "Ephemeral" });
-  const result = await suggestionService.decideLatestForAuthor(
-    interaction.guildId,
-    interaction.targetUser.id,
+  const result = await suggestionService.decideByMessage(
+    interaction.targetMessage.id,
     member.id,
     decision,
   );
@@ -291,30 +290,30 @@ async function runDecideOnAuthor(
 export const suggestionContextMenus: SuggestionContextMenuHandler[] = [
   {
     name: "Aprobar sugerencia",
-    type: ApplicationCommandType.User,
+    type: ApplicationCommandType.Message,
     builder: new ContextMenuCommandBuilder()
       .setName("Aprobar sugerencia")
-      .setType(ApplicationCommandType.User)
+      .setType(ApplicationCommandType.Message)
       .setDefaultMemberPermissions(0n),
     async execute(interaction) {
-      if (!interaction.isUserContextMenuCommand()) {
+      if (!interaction.isMessageContextMenuCommand()) {
         return;
       }
-      await runDecideOnAuthor(interaction, "approve");
+      await runDecideOnMessage(interaction, "approve");
     },
   },
   {
     name: "Rechazar sugerencia",
-    type: ApplicationCommandType.User,
+    type: ApplicationCommandType.Message,
     builder: new ContextMenuCommandBuilder()
       .setName("Rechazar sugerencia")
-      .setType(ApplicationCommandType.User)
+      .setType(ApplicationCommandType.Message)
       .setDefaultMemberPermissions(0n),
     async execute(interaction) {
-      if (!interaction.isUserContextMenuCommand()) {
+      if (!interaction.isMessageContextMenuCommand()) {
         return;
       }
-      await runDecideOnAuthor(interaction, "reject");
+      await runDecideOnMessage(interaction, "reject");
     },
   },
 ];
