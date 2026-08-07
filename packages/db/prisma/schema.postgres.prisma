@@ -32,6 +32,7 @@ model Guild {
   applicationRejectImageUrl    String?
   applicationReceivedImageUrl  String?
   applicationWelcomeImageUrl   String?
+  applicationsOpen             Boolean  @default(true)
   applications           Application[]
   applicationReviewRoles ApplicationReviewRole[]
   applicationAnnounceRoles ApplicationAnnounceRole[]

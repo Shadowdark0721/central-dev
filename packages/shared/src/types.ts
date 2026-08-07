@@ -45,6 +45,7 @@ export interface GuildConfigDTO {
   applicationWelcomeImageUrl: string | null;
   applicationReviewRoleIds: string[];
   applicationAnnounceRoleIds: string[];
+  applicationsOpen: boolean;
   channelStyle: GuildChannelStyle | null;
   suggestionChannelId: string | null;
   suggestionPanelChannelId: string | null;

@@ -165,6 +165,36 @@ function ConfigTab({ guildId }: { guildId: string }) {
   return (
     <div className="app-stack">
       <Card
+        title="Estado de postulaciones"
+        subtitle="Mientras esten abiertas, cualquiera puede abrir el ticket de postulacion y recibe el formulario. Al cerrarlas, quien elija la opcion en el panel vera un aviso y no podra abrir el ticket."
+      >
+        <div className="app-row" style={{ gap: 12, flexWrap: "wrap" }}>
+          <Button
+            variant={config.applicationsOpen ? "primary" : "ghost"}
+            onClick={() => setConfig({ ...config, applicationsOpen: true })}
+            disabled={busy}
+          >
+            Postulaciones abiertas
+          </Button>
+          <Button
+            variant={!config.applicationsOpen ? "danger" : "ghost"}
+            onClick={() => setConfig({ ...config, applicationsOpen: false })}
+            disabled={busy}
+          >
+            Postulaciones cerradas
+          </Button>
+        </div>
+        <p
+          className="text-meta"
+          style={{ marginTop: 8, fontSize: 12 }}
+        >
+          {config.applicationsOpen
+            ? "Activas: los postulantes pueden abrir su ticket y responder el formulario."
+            : "Cerradas: la opcion del panel avisara que no hay postulaciones activas."}
+        </p>
+      </Card>
+
+      <Card
         title="Canales y roles"
         subtitle="Donde se anuncia a los nuevos staff y quien puede revisar o anunciar."
       >

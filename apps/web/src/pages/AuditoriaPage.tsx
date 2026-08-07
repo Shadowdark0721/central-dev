@@ -75,6 +75,7 @@ const CONFIG_FIELD_LABELS: Record<string, string> = {
   applicationWelcomeImageUrl: "imagen de bienvenida de postulacion",
   applicationReviewRoleIds: "roles de revision de postulaciones",
   applicationAnnounceRoleIds: "roles de anuncio de postulaciones",
+  applicationsOpen: "postulaciones abiertas",
   channelStyle: "estilo de canales",
   suggestionChannelId: "canal de sugerencias",
   suggestionPanelChannelId: "canal del boton de sugerencias",

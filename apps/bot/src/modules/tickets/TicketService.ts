@@ -69,6 +69,14 @@ export class TicketService {
       return;
     }
 
+    const guildRow = await this.ensureGuild(guild.id);
+    if (reason.isApplication && !guildRow.applicationsOpen) {
+      await reply(
+        "En este momento no hay postulaciones activas. Intenta mas tarde.",
+      );
+      return;
+    }
+
     const openCount = await prisma.ticket.count({
       where: {
         guildId: guild.id,
@@ -83,7 +91,6 @@ export class TicketService {
       return;
     }
 
-    const guildRow = await this.ensureGuild(guild.id);
     const activeTickets = await prisma.ticket.count({
       where: {
         guildId: guild.id,

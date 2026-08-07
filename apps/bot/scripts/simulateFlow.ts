@@ -1012,6 +1012,38 @@ async function main() {
   check("notified=true", rejectedApp?.notified === true);
   check("DM de rechazo enviado", openerMember.dms.length >= 2);
 
+  await prisma.guild.update({
+    where: { id: GUILD_ID },
+    data: { applicationsOpen: false },
+  });
+  const closedStart = await prisma.ticket.count({
+    where: { guildId: GUILD_ID, reasonId: appReason.id },
+  });
+  const { replies: closedReplies } = await emitInteraction({
+    customId: "ticket-panel",
+    values: [appReason.id],
+    member: openerMember,
+    channel: panelChannel,
+    isStringSelectMenu: () => true,
+  });
+  check(
+    "postulacion cerrada: aviso ephemeral",
+    closedReplies.some((r) => r.includes("no hay postulaciones activas")),
+    JSON.stringify(closedReplies),
+  );
+  const closedAfter = await prisma.ticket.count({
+    where: { guildId: GUILD_ID, reasonId: appReason.id },
+  });
+  check(
+    "postulacion cerrada: no abre ticket",
+    closedAfter === closedStart,
+    `got ${closedAfter} vs ${closedStart}`,
+  );
+  await prisma.guild.update({
+    where: { id: GUILD_ID },
+    data: { applicationsOpen: true },
+  });
+
   console.log("=== AUDIT ===");
   const audits = await prisma.auditLog.findMany({
     where: { guildId: GUILD_ID },

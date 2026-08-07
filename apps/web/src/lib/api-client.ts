@@ -84,6 +84,7 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
       applicationRejectImageUrl: "https://example.com/rechazado.png",
       applicationReviewRoleIds: ["r-mod"],
       applicationAnnounceRoleIds: ["r-admin"],
+      applicationsOpen: true,
       welcomeMessage: "Bienvenido, un staff te atendera pronto.",
       welcomeServerMessage: "Bienvenido {userMention} a {server}!",
       closeMessage: "Tu ticket fue cerrado.",
