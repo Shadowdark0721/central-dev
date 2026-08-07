@@ -8,7 +8,7 @@ Decisiones estables. Sin secretos. Se actualiza solo con cambios estables.
 - TypeScript estricto, ESM, Node 24.
 - Base de datos: Prisma 6 con `prisma.config.ts`. SQLite en dev local, Supabase/Postgres en produccion.
 - Discord: discord.js v14. Intents: Guilds, GuildMessages, MessageContent (privilegiado), GuildMembers (privilegiado), GuildMessageReactions. Partial de Message/Channel/Reaction/User.
-- Auth dashboard: Discord OAuth2 scopes `identify` + `guilds` + `applications.commands.permissions.update` (sin email). Sesion JWT en cookie httpOnly (jose, 1h). Admin = permiso ManageGuild/Admin en el servidor, o `ADMIN_ROLE_IDS`. Owner Discord `OWNER_DISCORD_USER_IDS` (`1451323308871254138`) bypassa admin/tickets/postulaciones sin rol.
+- Auth dashboard: Discord OAuth2 scopes `identify` + `guilds` + `applications.commands.permissions.update` (sin email). Sesion JWT en cookie httpOnly (jose, 1h). Acceso SOLO al owner: `OWNER_DISCORD_USER_IDS` (`1451323308871254138`) en `requireAuth`/`requireGuildAdmin` y gate en el callback OAuth (el resto es redirigido a `/login?error=denied`). Los permisos ManageGuild/Admin y `ADMIN_ROLE_IDS` quedaron sin efecto como puerta de entrada al panel.
 - Logs: pino.
 
 ## Convenciones del workspace

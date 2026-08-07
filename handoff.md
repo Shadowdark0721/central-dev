@@ -1,25 +1,27 @@
 # Handoff
 
 ## Objetivo
-Migrar el hosting del bot de la cuenta de Render `` a `` usando la `RENDER_API_KEY` del `.env`.
+Restringir el acceso al dashboard para que SOLO el dueno del bot (Discord `1451323308871254138`) pueda entrar; nadie mas, ni siquiera con permisos de administrador en Discord.
 
 ## Estado
-- Servicio PROD en la cuenta correcta: `srv-d9qj8a142hec73eeg64g`, URL `https://central-dev-sljc.onrender.com`, deploy `live`, health `{"status":"ok"}` HTTP 200.
-- Bot conectado como `Central Dev Resurfaced#5520`, 12 comandos sincronizados en 2 servidores (verificado en logs al arrancar).
-- Acceso al repo resuelto: la cuenta GitHub `centraldevresurfaced` es colaborador (push) del repo `ShadowDark696/central-dev`; Render de centraldev clona sin problema (test HTTP 201).
-- Env vars en el servicio: `DISCORD_*`, `SUPABASE_*`, `DATABASE_PROVIDER=postgresql`, `DATABASE_URL` (pooler `aws-1-us-west-2`), `PUBLIC_URL=https://central-dev-sljc.onrender.com`, `SESSION_SECRET` (placeholder del `.env`), `PORT=8080`, `START_BOT=true`.
-- Monitor UptimeRobot `central-dev-api` (id 803675730) apunta a `https://central-dev-sljc.onrender.com/api/health`.
-- Servicio legacy SUSPENDIDO (no borrado): `srv-d9q2jmrm8hqs73drjqsg`, URL `central-dev-jcyi.onrender.com` responde 503 "Service Suspended" por el usuario. Ya no compite por el token de Discord, pero el recurso sigue existiendo en la cuenta de emmanuel.
+- Deploy `live` en `https://central-dev-sljc.onrender.com` (commit `fea8842`), health `{"status":"ok"}` HTTP 200, web sirviendo `/` y `/api/health` OK.
+- Gate de acceso en 3 capas:
+  - `apps/api/src/routes/auth.ts` (callback OAuth): si `me.id` no esta en `OWNER_DISCORD_USER_IDS`, no emite sesion y redirige a `/login?error=denied`.
+  - `apps/api/src/plugins/auth.ts` (`requireAuth` y `requireGuildAdmin`): rechazan cualquier `session.sub` que no sea el owner (invalida tokens emitidos antes del fix).
+  - `apps/web/src/pages/LoginPage.tsx`: muestra aviso "Acceso denegado" si llega `?error=denied`.
+- `OWNER_DISCORD_USER_IDS` tipado como `readonly string[]` en `packages/shared/src/constants.ts` (antes `as const`, rompia `includes()` en la API); se simplifico el cast en `apps/bot/src/util/admin.ts`.
+- Typecheck OK en `apps/api`, `apps/bot`, `apps/web` y rebuild de `@central-dev/shared`.
 
 ## Archivos en vuelo
-- Scripts temporales en `%TEMP%`: `central-dev-create.mjs`, `central-dev-set-env-vars.mjs`, `central-dev-set-public-url.mjs`, `central-dev-test-public.mjs`, `central-dev-recreate-payload.mjs`, `central-dev-access-test.mjs`. Borrar tras confirmar.
+- Scripts temporales en `%TEMP%`: `central-dev-check-deploy.mjs`, `central-dev-check-logs.mjs`, `central-dev-check-logs2.mjs`. Borrar tras confirmar.
+- Untracked en el repo: `apps/bot/scripts/.tmp_patch_convert_menu.mjs`, `apps/bot/scripts/.tmp_seed_images.mjs` (temporales de una tarea anterior, no commiteados).
 
 ## Intentos fallidos
-- POST a `/v1/services` con `envVars` adentro de `serviceDetails`: la API los ignora (van a nivel raiz). Se corrigio seteando env vars con `PUT /v1/services/{id}/env-vars` (reemplazo total).
-- `SESSION_SECRET` placeholder del `.env` pasa la validacion de produccion pero conviene reemplazarlo por uno real.
-- Pruebas de creacion con repo publico (`central-dev-repo-test`) y de acceso (`central-dev-access-test`) usadas para diagnosticar; ya borradas.
+- Push a GitHub fallo una vez por red (timeout a github.com:443); reintento OK.
+- `import "dotenv/config"` desde script en `%TEMP%` no resuelve paquete (node no ve node_modules del workspace); se uso `node --env-file="<repo>\.env"`.
+- Parametro de logs de Render: `from` no existe, es `startTime`.
 
 ## Siguiente paso
-- Borrar definitivamente el servicio legacy `srv-d9q2jmrm8hqs73drjqsg` en la cuenta de emmanuel (hoy solo esta suspendido).
-- Opcional: regenerar `SESSION_SECRET` en el nuevo servicio con valor aleatorio real.
-- Borrar scripts temporales de `%TEMP%`.
+- Probar el login real en el dashboard como owner (deberia entrar) y desde otra cuenta (deberia volver al login con aviso).
+- Borrar scripts temporales de `%TEMP%` y los `.tmp_*.mjs` untracked del repo.
+- Legacy de la migracion anterior: borrar el servicio `srv-d9q2jmrm8hqs73drjqsg` de la cuenta emmanuel (sigue suspendido).
