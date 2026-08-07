@@ -1,18 +1,18 @@
 # Handoff
 
 ## Objetivo
-Poder volver a la lista de servidores desde el dashboard.
+Que en Central Dev real aparezcan Apps de postulacion y `/postulacion aprobar|rechazar` sin pedir ID.
 
 ## Estado
-- Bug: el boton iba a `/guilds` pero la ruta real era solo `/`.
-- Fix: header del guild + botones "Servidores" van a `/`; tambien existe ruta `/guilds` como alias.
-- En `main` pusheado.
+- Causa: `deployCommands` solo ponia comandos en `DISCORD_GUILD_ID` (Tests `...8476`). En prod quedaban schemas viejos (slash con ID, sin menús Aprobar/Rechazar).
+- Fix: sync a todos los guilds del bot + `DISCORD_GUILD_IDS`. Ya se forzo deploy local de 11 comandos a prod+tests. Render env `DISCORD_GUILD_IDS` actualizado.
+- Codigo en push a `main`.
 
 ## Archivos en vuelo
-Ninguno.
+Ninguno critico.
 
 ## Intentos fallidos
 Ninguno.
 
 ## Siguiente paso
-Usuario refresca dashboard y usa "Cambiar servidor" / "Servidores".
+Usuario: en el canal del ticket de postulacion, `/postulacion aprobar` (sin ID) o Apps -> Central Dev Resurfaced -> Aprobar/Rechazar postulacion. Si Discord cachea, Ctrl+R o esperar ~1 min.

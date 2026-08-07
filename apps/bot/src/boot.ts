@@ -28,8 +28,11 @@ export async function startBot(): Promise<void> {
   }
 
   try {
-    const count = await deployCommands();
-    logger.info(`Comandos Discord sincronizados (${count})`);
+    const guildIds = [...client.guilds.cache.keys()];
+    const count = await deployCommands(guildIds);
+    logger.info(
+      `Comandos Discord sincronizados (${count}) en ${guildIds.length || 1} servidor(es)`,
+    );
   } catch (err) {
     logger.error(err, "No se pudieron sincronizar los comandos Discord");
   }

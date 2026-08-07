@@ -2,21 +2,45 @@ import { REST, Routes } from "discord.js";
 import { commands, contextMenuCommands } from "./commands/index.js";
 import { config } from "./env.js";
 
-export async function deployCommands(): Promise<number> {
+function commandBody() {
+  return [
+    ...[...commands.values()].map((command) => command.builder.toJSON()),
+    ...contextMenuCommands.map((command) => command.builder.toJSON()),
+  ];
+}
+
+function resolveGuildIds(extraGuildIds?: string[]): string[] {
+  const merged = [
+    ...(extraGuildIds ?? []),
+    config.guildId,
+    ...config.guildIds,
+  ].filter(Boolean);
+  return [...new Set(merged)];
+}
+
+export async function deployCommands(
+  extraGuildIds?: string[],
+): Promise<number> {
   if (!config.clientId) {
     throw new Error("Falta DISCORD_CLIENT_ID");
   }
 
   const rest = new REST().setToken(config.token);
-  const body = [
-    ...[...commands.values()].map((command) => command.builder.toJSON()),
-    ...contextMenuCommands.map((command) => command.builder.toJSON()),
-  ];
+  const body = commandBody();
+  const guildIds = resolveGuildIds(extraGuildIds);
 
-  const route = config.guildId
-    ? Routes.applicationGuildCommands(config.clientId, config.guildId)
-    : Routes.applicationCommands(config.clientId);
+  if (guildIds.length === 0) {
+    await rest.put(Routes.applicationCommands(config.clientId), { body });
+    return body.length;
+  }
 
-  await rest.put(route, { body });
+  for (const guildId of guildIds) {
+    await rest.put(
+      Routes.applicationGuildCommands(config.clientId, guildId),
+      { body },
+    );
+  }
+
+  await rest.put(Routes.applicationCommands(config.clientId), { body: [] });
   return body.length;
 }
