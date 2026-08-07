@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { SessionUserDTO } from "@central-dev/shared";
+import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
 import { apiConfig } from "../env.js";
 import { verifySession } from "../auth/session.js";
 
@@ -24,6 +25,11 @@ export async function requireAuth(
   if (!request.session) {
     return reply.code(401).send({ error: "No autenticado" });
   }
+  if (!OWNER_DISCORD_USER_IDS.includes(request.session.sub)) {
+    return reply
+      .code(403)
+      .send({ error: "Solo el dueno del bot puede acceder al dashboard" });
+  }
   return undefined;
 }
 
@@ -33,6 +39,11 @@ export async function requireGuildAdmin(
 ): Promise<FastifyReply | undefined> {
   if (!request.session) {
     return reply.code(401).send({ error: "No autenticado" });
+  }
+  if (!OWNER_DISCORD_USER_IDS.includes(request.session.sub)) {
+    return reply
+      .code(403)
+      .send({ error: "Solo el dueno del bot puede acceder al dashboard" });
   }
   const { guildId } = request.params as { guildId: string };
   const canManage =

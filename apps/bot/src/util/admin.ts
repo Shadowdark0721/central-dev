@@ -4,7 +4,7 @@ import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
 import { config } from "../env.js";
 
 export function isOwnerUser(userId: string): boolean {
-  return (OWNER_DISCORD_USER_IDS as readonly string[]).includes(userId);
+  return OWNER_DISCORD_USER_IDS.includes(userId);
 }
 
 export async function isGuildAdmin(member: GuildMember): Promise<boolean> {

@@ -22,4 +22,4 @@ export const PANEL_CHANNEL_NAME = "abrir-ticket";
 
 export const TRANSCRIPTS_CHANNEL_NAME = "transcripciones";
 
-export const OWNER_DISCORD_USER_IDS = ["1451323308871254138"] as const;
+export const OWNER_DISCORD_USER_IDS: readonly string[] = ["1451323308871254138"];

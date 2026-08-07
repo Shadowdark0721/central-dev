@@ -2,7 +2,10 @@ import { randomBytes } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { prisma } from "@central-dev/db";
 import type { ManageableGuildDTO } from "@central-dev/shared";
-import { OAUTH_ADMIN_PERMISSION_BITS } from "@central-dev/shared";
+import {
+  OAUTH_ADMIN_PERMISSION_BITS,
+  OWNER_DISCORD_USER_IDS,
+} from "@central-dev/shared";
 import { signSession } from "../auth/session.js";
 import { apiConfig } from "../env.js";
 import { discordApi } from "../services/discord.js";
@@ -53,6 +56,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       `${apiConfig.publicUrl}/api/auth/discord/callback`,
     );
     const me = await discordApi.getMe(tokenData.access_token);
+    if (!OWNER_DISCORD_USER_IDS.includes(me.id)) {
+      reply.clearCookie("oauth_state", { path: "/" });
+      return reply
+        .code(403)
+        .send({ error: "Solo el dueno del bot puede acceder al dashboard" });
+    }
     setDiscordAccessToken(me.id, tokenData.access_token, tokenData.expires_in);
     const guilds = await discordApi.getMyGuilds(tokenData.access_token);
 
