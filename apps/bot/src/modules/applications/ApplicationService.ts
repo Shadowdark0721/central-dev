@@ -397,6 +397,50 @@ export class ApplicationService {
     return this.decide(application.id, decision, actorId);
   }
 
+  async acknowledgeByChannel(
+    channelId: string,
+    actorId: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const ticket = await prisma.ticket.findUnique({
+      where: { channelId },
+    });
+    if (!ticket) {
+      return { ok: false, message: "Este canal no es un ticket." };
+    }
+
+    const reason = ticket.reasonId
+      ? await prisma.ticketReason.findUnique({
+          where: { id: ticket.reasonId },
+        })
+      : null;
+    const looksLikeApplication =
+      reason?.isApplication === true ||
+      (ticket.reason ?? "").toLowerCase().includes("postul");
+    if (!looksLikeApplication) {
+      return {
+        ok: false,
+        message: "Este ticket no es una postulacion.",
+      };
+    }
+
+    const client = getClient();
+    const channel = await client.channels.fetch(channelId).catch(() => null);
+    if (!channel || !channel.isTextBased() || channel.isDMBased()) {
+      return { ok: false, message: "No se pudo escribir en este canal." };
+    }
+
+    await channel.send({
+      content: [
+        `<@${ticket.openerId}>`,
+        "Recibimos tu postulacion. El equipo la va a revisar y te avisamos por este canal.",
+        `Revisado por <@${actorId}>.`,
+      ].join("\n"),
+      allowedMentions: { users: [ticket.openerId, actorId] },
+    });
+
+    return { ok: true, message: "Aviso de recepcion enviado." };
+  }
+
   async decide(
     applicationId: string,
     decision: "approve" | "reject",

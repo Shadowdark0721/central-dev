@@ -77,6 +77,44 @@ async function runDecideInChannel(
   await interaction.editReply({ content: result.message });
 }
 
+async function runAcknowledgeInChannel(
+  interaction:
+    | ChatInputCommandInteraction
+    | MessageContextMenuCommandInteraction,
+): Promise<void> {
+  if (!interaction.inGuild() || !interaction.member) {
+    await interaction.reply({
+      content: "Este comando solo funciona dentro de un servidor.",
+      flags: "Ephemeral",
+    });
+    return;
+  }
+
+  const member = interaction.member as GuildMember;
+  if (!(await canReviewApplications(member))) {
+    await interaction.reply({
+      content: "No tienes permisos para revisar postulaciones.",
+      flags: "Ephemeral",
+    });
+    return;
+  }
+
+  if (!interaction.channel?.isTextBased() || !interaction.channelId) {
+    await interaction.reply({
+      content: "Usa este comando dentro del canal de la postulacion.",
+      flags: "Ephemeral",
+    });
+    return;
+  }
+
+  await interaction.deferReply({ flags: "Ephemeral" });
+  const result = await applicationService.acknowledgeByChannel(
+    interaction.channelId,
+    member.id,
+  );
+  await interaction.editReply({ content: result.message });
+}
+
 async function runAnnounceBatch(
   interaction:
     | ChatInputCommandInteraction
@@ -130,6 +168,13 @@ export const applicationCommands = [
       )
       .addSubcommand((sub) =>
         sub
+          .setName("recibida")
+          .setDescription(
+            "Avisa que recibimos la postulacion y la estamos revisando",
+          ),
+      )
+      .addSubcommand((sub) =>
+        sub
           .setName("anunciar")
           .setDescription(
             "Asigna rol, manda DM y anuncia a los aceptados pendientes",
@@ -147,6 +192,10 @@ export const applicationCommands = [
           interaction,
           subcommand === "aprobar" ? "approve" : "reject",
         );
+        return;
+      }
+      if (subcommand === "recibida") {
+        await runAcknowledgeInChannel(interaction);
         return;
       }
       if (subcommand === "anunciar" || subcommand === "terminar") {
@@ -198,16 +247,16 @@ export const applicationContextMenus: ApplicationContextMenuHandler[] = [
     },
   },
   {
-    name: "Anunciar postulaciones",
+    name: "Postulacion recibida",
     type: ApplicationCommandType.Message,
     builder: new ContextMenuCommandBuilder()
-      .setName("Anunciar postulaciones")
+      .setName("Postulacion recibida")
       .setType(ApplicationCommandType.Message),
     async execute(interaction) {
       if (!interaction.isMessageContextMenuCommand()) {
         return;
       }
-      await runAnnounceBatch(interaction, "announce");
+      await runAcknowledgeInChannel(interaction);
     },
   },
 ];
