@@ -1,18 +1,24 @@
 # Handoff
 
 ## Objetivo
-Subir a main el fix de cierre de tickets (+ imagenes default de postulacion pendientes).
+Que aprobar/rechazar postulacion NO avise al usuario; solo `recibida` avisa al toque. Aceptados avisados al anunciar; rechazados al terminar.
 
 ## Estado
-- Commit `fa4f3c4` en `main`, push a origin OK.
-- Render deberia redeploy solo desde main.
-- Columnas `applicationReceivedImageUrl` / `applicationWelcomeImageUrl` aplicadas en Supabase (ALTER IF NOT EXISTS).
+Codigo listo local (sin commit/push):
+- `decide`: solo status ACCEPTED/REJECTED, sin `sendTicketAndDm` ni `notified: true` al rechazar.
+- `announce`: asigna rol + avisa ticket/DM (accept + welcome) + canal de anuncios.
+- `terminate`: sigue avisando rechazados no notificados.
+- `acknowledgeByChannel` (recibida): sin cambios, sigue avisando.
+- Hints dashboard Postulaciones actualizados.
 
 ## Archivos en vuelo
-Ninguno (tmp scripts locales sin trackear).
+- `apps/bot/src/modules/applications/ApplicationService.ts`
+- `apps/web/src/pages/PostulacionesPage.tsx`
+- `memory.md`
+- `handoff.md`
 
 ## Intentos fallidos
-Ninguno.
+Grafo MCP desfasado en ApplicationService; index_repository fallo. Se extrajo el bloque con node.
 
 ## Siguiente paso
-Esperar deploy verde en Render. Probar cerrar ticket sin rol Close (debe fallar) y con rol (confirmacion + transcript con cerrado por). Confirmar `closeRoleIds` en dashboard del guild prod.
+Commit+push a main y esperar Render. Probar: aprobar sin DM, anunciar con DM, rechazar sin DM, terminar con DM.

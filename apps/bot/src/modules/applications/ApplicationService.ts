@@ -515,7 +515,6 @@ export class ApplicationService {
   ): Promise<{ ok: boolean; message: string }> {
     const application = await prisma.application.findUnique({
       where: { id: applicationId },
-      include: { ticket: true },
     });
     if (!application) {
       return { ok: false, message: "Postulacion no encontrada." };
@@ -531,50 +530,18 @@ export class ApplicationService {
         status,
         decidedById: actorId,
         decidedAt: new Date(),
-        ...(decision === "reject" ? { notified: true } : {}),
       },
     });
     if (updated.count === 0) {
       return { ok: false, message: "Esta postulacion ya fue decidida." };
     }
 
-    const guildRow = await prisma.guild.findUnique({
-      where: { id: application.guildId },
-    });
-    const images = resolveApplicationImageUrls(guildRow ?? {});
-    if (decision === "approve") {
-      await sendTicketAndDm({
-        userId: application.userId,
-        ticketChannelId: application.ticket.channelId,
-        title: "Postulacion aprobada",
-        description:
-          "Tu postulacion fue aceptada. Pronto te sumamos al equipo.",
-        color: SUCCESS_COLOR,
-        imageUrl: images.accept,
-        extra: {
-          title: "A chambear",
-          description: "El esfuerzo es la clave. Bienvenido al staff.",
-          imageUrl: images.welcome,
-        },
-      });
-    } else {
-      await sendTicketAndDm({
-        userId: application.userId,
-        ticketChannelId: application.ticket.channelId,
-        title: "Postulacion no seleccionada",
-        description:
-          "Esta vez no fuiste seleccionado, pero sigue intentando. Buena suerte la proxima.",
-        color: EMBED_COLOR,
-        imageUrl: images.reject,
-      });
-    }
-
     return {
       ok: true,
       message:
         decision === "approve"
-          ? "Postulacion aprobada."
-          : "Postulacion rechazada.",
+          ? "Postulacion aprobada. El aviso al usuario sale al anunciar."
+          : "Postulacion rechazada. El aviso al usuario sale al terminar.",
     };
   }
 
@@ -583,6 +550,7 @@ export class ApplicationService {
     const images = resolveApplicationImageUrls(guildRow ?? {});
     const applications = await prisma.application.findMany({
       where: { guildId, status: "ACCEPTED", announced: false },
+      include: { ticket: true },
     });
     let assigned = 0;
     let dmSent = 0;
@@ -602,6 +570,23 @@ export class ApplicationService {
           if (guildRow?.applicationRoleId) {
             await member.roles.add(guildRow.applicationRoleId);
             assigned += 1;
+          }
+          const sent = await sendTicketAndDm({
+            userId: application.userId,
+            ticketChannelId: application.ticket.channelId,
+            title: "Postulacion aprobada",
+            description:
+              "Tu postulacion fue aceptada. Bienvenido al equipo.",
+            color: SUCCESS_COLOR,
+            imageUrl: images.accept,
+            extra: {
+              title: "A chambear",
+              description: "El esfuerzo es la clave. Bienvenido al staff.",
+              imageUrl: images.welcome,
+            },
+          });
+          if (sent.dm) {
+            dmSent += 1;
           }
         } catch (err) {
           logger.warn(

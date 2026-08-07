@@ -216,7 +216,7 @@ function ConfigTab({ guildId }: { guildId: string }) {
               placeholder="Elegir roles..."
             />
           </Field>
-          <Field label="Imagen de aceptacion" hint="Ticket + DM al aprobar o anunciar.">
+          <Field label="Imagen de aceptacion" hint="Ticket + DM solo al anunciar postulaciones.">
             <Input
               value={config.applicationAcceptImageUrl ?? ""}
               onChange={(event) =>
@@ -243,7 +243,7 @@ function ConfigTab({ guildId }: { guildId: string }) {
               placeholder="https://i.pinimg.com/..."
             />
           </Field>
-          <Field label="Imagen de rechazo" hint="Ticket + DM al rechazar o terminar.">
+          <Field label="Imagen de rechazo" hint="Ticket + DM solo al terminar postulaciones.">
             <Input
               value={config.applicationRejectImageUrl ?? ""}
               onChange={(event) =>
