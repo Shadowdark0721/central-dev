@@ -1,19 +1,18 @@
 # Handoff
 
 ## Objetivo
-Dashboard manda al guild seleccionado; no hardcodear guilds en scripts.
+Poder volver a la lista de servidores desde el dashboard.
 
 ## Estado
-- El dashboard YA usaba `guildId` de la URL. El fallo fue sembrar a mano con `DISCORD_GUILD_ID` del `.env` (Tests).
-- Mejoras: Razones auto-sincroniza el panel del guild seleccionado al crear/editar/ordenar/borrar; toggle "Marcar como postulacion"; toasts muestran el guildId.
-- Central Dev y Tests ya tienen Postulacion a staff en Discord.
+- Bug: el boton iba a `/guilds` pero la ruta real era solo `/`.
+- Fix: header del guild + botones "Servidores" van a `/`; tambien existe ruta `/guilds` como alias.
+- En `main` pusheado.
 
 ## Archivos en vuelo
-- `apps/web/src/pages/ConfigPage.tsx`
-- `apps/bot/src/modules/tickets/PanelService.ts`
+Ninguno.
 
 ## Intentos fallidos
 Ninguno.
 
 ## Siguiente paso
-Push; usuario usa Config > Razones en el servidor que elija y "Aplicar al Discord de este servidor".
+Usuario refresca dashboard y usa "Cambiar servidor" / "Servidores".
