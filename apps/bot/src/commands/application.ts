@@ -20,6 +20,7 @@ async function formatBatchReply(result: {
   assigned?: number;
   dmSent?: number;
   announced?: number;
+  notified?: number;
 }): Promise<string> {
   if (!result.ok) {
     return `Fallo: ${result.reason ?? "error desconocido"}`;
@@ -33,6 +34,9 @@ async function formatBatchReply(result: {
   }
   if (result.announced !== undefined) {
     lines.push(`Anunciados: ${result.announced}`);
+  }
+  if (result.notified !== undefined) {
+    lines.push(`Rechazos avisados: ${result.notified}`);
   }
   return lines.join("\n");
 }
@@ -181,7 +185,7 @@ export const applicationCommands = [
         sub
           .setName("anunciar")
           .setDescription(
-            "Asigna rol, manda DM y anuncia a los aceptados pendientes",
+            "Avisa aceptados y rechazados pendientes, asigna rol y anuncia",
           ),
       )
       .addSubcommand((sub) =>

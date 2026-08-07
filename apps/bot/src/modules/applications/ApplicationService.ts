@@ -541,7 +541,7 @@ export class ApplicationService {
       message:
         decision === "approve"
           ? "Postulacion aprobada. El aviso al usuario sale al anunciar."
-          : "Postulacion rechazada. El aviso al usuario sale al terminar.",
+          : "Postulacion rechazada. El aviso al usuario sale al anunciar.",
     };
   }
 
@@ -552,11 +552,16 @@ export class ApplicationService {
       where: { guildId, status: "ACCEPTED", announced: false },
       include: { ticket: true },
     });
+    const rejected = await prisma.application.findMany({
+      where: { guildId, status: "REJECTED", notified: false },
+      include: { ticket: true },
+    });
     let assigned = 0;
     let dmSent = 0;
+    let notified = 0;
 
-    if (applications.length > 0) {
-      let guild: Guild;
+    if (applications.length > 0 || rejected.length > 0) {
+      let guild: Guild | null = null;
       try {
         guild = await getClient().guilds.fetch(guildId);
       } catch (err) {
@@ -599,10 +604,39 @@ export class ApplicationService {
           data: { announced: true },
         });
       }
+
+      for (const application of rejected) {
+        try {
+          const sent = await sendTicketAndDm({
+            userId: application.userId,
+            ticketChannelId: application.ticket.channelId,
+            title: "Postulacion rechazada",
+            description:
+              "Esta vez no fuiste seleccionado, pero sigue intentando. Buena suerte la proxima.",
+            color: EMBED_COLOR,
+            imageUrl: images.reject,
+          });
+          if (sent.dm) {
+            dmSent += 1;
+          }
+          if (sent.ticket || sent.dm) {
+            notified += 1;
+          }
+        } catch (err) {
+          logger.warn(
+            { err, applicationId: application.id },
+            "Fallo el aviso de rechazo al anunciar",
+          );
+        }
+        await prisma.application.update({
+          where: { id: application.id },
+          data: { notified: true },
+        });
+      }
     }
 
     let announced = 0;
-    if (guildRow?.announcementChannelId) {
+    if (guildRow?.announcementChannelId && applications.length > 0) {
       try {
         const guild = await getClient().guilds.fetch(guildId);
         const channel = await guild.channels.fetch(
@@ -613,9 +647,7 @@ export class ApplicationService {
             .setColor(SUCCESS_COLOR)
             .setTitle("Nuevos miembros del staff")
             .setDescription(
-              applications.length > 0
-                ? `Se sumaron ${applications.length} nuevos miembros al equipo.`
-                : "Se sumaron nuevos miembros al equipo.",
+              `Se sumaron ${applications.length} nuevos miembros al equipo.`,
             )
             .setImage(images.accept);
           await channel.send({
@@ -629,7 +661,14 @@ export class ApplicationService {
       }
     }
 
-    return { ok: true, total: applications.length, assigned, dmSent, announced };
+    return {
+      ok: true,
+      total: applications.length + rejected.length,
+      assigned,
+      dmSent,
+      announced,
+      notified,
+    };
   }
 
   async terminate(guildId: string): Promise<ApplicationBatchResultDTO> {
@@ -654,7 +693,7 @@ export class ApplicationService {
           const sent = await sendTicketAndDm({
             userId: application.userId,
             ticketChannelId: application.ticket.channelId,
-            title: "Gracias por postularte",
+            title: "Postulacion rechazada",
             description:
               "Esta vez no fuiste seleccionado, pero sigue intentando. Buena suerte la proxima.",
             color: EMBED_COLOR,
