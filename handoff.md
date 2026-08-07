@@ -1,18 +1,22 @@
 # Handoff
 
 ## Objetivo
-Al anunciar: aceptados en canal+ticket/DM; rechazados solo ticket/DM.
+Fix anunciar (quien paso + rol no bloquea DM), convertir ticket a postulacion, anti-duplicados.
 
 ## Estado
-- Commit `f0e127f` en main, push OK.
-- Canal de anuncios solo si hay aceptados pendientes.
-- Rechazados: titulo "Postulacion rechazada" en ticket+DM.
+- Listo para commit/push.
+- `announce`: claim atomico, rol en try aparte, reset si falla aviso, embed lista `<@id>`.
+- `terminate`: mismo claim atomico + reset si falla envio.
+- `/postulacion convertir` + Apps `Convertir a postulacion` (roles de review).
+- Typecheck bot OK.
 
 ## Archivos en vuelo
-Ninguno.
+- `apps/bot/src/modules/applications/ApplicationService.ts`
+- `apps/bot/src/commands/application.ts`
+- `apps/bot/src/commandPermissions.ts`
 
 ## Intentos fallidos
 Ninguno.
 
 ## Siguiente paso
-Esperar Render. Probar anunciar con mixto aceptados/rechazados.
+Commit + push a main. Tras deploy: bot role encima del rol staff; Save Postulaciones si hace falta sync de comandos.

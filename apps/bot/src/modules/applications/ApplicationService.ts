@@ -508,6 +508,96 @@ export class ApplicationService {
     };
   }
 
+  async convertByChannel(
+    channelId: string,
+    _actorId: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const ticket = await prisma.ticket.findUnique({
+      where: { channelId },
+    });
+    if (!ticket) {
+      return { ok: false, message: "Este canal no es un ticket." };
+    }
+    if (ticket.status === "CLOSED") {
+      return { ok: false, message: "El ticket esta cerrado." };
+    }
+
+    const existing = await prisma.application.findUnique({
+      where: { ticketId: ticket.id },
+    });
+    if (existing) {
+      return { ok: false, message: "Este ticket ya es una postulacion." };
+    }
+
+    const reason = await prisma.ticketReason.findFirst({
+      where: {
+        guildId: ticket.guildId,
+        isApplication: true,
+        enabled: true,
+      },
+      orderBy: { sortOrder: "asc" },
+    });
+    if (!reason) {
+      return {
+        ok: false,
+        message:
+          "No hay una razon de postulacion habilitada. Configurala en el dashboard.",
+      };
+    }
+
+    await prisma.ticket.update({
+      where: { id: ticket.id },
+      data: {
+        reasonId: reason.id,
+        reason: reason.label,
+      },
+    });
+
+    await prisma.application.create({
+      data: {
+        guildId: ticket.guildId,
+        ticketId: ticket.id,
+        userId: ticket.openerId,
+        reasonId: reason.id,
+        reasonLabel: reason.label,
+        answers: [] as never,
+        status: "PENDING",
+      },
+    });
+
+    try {
+      const client = getClient();
+      const guild = await client.guilds.fetch(ticket.guildId);
+      const channel = await guild.channels.fetch(channelId);
+      if (channel && channel.isTextBased() && !channel.isDMBased()) {
+        await this.start(
+          guild,
+          channel as TextChannel,
+          {
+            id: ticket.id,
+            number: ticket.number,
+            label: reason.label,
+          },
+          ticket.openerId,
+        );
+      }
+    } catch (err) {
+      logger.warn(
+        { err, ticketId: ticket.id },
+        "Ticket convertido pero no se pudo publicar el formulario",
+      );
+      return {
+        ok: true,
+        message: `Convertido a ${reason.label}, pero no se pudo publicar el formulario en el canal.`,
+      };
+    }
+
+    return {
+      ok: true,
+      message: `Ticket convertido a postulacion (${reason.label}). Formulario enviado.`,
+    };
+  }
+
   async decide(
     applicationId: string,
     decision: "approve" | "reject",
@@ -559,9 +649,10 @@ export class ApplicationService {
     let assigned = 0;
     let dmSent = 0;
     let notified = 0;
+    const acceptedMentions: string[] = [];
 
     if (applications.length > 0 || rejected.length > 0) {
-      let guild: Guild | null = null;
+      let guild: Guild;
       try {
         guild = await getClient().guilds.fetch(guildId);
       } catch (err) {
@@ -570,12 +661,40 @@ export class ApplicationService {
       }
 
       for (const application of applications) {
+        const claimed = await prisma.application.updateMany({
+          where: {
+            id: application.id,
+            status: "ACCEPTED",
+            announced: false,
+          },
+          data: { announced: true },
+        });
+        if (claimed.count === 0) {
+          continue;
+        }
+
+        let sentOk = false;
         try {
-          const member = await guild.members.fetch(application.userId);
-          if (guildRow?.applicationRoleId) {
-            await member.roles.add(guildRow.applicationRoleId);
-            assigned += 1;
+          try {
+            const member = await guild.members.fetch(application.userId);
+            if (guildRow?.applicationRoleId) {
+              await member.roles.add(
+                guildRow.applicationRoleId,
+                "Postulacion aceptada",
+              );
+              assigned += 1;
+            }
+          } catch (roleErr) {
+            logger.warn(
+              {
+                err: roleErr,
+                applicationId: application.id,
+                roleId: guildRow?.applicationRoleId,
+              },
+              "No se pudo asignar el rol de postulacion (jerarquia o permisos del bot)",
+            );
           }
+
           const sent = await sendTicketAndDm({
             userId: application.userId,
             ticketChannelId: application.ticket.channelId,
@@ -593,19 +712,41 @@ export class ApplicationService {
           if (sent.dm) {
             dmSent += 1;
           }
+          sentOk = sent.ticket || sent.dm;
+          if (sentOk) {
+            acceptedMentions.push(`<@${application.userId}>`);
+          }
         } catch (err) {
           logger.warn(
             { err, applicationId: application.id },
             "Fallo el anuncio individual",
           );
         }
-        await prisma.application.update({
-          where: { id: application.id },
-          data: { announced: true },
-        });
+
+        if (!sentOk) {
+          await prisma.application
+            .update({
+              where: { id: application.id },
+              data: { announced: false },
+            })
+            .catch(() => undefined);
+        }
       }
 
       for (const application of rejected) {
+        const claimed = await prisma.application.updateMany({
+          where: {
+            id: application.id,
+            status: "REJECTED",
+            notified: false,
+          },
+          data: { notified: true },
+        });
+        if (claimed.count === 0) {
+          continue;
+        }
+
+        let sentOk = false;
         try {
           const sent = await sendTicketAndDm({
             userId: application.userId,
@@ -619,7 +760,8 @@ export class ApplicationService {
           if (sent.dm) {
             dmSent += 1;
           }
-          if (sent.ticket || sent.dm) {
+          sentOk = sent.ticket || sent.dm;
+          if (sentOk) {
             notified += 1;
           }
         } catch (err) {
@@ -628,15 +770,20 @@ export class ApplicationService {
             "Fallo el aviso de rechazo al anunciar",
           );
         }
-        await prisma.application.update({
-          where: { id: application.id },
-          data: { notified: true },
-        });
+
+        if (!sentOk) {
+          await prisma.application
+            .update({
+              where: { id: application.id },
+              data: { notified: false },
+            })
+            .catch(() => undefined);
+        }
       }
     }
 
     let announced = 0;
-    if (guildRow?.announcementChannelId && applications.length > 0) {
+    if (guildRow?.announcementChannelId && acceptedMentions.length > 0) {
       try {
         const guild = await getClient().guilds.fetch(guildId);
         const channel = await guild.channels.fetch(
@@ -647,14 +794,25 @@ export class ApplicationService {
             .setColor(SUCCESS_COLOR)
             .setTitle("Nuevos miembros del staff")
             .setDescription(
-              `Se sumaron ${applications.length} nuevos miembros al equipo.`,
+              [
+                `Se sumaron ${acceptedMentions.length} nuevo${acceptedMentions.length === 1 ? "" : "s"} miembro${acceptedMentions.length === 1 ? "" : "s"} al equipo:`,
+                "",
+                ...acceptedMentions,
+              ].join("\n"),
             )
             .setImage(images.accept);
+          const acceptedUserIds = acceptedMentions.map((mention) =>
+            mention.replace(/[<@!>]/g, ""),
+          );
           await channel.send({
-            content: "@everyone",
+            content: ["@everyone", ...acceptedMentions].join(" "),
             embeds: [announceEmbed],
+            allowedMentions: {
+              parse: ["everyone"],
+              users: acceptedUserIds,
+            },
           });
-          announced = applications.length;
+          announced = acceptedMentions.length;
         }
       } catch (err) {
         logger.warn(err, "No se pudo publicar el anuncio");
@@ -679,6 +837,7 @@ export class ApplicationService {
       include: { ticket: true },
     });
     let dmSent = 0;
+    let notified = 0;
 
     if (applications.length > 0) {
       try {
@@ -689,6 +848,19 @@ export class ApplicationService {
       }
 
       for (const application of applications) {
+        const claimed = await prisma.application.updateMany({
+          where: {
+            id: application.id,
+            status: "REJECTED",
+            notified: false,
+          },
+          data: { notified: true },
+        });
+        if (claimed.count === 0) {
+          continue;
+        }
+
+        let sentOk = false;
         try {
           const sent = await sendTicketAndDm({
             userId: application.userId,
@@ -702,19 +874,28 @@ export class ApplicationService {
           if (sent.dm) {
             dmSent += 1;
           }
+          sentOk = sent.ticket || sent.dm;
+          if (sentOk) {
+            notified += 1;
+          }
         } catch (err) {
           logger.warn(
             { err, applicationId: application.id },
             "Fallo el DM de rechazo",
           );
         }
-        await prisma.application.update({
-          where: { id: application.id },
-          data: { notified: true },
-        });
+
+        if (!sentOk) {
+          await prisma.application
+            .update({
+              where: { id: application.id },
+              data: { notified: false },
+            })
+            .catch(() => undefined);
+        }
       }
     }
 
-    return { ok: true, total: applications.length, dmSent };
+    return { ok: true, total: applications.length, dmSent, notified };
   }
 }

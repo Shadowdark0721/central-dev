@@ -12,6 +12,7 @@ const REVIEW_CONTEXT_NAMES = new Set([
   "Aprobar postulacion",
   "Rechazar postulacion",
   "Postulacion recibida",
+  "Convertir a postulacion",
 ]);
 
 type CommandPermission = {

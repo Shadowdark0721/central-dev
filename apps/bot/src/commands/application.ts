@@ -153,6 +153,45 @@ async function runAnnounceBatch(
   await interaction.editReply({ content: await formatBatchReply(result) });
 }
 
+async function runConvertInChannel(
+  interaction:
+    | ChatInputCommandInteraction
+    | MessageContextMenuCommandInteraction,
+): Promise<void> {
+  if (!interaction.inGuild() || !interaction.member) {
+    await interaction.reply({
+      content: "Este comando solo funciona dentro de un servidor.",
+      flags: "Ephemeral",
+    });
+    return;
+  }
+
+  const member = interaction.member as GuildMember;
+  if (!(await canReviewApplications(member))) {
+    await interaction.reply({
+      content:
+        "Solo roles de revisar postulaciones (dashboard) pueden hacer esto.",
+      flags: "Ephemeral",
+    });
+    return;
+  }
+
+  if (!interaction.channel?.isTextBased() || !interaction.channelId) {
+    await interaction.reply({
+      content: "Usa este comando dentro del canal del ticket.",
+      flags: "Ephemeral",
+    });
+    return;
+  }
+
+  await interaction.deferReply({ flags: "Ephemeral" });
+  const result = await applicationService.convertByChannel(
+    interaction.channelId,
+    member.id,
+  );
+  await interaction.editReply({ content: result.message });
+}
+
 export const applicationCommands = [
   {
     name: "postulacion",
@@ -183,6 +222,13 @@ export const applicationCommands = [
       )
       .addSubcommand((sub) =>
         sub
+          .setName("convertir")
+          .setDescription(
+            "Convierte este ticket normal en una postulacion",
+          ),
+      )
+      .addSubcommand((sub) =>
+        sub
           .setName("anunciar")
           .setDescription(
             "Avisa aceptados y rechazados pendientes, asigna rol y anuncia",
@@ -204,6 +250,10 @@ export const applicationCommands = [
       }
       if (subcommand === "recibida") {
         await runAcknowledgeInChannel(interaction);
+        return;
+      }
+      if (subcommand === "convertir") {
+        await runConvertInChannel(interaction);
         return;
       }
       if (subcommand === "anunciar" || subcommand === "terminar") {
@@ -268,6 +318,20 @@ export const applicationContextMenus: ApplicationContextMenuHandler[] = [
         return;
       }
       await runAcknowledgeInChannel(interaction);
+    },
+  },
+  {
+    name: "Convertir a postulacion",
+    type: ApplicationCommandType.Message,
+    builder: new ContextMenuCommandBuilder()
+      .setName("Convertir a postulacion")
+      .setType(ApplicationCommandType.Message)
+      .setDefaultMemberPermissions(0n),
+    async execute(interaction) {
+      if (!interaction.isMessageContextMenuCommand()) {
+        return;
+      }
+      await runConvertInChannel(interaction);
     },
   },
 ];
