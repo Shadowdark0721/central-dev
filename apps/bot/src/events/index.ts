@@ -142,12 +142,10 @@ export function registerEvents(client: Client): void {
 
           if (customId === "ticket-close") {
             await interaction.deferReply({ flags: "Ephemeral" });
-            const ticket = await ticketService.getByChannel(channel.id);
-            const isOpener = ticket?.openerId === member.id;
-            if (!(await canCloseTicket(member)) && !isOpener) {
+            if (!(await canCloseTicket(member))) {
               await interaction.editReply({
                 content:
-                  "Solo quien abrio el ticket o un rol autorizado puede cerrarlo.",
+                  "Solo un rol autorizado para cerrar tickets puede hacerlo.",
               });
               return;
             }
@@ -163,12 +161,10 @@ export function registerEvents(client: Client): void {
             if (!(interaction.deferred || interaction.replied)) {
               await interaction.deferUpdate();
             }
-            const ticket = await ticketService.getByChannel(channel.id);
-            const isOpener = ticket?.openerId === member.id;
-            if (!(await canCloseTicket(member)) && !isOpener) {
+            if (!(await canCloseTicket(member))) {
               await interaction.editReply({
                 content:
-                  "Solo quien abrio el ticket o un rol autorizado puede cerrarlo.",
+                  "Solo un rol autorizado para cerrar tickets puede hacerlo.",
                 components: [],
               });
               return;

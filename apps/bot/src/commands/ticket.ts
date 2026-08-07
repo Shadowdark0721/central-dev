@@ -185,12 +185,10 @@ export const ticketCommands = [
       const channel = interaction.channel as TextChannel;
 
       if (subcommand === "close") {
-        const ticket = await ticketService.getByChannel(channel.id);
-        const isOpener = ticket?.openerId === member.id;
-        if (!(await canCloseTicket(member)) && !isOpener) {
+        if (!(await canCloseTicket(member))) {
           await interaction.reply({
             content:
-              "Solo quien abrio el ticket o un rol autorizado puede cerrarlo.",
+              "Solo un rol autorizado para cerrar tickets puede hacerlo.",
             flags: "Ephemeral",
           });
           return;

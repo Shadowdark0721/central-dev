@@ -304,7 +304,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
             placeholder="Elegir roles..."
           />
         </Field>
-        <Field label="Roles que cierran" hint="Pueden cerrar tickets (ademas del opener). Tambien ven los canales.">
+        <Field label="Roles que cierran" hint="Unicos que pueden cerrar tickets (ademas de admin). El opener ya no puede cerrar.">
           <DiscordPicker
             guildId={guildId}
             kind="role"

@@ -17,6 +17,7 @@ import {
   SUCCESS_COLOR,
   normalizeApplicationAnswers,
   normalizeApplicationQuestions,
+  resolveApplicationImageUrls,
   STAFF_MODERATOR_APPLICATION_FORM,
 } from "@central-dev/shared";
 import type {
@@ -41,6 +42,64 @@ function draftKey(ticketId: string, userId: string): string {
 
 function pageCount(total: number): number {
   return Math.max(1, Math.ceil(total / MODAL_PAGE_SIZE));
+}
+
+async function sendTicketAndDm(options: {
+  userId: string;
+  ticketChannelId: string | null | undefined;
+  title: string;
+  description: string;
+  color: number;
+  imageUrl: string;
+  extra?: { title: string; description: string; imageUrl: string };
+}): Promise<{ ticket: boolean; dm: boolean }> {
+  const client = getClient();
+  const embed = new EmbedBuilder()
+    .setColor(options.color)
+    .setTitle(options.title)
+    .setDescription(options.description)
+    .setImage(options.imageUrl);
+  const embeds = [embed];
+  if (options.extra) {
+    embeds.push(
+      new EmbedBuilder()
+        .setColor(options.color)
+        .setTitle(options.extra.title)
+        .setDescription(options.extra.description)
+        .setImage(options.extra.imageUrl),
+    );
+  }
+
+  let ticket = false;
+  let dm = false;
+
+  if (options.ticketChannelId) {
+    try {
+      const channel = await client.channels
+        .fetch(options.ticketChannelId)
+        .catch(() => null);
+      if (channel && channel.isTextBased() && !channel.isDMBased()) {
+        await channel.send({
+          content: `<@${options.userId}>`,
+          embeds,
+          allowedMentions: { users: [options.userId] },
+        });
+        ticket = true;
+      }
+    } catch (err) {
+      logger.warn({ err, userId: options.userId }, "Fallo aviso en ticket");
+    }
+  }
+
+  try {
+    const user = await client.users.fetch(options.userId);
+    await user.send({ embeds });
+    dm = true;
+  } catch (err) {
+    logger.warn({ err, userId: options.userId }, "Fallo aviso por DM");
+  }
+
+  return { ticket, dm };
 }
 
 function buildFormModal(options: {
@@ -423,22 +482,30 @@ export class ApplicationService {
       };
     }
 
-    const client = getClient();
-    const channel = await client.channels.fetch(channelId).catch(() => null);
-    if (!channel || !channel.isTextBased() || channel.isDMBased()) {
-      return { ok: false, message: "No se pudo escribir en este canal." };
-    }
-
-    await channel.send({
-      content: [
-        `<@${ticket.openerId}>`,
-        "Recibimos tu postulacion. El equipo la va a revisar y te avisamos por este canal.",
+    const guildRow = await prisma.guild.findUnique({
+      where: { id: ticket.guildId },
+    });
+    const images = resolveApplicationImageUrls(guildRow ?? {});
+    const sent = await sendTicketAndDm({
+      userId: ticket.openerId,
+      ticketChannelId: ticket.channelId,
+      title: "Postulacion recibida",
+      description: [
+        "Recibimos tu postulacion.",
+        "El equipo la va a revisar y te avisamos por este canal.",
         `Revisado por <@${actorId}>.`,
       ].join("\n"),
-      allowedMentions: { users: [ticket.openerId, actorId] },
+      color: EMBED_COLOR,
+      imageUrl: images.received,
     });
 
-    return { ok: true, message: "Aviso de recepcion enviado." };
+    if (!sent.ticket && !sent.dm) {
+      return { ok: false, message: "No se pudo avisar en ticket ni por DM." };
+    }
+    return {
+      ok: true,
+      message: `Aviso de recepcion enviado${sent.ticket ? " al ticket" : ""}${sent.dm ? " y por DM" : ""}.`,
+    };
   }
 
   async decide(
@@ -448,6 +515,7 @@ export class ApplicationService {
   ): Promise<{ ok: boolean; message: string }> {
     const application = await prisma.application.findUnique({
       where: { id: applicationId },
+      include: { ticket: true },
     });
     if (!application) {
       return { ok: false, message: "Postulacion no encontrada." };
@@ -463,11 +531,44 @@ export class ApplicationService {
         status,
         decidedById: actorId,
         decidedAt: new Date(),
+        ...(decision === "reject" ? { notified: true } : {}),
       },
     });
     if (updated.count === 0) {
       return { ok: false, message: "Esta postulacion ya fue decidida." };
     }
+
+    const guildRow = await prisma.guild.findUnique({
+      where: { id: application.guildId },
+    });
+    const images = resolveApplicationImageUrls(guildRow ?? {});
+    if (decision === "approve") {
+      await sendTicketAndDm({
+        userId: application.userId,
+        ticketChannelId: application.ticket.channelId,
+        title: "Postulacion aprobada",
+        description:
+          "Tu postulacion fue aceptada. Pronto te sumamos al equipo.",
+        color: SUCCESS_COLOR,
+        imageUrl: images.accept,
+        extra: {
+          title: "A chambear",
+          description: "El esfuerzo es la clave. Bienvenido al staff.",
+          imageUrl: images.welcome,
+        },
+      });
+    } else {
+      await sendTicketAndDm({
+        userId: application.userId,
+        ticketChannelId: application.ticket.channelId,
+        title: "Postulacion no seleccionada",
+        description:
+          "Esta vez no fuiste seleccionado, pero sigue intentando. Buena suerte la proxima.",
+        color: EMBED_COLOR,
+        imageUrl: images.reject,
+      });
+    }
+
     return {
       ok: true,
       message:
@@ -479,6 +580,7 @@ export class ApplicationService {
 
   async announce(guildId: string): Promise<ApplicationBatchResultDTO> {
     const guildRow = await prisma.guild.findUnique({ where: { id: guildId } });
+    const images = resolveApplicationImageUrls(guildRow ?? {});
     const applications = await prisma.application.findMany({
       where: { guildId, status: "ACCEPTED", announced: false },
     });
@@ -501,17 +603,6 @@ export class ApplicationService {
             await member.roles.add(guildRow.applicationRoleId);
             assigned += 1;
           }
-          const dmEmbed = new EmbedBuilder()
-            .setColor(SUCCESS_COLOR)
-            .setTitle("Bienvenido al staff")
-            .setDescription(
-              "Tu postulacion fue aceptada. Bienvenido al equipo.",
-            );
-          if (guildRow?.applicationAcceptImageUrl) {
-            dmEmbed.setImage(guildRow.applicationAcceptImageUrl);
-          }
-          await member.send({ embeds: [dmEmbed] });
-          dmSent += 1;
         } catch (err) {
           logger.warn(
             { err, applicationId: application.id },
@@ -533,18 +624,18 @@ export class ApplicationService {
           guildRow.announcementChannelId,
         );
         if (channel?.isTextBased()) {
+          const announceEmbed = new EmbedBuilder()
+            .setColor(SUCCESS_COLOR)
+            .setTitle("Nuevos miembros del staff")
+            .setDescription(
+              applications.length > 0
+                ? `Se sumaron ${applications.length} nuevos miembros al equipo.`
+                : "Se sumaron nuevos miembros al equipo.",
+            )
+            .setImage(images.accept);
           await channel.send({
             content: "@everyone",
-            embeds: [
-              new EmbedBuilder()
-                .setColor(SUCCESS_COLOR)
-                .setTitle("Nuevos miembros del staff")
-                .setDescription(
-                  applications.length > 0
-                    ? `Se sumaron ${applications.length} nuevos miembros al equipo.`
-                    : "Se sumaron nuevos miembros al equipo.",
-                ),
-            ],
+            embeds: [announceEmbed],
           });
           announced = applications.length;
         }
@@ -558,15 +649,16 @@ export class ApplicationService {
 
   async terminate(guildId: string): Promise<ApplicationBatchResultDTO> {
     const guildRow = await prisma.guild.findUnique({ where: { id: guildId } });
+    const images = resolveApplicationImageUrls(guildRow ?? {});
     const applications = await prisma.application.findMany({
       where: { guildId, status: "REJECTED", notified: false },
+      include: { ticket: true },
     });
     let dmSent = 0;
 
     if (applications.length > 0) {
-      let guild: Guild;
       try {
-        guild = await getClient().guilds.fetch(guildId);
+        await getClient().guilds.fetch(guildId);
       } catch (err) {
         logger.error(err, "No se pudo cargar el servidor para terminar");
         return { ok: false, reason: "El bot no tiene acceso al servidor" };
@@ -574,18 +666,18 @@ export class ApplicationService {
 
       for (const application of applications) {
         try {
-          const member = await guild.members.fetch(application.userId);
-          const dmEmbed = new EmbedBuilder()
-            .setColor(EMBED_COLOR)
-            .setTitle("Gracias por postularte")
-            .setDescription(
+          const sent = await sendTicketAndDm({
+            userId: application.userId,
+            ticketChannelId: application.ticket.channelId,
+            title: "Gracias por postularte",
+            description:
               "Esta vez no fuiste seleccionado, pero sigue intentando. Buena suerte la proxima.",
-            );
-          if (guildRow?.applicationRejectImageUrl) {
-            dmEmbed.setImage(guildRow.applicationRejectImageUrl);
+            color: EMBED_COLOR,
+            imageUrl: images.reject,
+          });
+          if (sent.dm) {
+            dmSent += 1;
           }
-          await member.send({ embeds: [dmEmbed] });
-          dmSent += 1;
         } catch (err) {
           logger.warn(
             { err, applicationId: application.id },

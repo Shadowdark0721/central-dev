@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { prisma, Prisma } from "@central-dev/db";
 import {
   configUpdateSchema,
+  resolveApplicationImageUrls,
   type GuildChannelStyle,
 } from "@central-dev/shared";
 import { requireGuildAdmin } from "../plugins/auth.js";
@@ -20,8 +21,13 @@ async function loadConfig(guildId: string) {
       prisma.applicationReviewRole.findMany({ where: { guildId } }),
       prisma.applicationAnnounceRole.findMany({ where: { guildId } }),
     ]);
+  const images = resolveApplicationImageUrls(guild);
   return {
     ...guild,
+    applicationAcceptImageUrl: images.accept,
+    applicationRejectImageUrl: images.reject,
+    applicationReceivedImageUrl: images.received,
+    applicationWelcomeImageUrl: images.welcome,
     channelStyle:
       guild.channelStyle && typeof guild.channelStyle === "object"
         ? (guild.channelStyle as unknown as GuildChannelStyle)

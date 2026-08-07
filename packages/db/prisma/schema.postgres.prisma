@@ -28,8 +28,10 @@ model Guild {
   announcementChannelId  String?
   applicationRoleId      String?
   applicationQuestions   Json?
-  applicationAcceptImageUrl  String?
-  applicationRejectImageUrl  String?
+  applicationAcceptImageUrl    String?
+  applicationRejectImageUrl    String?
+  applicationReceivedImageUrl  String?
+  applicationWelcomeImageUrl   String?
   applications           Application[]
   applicationReviewRoles ApplicationReviewRole[]
   applicationAnnounceRoles ApplicationAnnounceRole[]

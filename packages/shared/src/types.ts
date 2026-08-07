@@ -41,6 +41,8 @@ export interface GuildConfigDTO {
   applicationQuestions: ApplicationQuestionDTO[] | null;
   applicationAcceptImageUrl: string | null;
   applicationRejectImageUrl: string | null;
+  applicationReceivedImageUrl: string | null;
+  applicationWelcomeImageUrl: string | null;
   applicationReviewRoleIds: string[];
   applicationAnnounceRoleIds: string[];
   channelStyle: GuildChannelStyle | null;

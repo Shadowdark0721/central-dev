@@ -216,7 +216,7 @@ function ConfigTab({ guildId }: { guildId: string }) {
               placeholder="Elegir roles..."
             />
           </Field>
-          <Field label="Imagen de aceptacion" hint="DM de bienvenida a los aceptados.">
+          <Field label="Imagen de aceptacion" hint="Ticket + DM al aprobar o anunciar.">
             <Input
               value={config.applicationAcceptImageUrl ?? ""}
               onChange={(event) =>
@@ -225,10 +225,25 @@ function ConfigTab({ guildId }: { guildId: string }) {
                   applicationAcceptImageUrl: event.target.value || null,
                 })
               }
-              placeholder="https://.../aceptado.png"
+              placeholder="https://i.pinimg.com/..."
             />
           </Field>
-          <Field label="Imagen de rechazo" hint="DM de despedida a los rechazados.">
+          <Field
+            label="Imagen de bienvenida"
+            hint="Segundo mensaje al anunciar (a chambear)."
+          >
+            <Input
+              value={config.applicationWelcomeImageUrl ?? ""}
+              onChange={(event) =>
+                setConfig({
+                  ...config,
+                  applicationWelcomeImageUrl: event.target.value || null,
+                })
+              }
+              placeholder="https://i.pinimg.com/..."
+            />
+          </Field>
+          <Field label="Imagen de rechazo" hint="Ticket + DM al rechazar o terminar.">
             <Input
               value={config.applicationRejectImageUrl ?? ""}
               onChange={(event) =>
@@ -237,7 +252,22 @@ function ConfigTab({ guildId }: { guildId: string }) {
                   applicationRejectImageUrl: event.target.value || null,
                 })
               }
-              placeholder="https://.../rechazado.png"
+              placeholder="https://i.pinimg.com/..."
+            />
+          </Field>
+          <Field
+            label="Imagen de recibida"
+            hint="Ticket + DM con /postulacion recibida."
+          >
+            <Input
+              value={config.applicationReceivedImageUrl ?? ""}
+              onChange={(event) =>
+                setConfig({
+                  ...config,
+                  applicationReceivedImageUrl: event.target.value || null,
+                })
+              }
+              placeholder="https://i.pinimg.com/..."
             />
           </Field>
         </div>

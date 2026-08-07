@@ -422,7 +422,10 @@ export class TicketService {
 
     if (this.transcriptService) {
       try {
-        await this.transcriptService.buildAndPublish(guild, channel, ticket);
+        await this.transcriptService.buildAndPublish(guild, channel, ticket, {
+          id: closer.id,
+          displayName: closer.displayName,
+        });
       } catch (err) {
         logger.error(err, "No se pudo generar la transcripcion");
       }
@@ -457,7 +460,12 @@ export class TicketService {
       .setDescription(
         guildRow.closeMessage ??
           "Ticket cerrado. Gracias por tu paciencia.",
-      );
+      )
+      .addFields({
+        name: "Cerrado por",
+        value: `<@${closer.id}>`,
+        inline: true,
+      });
 
     await channel
       .send({
@@ -470,7 +478,7 @@ export class TicketService {
 
     return {
       ok: true,
-      message: `${ticket.reason ?? "Ticket"} #${ticket.number} cerrado.`,
+      message: `${ticket.reason ?? "Ticket"} #${ticket.number} cerrado por <@${closer.id}>.`,
     };
   }
 

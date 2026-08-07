@@ -65,6 +65,7 @@ export class TranscriptService {
       openerId: string;
       reason: string | null;
     },
+    closer?: { id: string; displayName: string },
   ): Promise<string> {
     await this.fetchAndStoreMessages(channel, ticket.id);
     const stored = await prisma.ticketMessage.findMany({
@@ -88,10 +89,18 @@ export class TranscriptService {
     } catch {
       void 0;
     }
+    const closedAt = new Date();
     const label = ticket.reason ?? "Ticket";
     const slug = ticketChannelSlug(label);
-    const html = buildTranscriptHtml({ ...ticket, openerName }, messages);
-    const txt = buildTranscriptTxt({ ...ticket, openerName }, messages);
+    const transcriptTicket = {
+      ...ticket,
+      openerName,
+      closedById: closer?.id ?? null,
+      closedByName: closer?.displayName ?? null,
+      closedAt,
+    };
+    const html = buildTranscriptHtml(transcriptTicket, messages);
+    const txt = buildTranscriptTxt(transcriptTicket, messages);
 
     const guildRow = await prisma.guild.findUnique({ where: { id: guild.id } });
     if (guildRow?.transcriptChannelId) {
@@ -100,8 +109,11 @@ export class TranscriptService {
           guildRow.transcriptChannelId,
         );
         if (target?.isTextBased()) {
+          const closerLine = closer
+            ? ` · Cerrado por <@${closer.id}>`
+            : "";
           await target.send({
-            content: `Transcripcion de ${label} #${ticket.number}`,
+            content: `Transcripcion de ${label} #${ticket.number}${closerLine}`,
             files: [
               new AttachmentBuilder(Buffer.from(html, "utf8"), {
                 name: `ticket-${slug}-${ticket.number}.html`,

@@ -27,6 +27,8 @@ export const configUpdateSchema = z.object({
     .optional(),
   applicationAcceptImageUrl: z.string().max(2000).nullable().optional(),
   applicationRejectImageUrl: z.string().max(2000).nullable().optional(),
+  applicationReceivedImageUrl: z.string().max(2000).nullable().optional(),
+  applicationWelcomeImageUrl: z.string().max(2000).nullable().optional(),
   applicationReviewRoleIds: z.array(z.string()).optional(),
   applicationAnnounceRoleIds: z.array(z.string()).optional(),
   channelStyle: z.any().nullable().optional(),

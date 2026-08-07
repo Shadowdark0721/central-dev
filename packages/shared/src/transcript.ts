@@ -8,6 +8,9 @@ export interface TranscriptTicketInput {
   openerId: string;
   openerName?: string | null;
   reason: string | null;
+  closedById?: string | null;
+  closedByName?: string | null;
+  closedAt?: Date | string | null;
 }
 
 export interface TranscriptMessageInput {
@@ -31,8 +34,9 @@ function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (ch) => HTML_ESCAPE[ch]);
 }
 
-function formatDate(date: Date): string {
-  return date.toISOString().replace("T", " ").slice(0, 16);
+function formatDate(date: Date | string): string {
+  const value = typeof date === "string" ? new Date(date) : date;
+  return value.toISOString().replace("T", " ").slice(0, 16);
 }
 
 function authorLabel(message: TranscriptMessageInput): string {
@@ -120,7 +124,7 @@ export function buildTranscriptHtml(
 <body>
 <div class="wrap">
   <h1>Transcripcion de Ticket #${ticket.number}</h1>
-  <div class="meta">Abierto por: ${escapeHtml(ticket.openerName ?? ticket.openerId)} · Razon: ${escapeHtml(ticket.reason ?? "Sin razon")}</div>
+  <div class="meta">Abierto por: ${escapeHtml(ticket.openerName ?? ticket.openerId)} · Razon: ${escapeHtml(ticket.reason ?? "Sin razon")}${ticket.closedById ? ` · Cerrado por: ${escapeHtml(ticket.closedByName ?? ticket.closedById)}` : ""}${ticket.closedAt ? ` · Cierre: ${formatDate(ticket.closedAt)}` : ""}</div>
   ${rows}
   <div class="footer">Generado por Central Dev</div>
 </div>
@@ -136,6 +140,12 @@ export function buildTranscriptTxt(
   lines.push(`Transcripcion de Ticket #${ticket.number}`);
   lines.push(`Abierto por: ${ticket.openerName ?? ticket.openerId}`);
   lines.push(`Razon: ${ticket.reason ?? "Sin razon"}`);
+  if (ticket.closedById) {
+    lines.push(`Cerrado por: ${ticket.closedByName ?? ticket.closedById}`);
+  }
+  if (ticket.closedAt) {
+    lines.push(`Cierre: ${formatDate(ticket.closedAt)}`);
+  }
   lines.push(`Generado por Central Dev`);
   lines.push("=".repeat(52));
   lines.push("");

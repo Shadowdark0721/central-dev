@@ -41,6 +41,45 @@ export const DEFAULT_TICKET_REASONS: DefaultTicketReason[] = [
   },
 ];
 
+export const DEFAULT_APPLICATION_ACCEPT_IMAGE_URL =
+  "https://i.pinimg.com/736x/80/00/3a/80003a8eef4d23662c6cfb66e499c7ae.jpg";
+
+export const DEFAULT_APPLICATION_WELCOME_IMAGE_URL =
+  "https://i.pinimg.com/736x/36/8c/29/368c29e1223a82108ca8683625302615.jpg";
+
+export const DEFAULT_APPLICATION_REJECT_IMAGE_URL =
+  "https://i.pinimg.com/736x/1c/e0/e0/1ce0e082e45866c9aec7fc046aad9759.jpg";
+
+export const DEFAULT_APPLICATION_RECEIVED_IMAGE_URL =
+  "https://i.pinimg.com/1200x/35/14/42/3514421156c990e4e6f549a8fce3a09a.jpg";
+
+export function resolveApplicationImageUrls(input: {
+  applicationAcceptImageUrl?: string | null;
+  applicationRejectImageUrl?: string | null;
+  applicationReceivedImageUrl?: string | null;
+  applicationWelcomeImageUrl?: string | null;
+}): {
+  accept: string;
+  reject: string;
+  received: string;
+  welcome: string;
+} {
+  return {
+    accept:
+      input.applicationAcceptImageUrl?.trim() ||
+      DEFAULT_APPLICATION_ACCEPT_IMAGE_URL,
+    reject:
+      input.applicationRejectImageUrl?.trim() ||
+      DEFAULT_APPLICATION_REJECT_IMAGE_URL,
+    received:
+      input.applicationReceivedImageUrl?.trim() ||
+      DEFAULT_APPLICATION_RECEIVED_IMAGE_URL,
+    welcome:
+      input.applicationWelcomeImageUrl?.trim() ||
+      DEFAULT_APPLICATION_WELCOME_IMAGE_URL,
+  };
+}
+
 export const STAFF_MODERATOR_APPLICATION_FORM = [
   "━━━━━━━━━━━━━━━━━━━━",
   "POSTULACIÓN A MODERADOR",

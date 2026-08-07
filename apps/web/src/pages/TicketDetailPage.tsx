@@ -58,6 +58,16 @@ export function TicketDetailPage() {
               avatarUrl={ticket.openerAvatarUrl}
               size="sm"
             />
+            {ticket.status === "CLOSED" && ticket.closedById ? (
+              <>
+                {" "}
+                · Cerrado por{" "}
+                <DiscordUser userId={ticket.closedById} size="sm" />
+                {ticket.closedAt
+                  ? ` · ${new Date(ticket.closedAt).toLocaleString("es")}`
+                  : null}
+              </>
+            ) : null}
           </p>
         </div>
         <StatusBadge status={ticket.status} />
