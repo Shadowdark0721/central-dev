@@ -28,6 +28,7 @@ import {
 } from "./moderation.js";
 import { activityCommands } from "./activity.js";
 import { economiaCommands } from "./economia.js";
+import { economiaAdminCommands } from "./economiaAdmin.js";
 import { gameCommands } from "./games.js";
 
 export interface CommandHandler {
@@ -56,6 +57,7 @@ for (const command of [
   ...moderationCommands,
   ...activityCommands,
   ...economiaCommands,
+  ...economiaAdminCommands,
   ...gameCommands,
 ]) {
   commands.set(command.name, command);

@@ -10,6 +10,13 @@ const {
   reactionRoleService,
   joinRoleService,
   applicationService,
+  economyService,
+  dailyService,
+  workService,
+  shopService,
+  businessService,
+  leaderboardService,
+  gameManager,
 } = await import("../src/services.js");
 const { registerEvents } = await import("../src/events/index.js");
 const { setClient } = await import("../src/clientStore.js");
@@ -52,6 +59,20 @@ async function resetDb() {
   await prisma.$executeRawUnsafe(`DELETE FROM "StaffRole";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "CloseRole";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "AdminRole";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "EconomyInventory";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "EconomyBusiness";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "FishCatch";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "GameSession";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "GameRecord";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "EconomyItem";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "EconomyJob";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "EconomyBusinessDefinition";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "EconomyFish";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "EconomyTriviaQuestion";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "EconomyGameConfig";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "EconomyTransaction";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "EconomyUser";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "EconomyConfig";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "AuditLog";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "Guild";`);
 }
@@ -199,6 +220,7 @@ function makeTextChannel(id: string, name: string, opts: any = {}) {
     guild: guildRef,
     sent,
     isTextBased: () => true,
+    isDMBased: () => false,
     messages: {
       fetch: async (arg?: any) => {
         if (typeof arg === "string") {
@@ -221,6 +243,10 @@ function makeTextChannel(id: string, name: string, opts: any = {}) {
       messages.push(msg);
       sent.push({ payload, message: msg });
       return msg;
+    },
+    setParent: async (parentId: string, _opts?: any) => {
+      channel.parentId = parentId;
+      return channel;
     },
     delete: async () => {
       deletedChannels.add(channel.id);
@@ -308,6 +334,22 @@ autoroleChannel.guild = guildRef;
 
 const mockClient = new EventEmitter() as any;
 mockClient.guilds = { fetch: async () => guildRef };
+mockClient.channels = {
+  fetch: async (channelId: string) => channels.get(channelId) ?? null,
+};
+mockClient.users = {
+  fetch: async (userId: string) => {
+    const member = members.get(userId);
+    return {
+      id: userId,
+      send: async (payload: any) => {
+        if (member) {
+          member.dms.push(payload);
+        }
+      },
+    };
+  },
+};
 setClient(mockClient);
 registerEvents(mockClient);
 
@@ -335,6 +377,8 @@ async function emitInteraction(partial: any) {
     isButton: () => false,
     isModalSubmit: () => false,
     isChatInputCommand: () => false,
+    isUserContextMenuCommand: () => false,
+    isMessageContextMenuCommand: () => false,
     isRepliable: () => true,
     replied: false,
     deferred: false,
@@ -395,6 +439,39 @@ async function closeTicketViaConfirm(member: any, channel: any) {
   return { ask, confirm };
 }
 
+async function startMinigame(
+  game: string,
+  amount: number,
+  options: Record<string, string | number | undefined> = {},
+) {
+  const replies: string[] = [];
+  const interaction: any = {
+    id: nextId("interaction"),
+    inGuild: () => true,
+    member: openerMember,
+    user: { id: openerMember.id },
+    guild: guildRef,
+    guildId: GUILD_ID,
+    channel: panelChannel,
+    channelId: panelChannel.id,
+    deferred: true,
+    replied: false,
+    reply: async (p: any) => {
+      replies.push(typeof p === "string" ? p : p?.content);
+    },
+    editReply: async (p: any) => {
+      replies.push(typeof p === "string" ? p : p?.content);
+    },
+    deferReply: async () => {
+      interaction.deferred = true;
+    },
+    fetchReply: async () => ({ id: nextId("msg") }),
+  };
+  await gameManager.create(interaction as any, game as any, amount, options);
+  await wait(300);
+  return { interaction, replies };
+}
+
 async function main() {
   await resetDb();
   console.log("=== SETUP ===");
@@ -407,7 +484,7 @@ async function main() {
   const reasons = await prisma.ticketReason.findMany({
     where: { guildId: GUILD_ID },
   });
-  check("reasons seeded 5", reasons.length === 5, `got ${reasons.length}`);
+  check("reasons seeded 6", reasons.length === 6, `got ${reasons.length}`);
   check(
     "verificacion dev seeded",
     reasons.some((r) => r.label === "Verificacion Dev"),
@@ -431,7 +508,7 @@ async function main() {
   const reasonsAfter = await prisma.ticketReason.count({
     where: { guildId: GUILD_ID },
   });
-  check("no razones duplicadas", reasonsAfter === 5, `got ${reasonsAfter}`);
+  check("no razones duplicadas", reasonsAfter === 6, `got ${reasonsAfter}`);
 
   console.log("=== ABRIR TICKET (handler select menu) ===");
   const { replies: openReplies } = await emitInteraction({
@@ -443,7 +520,7 @@ async function main() {
   });
   check(
     "reply ticket abierto",
-    openReplies.some((r) => r.startsWith("Ticket abierto en")),
+    openReplies.some((r) => r.startsWith("Tu ticket se abrio en")),
     JSON.stringify(openReplies),
   );
   const ticket1 = await prisma.ticket.findFirst({
@@ -467,7 +544,7 @@ async function main() {
   check("canal ticket creado", Boolean(ticketChannelRow));
   check(
     "canal con nombre del panel",
-    ticketChannelRow?.name === "soporte-general-1",
+    ticketChannelRow?.name === "🙋-soporte-general-1",
     `got ${ticketChannelRow?.name}`,
   );
   check(
@@ -788,7 +865,7 @@ async function main() {
   });
   check(
     "ticket de postulacion abierto",
-    appOpenReplies.some((r) => r.startsWith("Ticket abierto en")),
+    appOpenReplies.some((r) => r.startsWith("Tu ticket se abrio en")),
     JSON.stringify(appOpenReplies),
   );
   const appTicket = await prisma.ticket.findFirst({
@@ -800,99 +877,32 @@ async function main() {
     ? channels.get(appTicket.channelId)
     : undefined;
   check("canal postulacion creado", Boolean(appTicketChannel));
-  const buttonCustomId = (c: any) =>
-    c.customId ?? c.custom_id ?? c.data?.custom_id;
-  check(
-    "boton comenzar formulario en vez de controles",
-    appTicketChannel?.sent.some(
-      (s: any) =>
-        (s.payload.components ?? []).some((row: any) =>
-          (row.components ?? []).some((c: any) =>
-            String(buttonCustomId(c) ?? "").startsWith("application-start:"),
-          ),
-        ),
-    ),
-    JSON.stringify(
-      appTicketChannel?.sent.flatMap((s: any) => s.payload.components ?? []),
-    ),
+  const formPosted = appTicketChannel?.sent.some(
+    (s: any) =>
+      String(s.payload.content ?? "").includes("Completa el formulario"),
   );
-  const { interaction: startInteraction } = await emitInteraction({
-    customId: `application-start:${appTicket!.id}`,
-    member: openerMember,
-    channel: appTicketChannel,
-    isButton: () => true,
-  });
-  check("modal mostrado al pulsar comenzar", Boolean(startInteraction.modalShown));
-  const shownModalId =
-    startInteraction.modalShown?.customId ??
-    startInteraction.modalShown?.data?.custom_id;
-  check(
-    "modal con customId del ticket",
-    shownModalId === `application-form:${appTicket!.id}`,
-    shownModalId,
-  );
-  const longAnswer = "a".repeat(1100);
-  const { replies: formReplies } = await emitInteraction({
-    customId: `application-form:${appTicket!.id}`,
-    member: openerMember,
-    channel: appTicketChannel,
-    isModalSubmit: () => true,
-    _fieldValues: {
-      q0: "Quiero ayudar a la comunidad",
-      q1: longAnswer,
-    },
-  });
-  check(
-    "formulario enviado",
-    formReplies.some((r) => r.includes("Formulario enviado")),
-    JSON.stringify(formReplies),
-  );
+  check("formulario de texto publicado en el canal", Boolean(formPosted));
   const storedApp = await prisma.application.findUnique({
     where: { ticketId: appTicket!.id },
   });
-  check("application persistida PENDING", storedApp?.status === "PENDING");
   check(
-    "respuestas crudas en DB",
-    Array.isArray(storedApp?.answers) &&
-      (storedApp!.answers as any[])[1]?.answer === longAnswer,
-    JSON.stringify(storedApp?.answers),
+    "application persistida PENDING al abrir",
+    storedApp?.status === "PENDING",
   );
-  const publishedEmbeds = appTicketChannel?.sent.flatMap(
-    (s: any) => s.payload.embeds ?? [],
-  );
-  const publishedFields = publishedEmbeds?.flatMap(
-    (e: any) => e.data?.fields ?? e.fields ?? [],
-  );
-  const experienciaJoined = (publishedFields ?? [])
-    .filter((f: any) => f.name.startsWith("Experiencia"))
-    .map((f: any) => f.value)
-    .join("");
-  check(
-    "respuestas publicadas tal cual (sin truncar)",
-    experienciaJoined === longAnswer,
-    `len ${experienciaJoined.length} vs ${longAnswer.length}`,
-  );
-  check(
-    "respuesta larga partida en fields",
-    (publishedFields ?? []).some((f: any) =>
-      f.name.includes("Experiencia (2/2)"),
-    ),
-    JSON.stringify(publishedFields?.map((f: any) => f.name)),
-  );
-  const duplicateReply = await emitInteraction({
+  const modalAttempt = await emitInteraction({
     customId: `application-form:${appTicket!.id}`,
     member: openerMember,
     channel: appTicketChannel,
     isModalSubmit: () => true,
     _fieldValues: {
-      q0: "otra vez",
-      q1: "otra",
+      q0: "intento por modal",
+      q1: "bloqueado",
     },
   });
   check(
-    "segundo envio rechazado",
-    duplicateReply.replies.some((r) => r.includes("Ya enviaste")),
-    JSON.stringify(duplicateReply.replies),
+    "envio por modal bloqueado (postulacion ya existe)",
+    modalAttempt.replies.some((r) => r.includes("Ya enviaste")),
+    JSON.stringify(modalAttempt.replies),
   );
 
   const giantChannel = makeTextChannel(nextId("ch"), "postulacion-gigante");
@@ -965,7 +975,7 @@ async function main() {
   check("rol asignado al aceptado", openerMember.roles.cache.has(appRoleId));
   check("DM de bienvenida enviado", openerMember.dms.length >= 1);
   const announcementMsg = announcementChannel.sent.find(
-    (s: any) => s.payload.content === "@everyone",
+    (s: any) => String(s.payload.content ?? "").includes("@everyone"),
   );
   check("anuncio con @everyone publicado", Boolean(announcementMsg));
 
@@ -1014,6 +1024,273 @@ async function main() {
     "audit de reaction role",
     audits.some((a) => a.action === "ROLE_REACTION_ASSIGNED"),
   );
+
+  console.log("=== ECONOMIA: SEED ===");
+  const seedResult = await economyService.seedDefaults(GUILD_ID);
+  check("seed ok", seedResult.ok === true, JSON.stringify(seedResult));
+  check("seed juegos", seedResult.games === 10, `got ${seedResult.games}`);
+  check("seed trabajos", seedResult.jobs === 6, `got ${seedResult.jobs}`);
+  check("seed negocios", seedResult.businesses === 5, `got ${seedResult.businesses}`);
+  check("seed peces", seedResult.fish === 10, `got ${seedResult.fish}`);
+  check("seed items", seedResult.items === 4, `got ${seedResult.items}`);
+  check("seed trivia", seedResult.trivia >= 5, `got ${seedResult.trivia}`);
+  const seedAgain = await economyService.seedDefaults(GUILD_ID);
+  check(
+    "seed idempotente",
+    seedAgain.items === 0 && seedAgain.trivia === 0,
+    JSON.stringify(seedAgain),
+  );
+
+  console.log("=== ECONOMIA: LEDGER ===");
+  const daily1 = await dailyService.claim(GUILD_ID, OPENER_ID);
+  check("daily ok", daily1.ok === true, daily1.message);
+  const daily2 = await dailyService.claim(GUILD_ID, OPENER_ID);
+  check("daily doble rechazado", daily2.ok === false, daily2.message);
+  const work1 = await workService.work(GUILD_ID, OPENER_ID);
+  check("work ok", work1.ok === true, work1.message);
+  const work2 = await workService.work(GUILD_ID, OPENER_ID);
+  check("work cooldown", work2.ok === false, work2.message);
+  await economyService.grant(GUILD_ID, OPENER_ID, 1000, "COINS", "ADMIN_GRANT", {
+    reason: "sim",
+  });
+  const transfer = await economyService.transfer(
+    OPENER_ID,
+    ADMIN_ID,
+    GUILD_ID,
+    1000,
+  );
+  check("transfer ok", transfer.amount === 1000, JSON.stringify(transfer));
+  check("transfer impuesto 2%", transfer.tax === 20, `got ${transfer.tax}`);
+  const taxRow = await prisma.economyTransaction.findFirst({
+    where: { guildId: GUILD_ID, type: "TAX", userId: null },
+  });
+  check("fila TAX con userId null", Boolean(taxRow), JSON.stringify(taxRow));
+  const senderAfter = await prisma.economyUser.findUnique({
+    where: { guildId_userId: { guildId: GUILD_ID, userId: OPENER_ID } },
+  });
+  const transferOut = await prisma.economyTransaction.findFirst({
+    where: { guildId: GUILD_ID, userId: OPENER_ID, type: "TRANSFER_OUT" },
+    orderBy: { createdAt: "desc" },
+  });
+  check(
+    "balanceAfter TRANSFER_OUT consistente",
+    transferOut?.balanceAfter === senderAfter?.wallet,
+    JSON.stringify({ tx: transferOut, user: senderAfter?.wallet }),
+  );
+  const receiver = await prisma.economyUser.findUnique({
+    where: { guildId_userId: { guildId: GUILD_ID, userId: ADMIN_ID } },
+  });
+  const transferIn = await prisma.economyTransaction.findFirst({
+    where: { guildId: GUILD_ID, userId: ADMIN_ID, type: "TRANSFER_IN" },
+    orderBy: { createdAt: "desc" },
+  });
+  check(
+    "balanceAfter TRANSFER_IN consistente",
+    transferIn?.balanceAfter === receiver?.wallet,
+    JSON.stringify({ tx: transferIn, user: receiver?.wallet }),
+  );
+
+  console.log("=== ECONOMIA: SHOP ===");
+  await economyService.grant(GUILD_ID, OPENER_ID, 5000, "COINS", "ADMIN_GRANT", {
+    reason: "sim_shop",
+  });
+  const shopRows = await shopService.list(GUILD_ID);
+  const consumable = shopRows.find(
+    ({ item }) => item.category === "CONSUMABLE",
+  );
+  check("item consumable sembrado", Boolean(consumable), JSON.stringify(shopRows.map((r) => r.item.name)));
+  const buyResult = await shopService.buy(
+    guildRef,
+    openerMember,
+    consumable!.item.id,
+    2,
+  );
+  check("comprar consumable ok", buyResult.ok === true, buyResult.message);
+  const inventoryAfterBuy = await prisma.economyInventory.findUnique({
+    where: {
+      guildId_userId_itemId: {
+        guildId: GUILD_ID,
+        userId: OPENER_ID,
+        itemId: consumable!.item.id,
+      },
+    },
+  });
+  check(
+    "inventario 2x",
+    inventoryAfterBuy?.quantity === 2,
+    `got ${inventoryAfterBuy?.quantity}`,
+  );
+  const useResult = await shopService.use(GUILD_ID, OPENER_ID, consumable!.item.id);
+  check("usar item ok", useResult.ok === true, useResult.message);
+  const inventoryAfterUse = await prisma.economyInventory.findUnique({
+    where: {
+      guildId_userId_itemId: {
+        guildId: GUILD_ID,
+        userId: OPENER_ID,
+        itemId: consumable!.item.id,
+      },
+    },
+  });
+  check(
+    "inventario 1x tras usar",
+    inventoryAfterUse?.quantity === 1,
+    `got ${inventoryAfterUse?.quantity}`,
+  );
+  const sellResult = await shopService.sell(GUILD_ID, OPENER_ID, consumable!.item.id, 1);
+  check("vender item ok", sellResult.ok === true, sellResult.message);
+  const roleItem = await prisma.economyItem.create({
+    data: {
+      guildId: GUILD_ID,
+      name: "Rol Sim Dev",
+      priceCoins: 100,
+      priceGems: 0,
+      sellPrice: 0,
+      rarity: "RARE",
+      category: "ROLE",
+      roleId: DEV_ROLE_ID,
+      maxOwned: 1,
+    },
+  });
+  const roleBuy = await shopService.buy(guildRef, openerMember, roleItem.id, 1);
+  check("comprar item ROLE ok", roleBuy.ok === true, roleBuy.message);
+  check(
+    "rol asignado al comprar",
+    openerMember.roles.cache.has(DEV_ROLE_ID),
+    `roles: ${[...openerMember.roles.cache.keys()].join(",")}`,
+  );
+
+  console.log("=== ECONOMIA: MINIJUEGOS ===");
+  const wagerBefore = await prisma.economyTransaction.count({
+    where: { guildId: GUILD_ID, type: "GAME_WAGER" },
+  });
+  const gameStart = await startMinigame("HIGHERLOWER", 100);
+  check(
+    "minijuego crea mensaje",
+    gameStart.replies.length >= 1,
+    JSON.stringify(gameStart.replies),
+  );
+  const session = await prisma.gameSession.findFirst({
+    where: {
+      guildId: GUILD_ID,
+      userId: OPENER_ID,
+      game: "HIGHERLOWER",
+      status: "ACTIVE",
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  check("sesion HIGHERLOWER activa", Boolean(session), JSON.stringify(session));
+  const wagerAfter = await prisma.economyTransaction.count({
+    where: { guildId: GUILD_ID, type: "GAME_WAGER" },
+  });
+  check("GAME_WAGER debitado", wagerAfter === wagerBefore + 1, `${wagerBefore} -> ${wagerAfter}`);
+  const cashout = await emitInteraction({
+    customId: `minigame:${session!.id}:cashout`,
+    member: openerMember,
+    channel: panelChannel,
+    channelId: panelChannel.id,
+    isButton: () => true,
+  });
+  const winTx = await prisma.economyTransaction.findFirst({
+    where: { guildId: GUILD_ID, userId: OPENER_ID, type: "GAME_WIN" },
+    orderBy: { createdAt: "desc" },
+  });
+  check("GAME_WIN registrado", Boolean(winTx), JSON.stringify(winTx));
+  check(
+    "payout al menos la apuesta",
+    (winTx?.amount ?? 0) >= 100,
+    `got ${winTx?.amount}`,
+  );
+  const finishedSession = await prisma.gameSession.findUnique({
+    where: { id: session!.id },
+  });
+  check("sesion FINISHED", finishedSession?.status === "FINISHED", finishedSession?.status);
+  const doubleClick = await emitInteraction({
+    customId: `minigame:${session!.id}:cashout`,
+    member: openerMember,
+    channel: panelChannel,
+    channelId: panelChannel.id,
+    isButton: () => true,
+  });
+  check(
+    "doble click rechazado",
+    doubleClick.replies.some((r) => r.includes("termino")),
+    JSON.stringify(doubleClick.replies),
+  );
+  const lossStart = await startMinigame("HIGHERLOWER", 100);
+  const lossSession = await prisma.gameSession.findFirst({
+    where: {
+      guildId: GUILD_ID,
+      userId: OPENER_ID,
+      game: "HIGHERLOWER",
+      status: "ACTIVE",
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  check("sesion para perder activa", Boolean(lossSession), JSON.stringify(lossStart.replies));
+  await prisma.gameSession.update({
+    where: { id: lossSession!.id },
+    data: { state: { card: 12, guesses: 0 } as never },
+  });
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await emitInteraction({
+      customId: `minigame:${lossSession!.id}:higher`,
+      member: openerMember,
+      channel: panelChannel,
+      channelId: panelChannel.id,
+      isButton: () => true,
+    });
+    const after = await prisma.gameSession.findUnique({
+      where: { id: lossSession!.id },
+    });
+    if (after?.status !== "ACTIVE") break;
+  }
+  const lossRecord = await prisma.gameRecord.findFirst({
+    where: {
+      guildId: GUILD_ID,
+      userId: OPENER_ID,
+      game: "HIGHERLOWER",
+      net: { lt: 0 },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  check("perdida registrada (net < 0)", Boolean(lossRecord), JSON.stringify(lossRecord));
+
+  console.log("=== ECONOMIA: NEGOCIOS ===");
+  const businessDef = await prisma.economyBusinessDefinition.findFirst({
+    where: { guildId: GUILD_ID, name: "Puesto de limonada" },
+  });
+  check("definicion de negocio sembrada", Boolean(businessDef), JSON.stringify(businessDef));
+  await economyService.grant(GUILD_ID, OPENER_ID, 50000, "COINS", "ADMIN_GRANT", {
+    reason: "sim_business",
+  });
+  const buyMessage = await businessService.buy(GUILD_ID, OPENER_ID, businessDef!.id);
+  check("negocio comprado", buyMessage.includes("Compraste"), buyMessage);
+  const upgradeMessage = await businessService.upgrade(GUILD_ID, OPENER_ID, businessDef!.id);
+  check("negocio mejorado a nivel 2", upgradeMessage.includes("nivel 2"), upgradeMessage);
+  const owner = await prisma.economyUser.findUnique({
+    where: { guildId_userId: { guildId: GUILD_ID, userId: OPENER_ID } },
+  });
+  await prisma.economyBusiness.updateMany({
+    where: { guildId: GUILD_ID, ownerId: owner!.id },
+    data: { nextPayoutAt: new Date(Date.now() - 5000) },
+  });
+  const sweep = await businessService.sweep(GUILD_ID, OPENER_ID);
+  check(
+    "sweep paga atrasado",
+    sweep.total >= 80,
+    JSON.stringify(sweep),
+  );
+  const payoutTx = await prisma.economyTransaction.findFirst({
+    where: { guildId: GUILD_ID, type: "BUSINESS_PAYOUT" },
+    orderBy: { createdAt: "desc" },
+  });
+  check("BUSINESS_PAYOUT registrado", Boolean(payoutTx), JSON.stringify(payoutTx));
+
+  console.log("=== ECONOMIA: LEADERBOARD ===");
+  const leaderboard = await economyService.getLeaderboard(GUILD_ID, "wallet", 5);
+  check("leaderboard con jugadores", leaderboard.length > 0, JSON.stringify(leaderboard));
+  const topWeekly = await leaderboardService.top(GUILD_ID, "WEEKLY", "wallet", 5);
+  check("top semanal con actividad", topWeekly.length > 0, JSON.stringify(topWeekly));
 
   console.log(`\nRESULTADO: ${pass} PASS, ${fail} FAIL`);
   if (fail > 0) {

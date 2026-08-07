@@ -230,3 +230,30 @@ export const economyTriviaQuestionSchema = z.object({
   reward: z.number().int().min(0).optional(),
   enabled: z.boolean().optional(),
 });
+
+export const economyFishSchema = z.object({
+  name: z.string().min(1).max(64),
+  rarity: z.enum(RARITIES),
+  minLength: z.number().int().min(1).max(10_000),
+  maxLength: z.number().int().min(1).max(10_000),
+  baseValue: z.number().int().min(0).max(1_000_000),
+  weight: z
+    .object({ min: z.number().min(0).max(100_000), max: z.number().min(0).max(100_000) })
+    .nullable()
+    .optional(),
+  enabled: z.boolean().optional(),
+});
+
+export const economyFishUpdateSchema = economyFishSchema.partial();
+
+export const economyBusinessDefinitionSchema = z.object({
+  name: z.string().min(1).max(64),
+  baseCost: z.number().int().min(1).max(1_000_000_000),
+  basePayout: z.number().int().min(1).max(1_000_000_000),
+  payoutIntervalMs: z.number().int().min(60_000).max(86_400_000),
+  maxLevel: z.number().int().min(1).max(100).optional(),
+  enabled: z.boolean().optional(),
+});
+
+export const economyBusinessDefinitionUpdateSchema =
+  economyBusinessDefinitionSchema.partial();

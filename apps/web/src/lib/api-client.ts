@@ -470,6 +470,154 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
       total: 3,
     };
   }
+  if (path.match(/^\/api\/guilds\/[^/]+\/economy\/config$/)) {
+    return {
+      guildId,
+      currencyName: "monedas",
+      currencyEmoji: null,
+      gemName: "gemas",
+      gemEmoji: null,
+      dailyCoins: 250,
+      dailyStreakBonus: 50,
+      workCooldownMs: 3600000,
+      workMin: 50,
+      workMax: 250,
+      startingBalance: 100,
+      startingGems: 0,
+      transferTaxPercent: 2,
+      maxWallet: 1000000,
+      maxBank: 5000000,
+      leaderboardPeriod: "WEEKLY",
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/economy\/leaderboard$/)) {
+    return {
+      items: [
+        { userId: "111111111111111111", total: 5200 },
+        { userId: "222222222222222222", total: 3100 },
+        { userId: "333333333333333333", total: 940 },
+      ],
+      total: 3,
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/economy\/transactions$/)) {
+    return {
+      items: [
+        { id: "tx-1", guildId, userId: "111111111111111111", type: "DAILY", currency: "COINS", amount: 250, balanceAfter: 1250, meta: null, createdAt: new Date().toISOString() },
+        { id: "tx-2", guildId, userId: "111111111111111111", type: "GAME_WIN", currency: "COINS", amount: 480, balanceAfter: 1000, meta: { game: "CRASH" }, createdAt: new Date(Date.now() - 3600_000).toISOString() },
+        { id: "tx-3", guildId, userId: "222222222222222222", type: "SHOP_BUY", currency: "COINS", amount: -350, balanceAfter: 650, meta: { item: "Llave de cofre" }, createdAt: new Date(Date.now() - 7200_000).toISOString() },
+      ],
+      total: 3,
+      page: 1,
+      pageSize: 25,
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/economy\/items$/)) {
+    if (method === "POST") {
+      return { id: "item-new", guildId, name: "Item nuevo", description: null, priceCoins: 100, priceGems: 0, sellPrice: 0, rarity: "COMMON", category: "CONSUMABLE", roleId: null, effect: null, stock: null, maxOwned: 1, enabled: true };
+    }
+    return [
+      { id: "item-1", guildId, name: "Pocion de suerte", description: "Sube tu suerte en los minijuegos por 30 minutos.", priceCoins: 500, priceGems: 0, sellPrice: 200, rarity: "UNCOMMON", category: "BOOSTER", roleId: null, effect: { type: "LUCK_BOOST", value: 20, durationMs: 1800000 }, stock: null, maxOwned: 5, enabled: true },
+      { id: "item-2", guildId, name: "Llave de cofre", description: "Abre un cofre del dungeon o del inventario.", priceCoins: 350, priceGems: 0, sellPrice: 120, rarity: "COMMON", category: "CONSUMABLE", roleId: null, effect: null, stock: null, maxOwned: 10, enabled: true },
+      { id: "item-3", guildId, name: "Rol VIP", description: "Acceso a la zona VIP del servidor.", priceCoins: 50000, priceGems: 0, sellPrice: 0, rarity: "EPIC", category: "ROLE", roleId: "r-vip", effect: null, stock: null, maxOwned: 1, enabled: true },
+    ];
+  }
+  const economyItem = path.match(/^\/api\/guilds\/[^/]+\/economy\/items\/[^/]+$/);
+  if (economyItem && (method === "PUT" || method === "DELETE")) {
+    return { ok: true };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/economy\/games$/)) {
+    return [
+      { id: "g-1", guildId, game: "CRASH", enabled: true, minBet: 10, maxBet: 10000, houseEdgePercent: 3 },
+      { id: "g-2", guildId, game: "MINES", enabled: true, minBet: 10, maxBet: 10000, houseEdgePercent: 5 },
+      { id: "g-3", guildId, game: "FISHING", enabled: true, minBet: 10, maxBet: 10000, houseEdgePercent: 0 },
+      { id: "g-4", guildId, game: "DUNGEON", enabled: true, minBet: 10, maxBet: 10000, houseEdgePercent: 0 },
+    ];
+  }
+  const economyGame = path.match(/^\/api\/guilds\/[^/]+\/economy\/games\/([^/]+)$/);
+  if (economyGame && method === "PUT") {
+    return { id: "g-x", guildId, game: economyGame[1], enabled: true, minBet: 10, maxBet: 10000, houseEdgePercent: 3 };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/economy\/jobs$/)) {
+    if (method === "POST") {
+      return { id: "job-new", guildId, name: "Trabajo nuevo", minPay: 50, maxPay: 120, minLevel: 1, cooldownMs: 3600000, enabled: true };
+    }
+    return [
+      { id: "job-1", guildId, name: "Limpiar canales", minPay: 50, maxPay: 120, minLevel: 1, cooldownMs: 3600000, enabled: true },
+      { id: "job-2", guildId, name: "Programar scripts", minPay: 120, maxPay: 260, minLevel: 4, cooldownMs: 3600000, enabled: true },
+    ];
+  }
+  const economyJob = path.match(/^\/api\/guilds\/[^/]+\/economy\/jobs\/[^/]+$/);
+  if (economyJob && (method === "PUT" || method === "DELETE")) {
+    return { ok: true };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/economy\/businesses$/)) {
+    return {
+      definitions: [
+        { id: "b-1", guildId, name: "Puesto de limonada", baseCost: 500, basePayout: 40, payoutIntervalMs: 3600000, maxLevel: 5, enabled: true },
+        { id: "b-2", guildId, name: "Cafeteria", baseCost: 3000, basePayout: 200, payoutIntervalMs: 3600000, maxLevel: 5, enabled: true },
+      ],
+      owned: [
+        { id: "bo-1", guildId, ownerId: "ec-1", definitionId: "b-1", level: 2, lastPayoutAt: new Date().toISOString(), nextPayoutAt: new Date(Date.now() + 1800_000).toISOString(), createdAt: new Date().toISOString(), definition: { id: "b-1", guildId, name: "Puesto de limonada", baseCost: 500, basePayout: 40, payoutIntervalMs: 3600000, maxLevel: 5, enabled: true } },
+      ],
+    };
+  }
+  if (path.match(/\/economy\/businesses\/[^/]+\/(buy|upgrade)$/)) {
+    return { ok: true, message: "Negocio comprado" };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/economy\/fish\/catches$/)) {
+    return [
+      { id: "fc-1", guildId, userId: "ec-1", fishId: "fish-1", length: 42, weight: 1.2, soldFor: 25, createdAt: new Date().toISOString(), fish: { id: "fish-1", guildId, name: "Pez Gato", rarity: "UNCOMMON", minLength: 30, maxLength: 90, baseValue: 25, weight: { min: 1, max: 8 }, enabled: true } },
+    ];
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/economy\/fish$/)) {
+    if (method === "POST") {
+      return { id: "fish-new", guildId, name: "Pez nuevo", rarity: "COMMON", minLength: 10, maxLength: 20, baseValue: 10, weight: { min: 0.1, max: 0.5 }, enabled: true };
+    }
+    return [
+      { id: "fish-1", guildId, name: "Sardina", rarity: "COMMON", minLength: 10, maxLength: 22, baseValue: 8, weight: { min: 0.1, max: 0.3 }, enabled: true },
+      { id: "fish-2", guildId, name: "Salmon", rarity: "RARE", minLength: 50, maxLength: 100, baseValue: 60, weight: { min: 2, max: 10 }, enabled: true },
+      { id: "fish-3", guildId, name: "Tiburon Blanco", rarity: "MYTHIC", minLength: 250, maxLength: 600, baseValue: 1000, weight: { min: 300, max: 1100 }, enabled: true },
+    ];
+  }
+  const economyFish = path.match(/^\/api\/guilds\/[^/]+\/economy\/fish\/[^/]+$/);
+  if (economyFish && (method === "PUT" || method === "DELETE")) {
+    return { ok: true };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/economy\/trivia\/questions$/)) {
+    if (method === "POST") {
+      return { id: "q-new", guildId, question: "Pregunta nueva", options: [{ index: 0, text: "A" }, { index: 1, text: "B" }], answerIndex: 0, category: "General", difficulty: "MEDIUM", reward: 50, enabled: true };
+    }
+    return [
+      { id: "q-1", guildId, question: "Cual es el planeta mas grande del sistema solar?", options: [{ index: 0, text: "Tierra" }, { index: 1, text: "Marte" }, { index: 2, text: "Jupiter" }, { index: 3, text: "Saturno" }], answerIndex: 2, category: "Ciencia", difficulty: "EASY", reward: 50, enabled: true },
+      { id: "q-2", guildId, question: "Que lenguaje creo Guido van Rossum?", options: [{ index: 0, text: "Java" }, { index: 1, text: "Python" }, { index: 2, text: "Ruby" }, { index: 3, text: "Go" }], answerIndex: 1, category: "Programacion", difficulty: "MEDIUM", reward: 70, enabled: true },
+    ];
+  }
+  const economyTrivia = path.match(/^\/api\/guilds\/[^/]+\/economy\/trivia\/questions\/[^/]+$/);
+  if (economyTrivia && (method === "PUT" || method === "DELETE")) {
+    return { ok: true };
+  }
+  const economyPlayer = path.match(/^\/api\/guilds\/[^/]+\/economy\/players\/([^/]+)$/);
+  if (economyPlayer) {
+    return {
+      config: { guildId, currencyName: "monedas", gemName: "gemas" },
+      user: { id: "ec-1", userId: economyPlayer[1], wallet: 1200, bank: 500, gems: 3, totalEarned: 4200, totalSpent: 2500, totalWagered: 800, totalWon: 600, dailyStreak: 4, level: 3, dungeonLevel: 2 },
+      netWorth: 1700,
+      inventory: [
+        { itemId: "item-2", name: "Llave de cofre", rarity: "COMMON", category: "CONSUMABLE", quantity: 2 },
+      ],
+      transactions: [
+        { id: "tx-1", guildId, userId: economyPlayer[1], type: "DAILY", currency: "COINS", amount: 250, balanceAfter: 1200, meta: null, createdAt: new Date().toISOString() },
+      ],
+    };
+  }
+  const economyAdjust = path.match(/^\/api\/guilds\/[^/]+\/economy\/players\/[^/]+\/(adjust|reset)$/);
+  if (economyAdjust) {
+    return { ok: true, balance: 1200 };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/economy\/seed$/)) {
+    return { ok: true, games: 10, jobs: 6, businesses: 5, fish: 10, items: 4, trivia: 10 };
+  }
   return undefined;
 }
 

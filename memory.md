@@ -98,6 +98,14 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - Comandos: `/fishing /trivia /dungeon` en games.ts (con guard de peces/preguntas sembrados, sugieren `/economia setup`), y `/economia businesses list|buy|upgrade` (subcommand group) + opcion `periodo` en `/economia leaderboard`.
 - Los juegos usan `Math.random` (RNG de servidor); el RNG cripto (crypto.randomBytes) del plan queda para cuando se necesite fairness auditable.
 
+### Economia Fase 8: API, dashboard y herramientas admin
+
+- API `apps/api/src/routes/economy.ts` bajo `/api/guilds/:guildId/economy/` (config, leaderboard, transactions, items, games, jobs, businesses, fish + catches, trivia/questions, players/:userId con adjust/reset, seed), detras de `requireGuildAdmin` y validators zod. Bridge `apps/bot/src/economy.ts` (mismo patron que suggestions/autoroles) delega en los servicios del bot; el dashboard necesita el bot online para lo que toca Discord (roles, efectos).
+- Dashboard `apps/web/src/pages/EconomyPage.tsx` con tabs Config/Shop/Games/Jugadores/Transacciones/Ranking/Jobs/Negocios/Trivia/Peces; mocks en `api-client.ts` (previewJson) para correr sin backend. Ruta `economia`, seccion de nav "Economia" en `DashboardLayout`.
+- Comando `/economia-admin` (`apps/bot/src/commands/economiaAdmin.ts`): grant, revoke, adjust (monto con signo), reset, item give/take (por nombre), game (toggle + min/max/edge). Gate `isGuildAdmin` en cada handler + `setDefaultMemberPermissions(0n)`. `ShopService.takeItem` revoca items (ledger `ADMIN_REVOKE`).
+- simulateFlow cubre la economia: seed idempotente, ledger (daily/work/grant/transfer con TAX 2% y `balanceAfter` consistente), shop (comprar/usar/vender + item ROLE con asignacion de rol), minijuegos (wager, cashout, perdida), negocios (buy/upgrade/sweep) y leaderboards. Para que `announce`/`terminate` de postulaciones pasen en sim, el mock del client necesita `channels.fetch` y `users.fetch` (sendTicketAndDm los usa; si fallan, `announced`/`notified` revierten a false).
+- Postulaciones: al abrir un ticket de postulacion se crea `Application` PENDING con answers `[]` y se publica el formulario en texto (`STAFF_MODERATOR_APPLICATION_FORM`) en el canal. El path de modal (`application-start:`/`onStart`/`onSubmit`/`buildAnswerEmbeds`) quedo sin publicarse desde ningun flujo real (codigo muerto candidato a limpieza; el modal submit contra un ticket de postulacion responde "Ya enviaste").
+
 ## Seguridad (decisiones estables)
 
 - `requireGuildAdmin` (plugins/auth.ts) valida `guildId` como snowflake `/^\d{17,20}$/` antes de cualquier logica; TODAS las rutas con `:guildId` pasan por el plugin.

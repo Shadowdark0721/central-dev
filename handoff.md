@@ -1,37 +1,36 @@
 # Handoff
 
 ## Objetivo
-Aplicar `docs/ECONOMIA.md` por fases, todo local sin deploy a produccion. Esta sesion: commit local de Fase 5 (hecho) y Fases 6-7 completas (Fishing, Trivia, Dungeon, Negocios pasivos, Leaderboards) sin commitear. Sin push ni deploy hasta autorizacion del usuario.
+Ejecutar el plan `docs/ECONOMIA.md` por fases y terminar lo que faltaba. Esta sesion completo la Fase 8 (API routes + dashboard Economy + herramientas admin + simulateFlow) y dejo todo verde. Sin push ni deploy: el commit con humor se hace al llegar el proximo mensaje del usuario (regla git-phase-commits).
 
 ## Estado actual
-### Funciona
-- `pnpm -r build` en verde (exit 0).
-- Commit local `941f073` ("fase 5: blackjack con doble o nada y ruleta que nunca duerme") con Blackjack + Roulette + helper de cartas + `economy`/`reply` en el GameContext + getter de `bet`. NO pusheado.
-- Fases 6-7 escritas (sin commit, esperando siguiente mensaje):
-  - `apps/bot/src/modules/economy/games/FishingGame.ts`: picada random 2-6s (tick 500ms), boton Atrapalo con ventana de 3s, pez por rareza ponderada, `FishCatch` + menu Conservar/Vender. Tras atrapar re-registra un tick no-op (fix de la review: el tick stale con estado en memoria resolvia la sesion como perdida mientras el jugador decidiia).
-  - `apps/bot/src/modules/economy/games/TriviaGame.ts`: pregunta random de la DB, botones A-D, timer 20s con tick 1s, paga `reward`.
-  - `apps/bot/src/modules/economy/games/DungeonGame.ts`: 5 etapas por turnos, dificultad por `dungeonLevel`, Atacar/Defender/Huir/Usar llave, eventos aleatorios, boss da 3+lvl gemas y sube dungeonLevel.
-  - `apps/bot/src/modules/economy/BusinessService.ts`: comprar/mejorar + sweep perezoso de pagos por ciclos.
-  - `apps/bot/src/modules/economy/LeaderboardService.ts`: top con periodos WEEKLY/MONTHLY filtrando por actividad en el ledger.
-  - Wiring: `services.ts` (2 servicios + 3 juegos registrados), `games.ts` (`/fishing /trivia /dungeon` con guard de datos sembrados), `economia.ts` (subcommand group `businesses list|buy|upgrade` + opcion `periodo` en leaderboard).
-- Smoke test temporal (borrado): 26 PASS / 0 FAIL (fishing picada-atrapa-vende, trivia correcta, dungeon 5 etapas + boss con gemas y payout, negocio compra-sweep-upgrade, leaderboard semanal). Mini-test del fix del tick de fishing: 7 PASS / 0 FAIL (la sesion sigue ACTIVE 4s despues de atrapar y se puede vender).
+### Funciona / aplicado
+- `pnpm -r build` en verde (exit 0) para db, shared, bot, api y web.
+- `apps/bot/scripts/simulateFlow.ts`: **111 PASS, 0 FAIL** (exit 0).
+- Fase 8 completa:
+  - `apps/api/src/routes/economy.ts` (endpoints del dashboard bajo `/api/guilds/:guildId/economy/`, detras de requireGuildAdmin) y registro en `apps/api/src/routes/index.ts`.
+  - Bridge `apps/bot/src/economy.ts` (config, leaderboard, perfil, ajustar, reset, seed, game config, negocios).
+  - `apps/bot/src/commands/economiaAdmin.ts` RECREADO esta sesion (estaba corrupto: 11.5 KB de bytes nulos por escritura interrumpida). Comando `/economia-admin` con subcomandos grant, revoke, adjust, reset, item give/take, game; `isGuildAdmin` en cada handler + `setDefaultMemberPermissions(0n)`.
+  - `apps/web/src/pages/EconomyPage.tsx` (tabs Config, Shop, Games, Jugadores, Transacciones, Ranking, Jobs, Negocios, Trivia, Peces) + mocks en `api-client.ts` + nav en `DashboardLayout` + ruta en `App.tsx` + link en `HomePage`.
+  - `ShopService.takeItem` (revoke de items) y exports del package.json del bot (`./economy`).
+- Reparado el `node_modules` local: el install de pnpm quedo interrumpido (144/237 dirs en `.pnpm` con ACL rota/EPERM). Se hizo swap con el snapshot sano `node_modules_locked_1786141564` (que quedo renombrado a `node_modules`). No reinstalar a ciegas; si pnpm pide re-install, comparar contra `node_modules_broken_20260807` (renombrado) antes de borrar nada.
+- Fixes de tipos esta sesion: `apps/bot/src/economy.ts` (bridge de negocios con Promise anidada, orderBy de trivia sin `createdAt`), `apps/api/src/routes/economy.ts` (filtro por enum de tipo de transaccion).
 
-### Sin probar
-- En Discord real: `/fishing /trivia /dungeon` y `/economia businesses` en Central Dev Tests (BOT_PROFILE=test). Los GIFs dependen de GIPHY_API_KEY.
-- Fase 8: API routes + pagina Economy (dashboard) + herramientas admin + ampliar simulateFlow.
+### Drift de simulateFlow corregido (tests desactualizados, no bugs de produccion)
+- Reply de apertura: ahora es `Tu ticket se abrio en <#...>` (antes "Ticket abierto en").
+- Nombre de canal de ticket incluye el emoji de la razon: `🙋-soporte-general-1`.
+- Postulaciones: el flujo actual es texto (se abre el ticket -> se crea `Application` PENDING con answers `[]` -> se publica `STAFF_MODERATOR_APPLICATION_FORM` en el canal). El path viejo de boton `application-start:` + modal quedo como codigo muerto (nada lo publica); el modal submit contra un ticket de postulacion responde "Ya enviaste el formulario". La seccion del test ahora valida el flujo de texto + el guard del modal; el ticket gigante sigue probando el path de embeds por modal.
+- Mock del client en simulateFlow: se agrego `client.channels.fetch` / `client.users.fetch` y `isDMBased` al mock de canal; sin esto `sendTicketAndDm` falla en sim y `announced`/`notified` revierten a false.
 
-## Archivos en vuelo
-- Nuevos: `apps/bot/src/modules/economy/games/{FishingGame,TriviaGame,DungeonGame}.ts`, `apps/bot/src/modules/economy/{BusinessService,LeaderboardService}.ts`.
-- Modificados: `apps/bot/src/services.ts`, `apps/bot/src/commands/games.ts`, `apps/bot/src/commands/economia.ts`, `memory.md`, `handoff.md`.
-
-## Cambios de sesion
-- Commit local 941f073 (Fase 5).
-- Fases 6-7: fishing, trivia, dungeon, negocios pasivos, leaderboard con periodos.
+## Archivos en vuelo (sin commitear)
+- Fase 8: `apps/api/src/routes/economy.ts`, `apps/bot/src/economy.ts`, `apps/bot/src/commands/economiaAdmin.ts`, `apps/web/src/pages/EconomyPage.tsx` (nuevos) y modificados `apps/api/src/routes/index.ts`, `apps/bot/package.json`, `apps/web/src/App.tsx`, `apps/web/src/components/DashboardLayout.tsx`, `apps/web/src/lib/api-client.ts`, `apps/web/src/pages/HomePage.tsx`, `packages/shared/src/validators.ts`, `apps/bot/src/modules/economy/ShopService.ts` (takeItem).
+- `apps/bot/scripts/simulateFlow.ts`: seccion economia ampliada (seed, ledger, shop, minijuegos, negocios, leaderboard) + mocks + fixes de drift.
+- Fases 6-7 ya commiteadas: "fase 6-7: pesca con paciencia..." y commits anteriores de economia.
 
 ## Intentos fallidos
-- Builder de `/economia`: el `addStringOption` del periodo quedo encadenado dentro del option del criterio (TS2339) y luego un `),` extra (TS1128) -> movido al nivel del subcomando.
-- Smoke test fishing: manipular `biteAt` en la DB no dispara el tick (el tick lee `ctx.session.state` en memoria, no la DB) y datos residuales entre runs (el rm de la DB no siempre limpiaba) -> polling de la picada natural + limpieza programatica de tablas economy al inicio del test.
-- Review (CRITICO corregido): el tick de fishing quedaba stale tras atrapar (contexto original vs contexto nuevo del boton) y a los ~3s de la picada resolvia la sesion como GAME_LOSS mientras el jugador decidiia -> `ctx.tick` no-op de 60s al atrapar; validado con espera de 4s antes de vender.
+- Recrear `economiaAdmin.ts` al vuelo con encoding raro: el archivo era bytes nulos, hubo que reescribirlo entero siguiendo el patron de `economia.ts`.
+- Reparar el binario de TypeScript con ACL rota (takeown/icacls reset): imposible sin shell elevado; se resolvio con swap de `node_modules` completo.
+- El simulateFlow fallaba en el flujo viejo de postulaciones (boton+modal): el flujo real cambio a texto, se reescribio la seccion del test en vez de tocar servicios commiteados.
 
 ## Siguiente paso
-Probar los juegos y negocios en Central Dev Tests y, cuando el usuario lo autorice, commit con humor + push a main.
+Al recibir el siguiente mensaje del usuario: commit con humor de la Fase 8 (todo el working tree de economia/dashboard) y push a main. Luego, opcional: limpiar el codigo muerto de postulaciones por modal (`application-start`/`onStart`/`onSubmit` si no se piensa reactivar el formulario con botones) y el dir `node_modules_broken_20260807` cuando se confirme que no hace falta.

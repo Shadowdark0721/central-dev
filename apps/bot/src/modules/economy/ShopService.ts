@@ -444,4 +444,50 @@ export class ShopService {
     });
     return { ok: true, message: `Te dieron ${qty}x ${item.name}.` };
   }
+
+  async takeItem(
+    guildId: string,
+    userId: string,
+    itemId: string,
+    qty = 1,
+  ): Promise<{ ok: boolean; message: string }> {
+    if (!Number.isInteger(qty) || qty < 1 || qty > 99) {
+      return { ok: false, message: "Cantidad invalida (1-99)." };
+    }
+    const item = await prisma.economyItem.findFirst({
+      where: { id: itemId, guildId },
+    });
+    if (!item) {
+      return { ok: false, message: "Ese item no existe en este servidor." };
+    }
+    const row = await prisma.economyInventory.findUnique({
+      where: { guildId_userId_itemId: { guildId, userId, itemId } },
+    });
+    if (!row || row.quantity < qty) {
+      return {
+        ok: false,
+        message: `No tiene ${qty}x ${item.name} en el inventario.`,
+      };
+    }
+    await prisma.economyInventory
+      .update({
+        where: { id: row.id },
+        data: { quantity: { decrement: qty } },
+      })
+      .catch(() => undefined);
+    await prisma.economyTransaction
+      .create({
+        data: {
+          guildId,
+          userId,
+          type: "ADMIN_REVOKE",
+          currency: "COINS",
+          amount: 0,
+          balanceAfter: 0,
+          meta: { itemId, name: item.name, qty, action: "item_take" },
+        },
+      })
+      .catch(() => undefined);
+    return { ok: true, message: `Le quitaste ${qty}x ${item.name}.` };
+  }
 }

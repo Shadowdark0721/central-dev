@@ -23,6 +23,10 @@ const COMMUNITY_NAV = [
   { to: "actividad", label: "Actividad", end: false, key: "actividad" },
 ] as const;
 
+const ECONOMY_NAV = [
+  { to: "economia", label: "Economia", end: false, key: "economia" },
+] as const;
+
 export function DashboardLayout({ user }: { user: SessionUserDTO }) {
   const { guildId } = useParams<{ guildId: string }>();
   const guild = user.guilds.find((g) => g.id === guildId);
@@ -84,6 +88,7 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
           <NavSection label="Tickets" items={TICKETS_NAV} />
           <NavSection label="Modulos" items={MODULES_NAV} />
           <NavSection label="Comunidad" items={COMMUNITY_NAV} />
+          <NavSection label="Economia" items={ECONOMY_NAV} />
         </nav>
 
         <div className="discord-user-panel">

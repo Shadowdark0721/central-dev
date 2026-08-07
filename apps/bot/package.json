@@ -14,6 +14,7 @@
     "./commandPermissions": "./dist/commandPermissions.js",
     "./suggestions": "./dist/suggestions.js",
     "./activity": "./dist/activity.js",
+    "./economy": "./dist/economy.js",
     "./clientStore": "./dist/clientStore.js",
     "./guildResources": "./dist/guildResources.js"
   },

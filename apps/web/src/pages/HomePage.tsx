@@ -200,6 +200,10 @@ export function HomePage() {
               <span className="card-title" style={{ fontSize: 14 }}>Configuracion</span>
               <Link to="config" className="btn btn--ghost btn--sm">Abrir →</Link>
             </li>
+            <li className="app-row" style={{ justifyContent: "space-between" }}>
+              <span className="card-title" style={{ fontSize: 14 }}>Economia</span>
+              <Link to="economia" className="btn btn--ghost btn--sm">Abrir →</Link>
+            </li>
           </ul>
         </Card>
 
