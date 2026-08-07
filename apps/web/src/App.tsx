@@ -77,6 +77,10 @@ export default function App() {
           element={user ? <GuildsPage user={user} /> : <Navigate to="/login" replace />}
         />
         <Route
+          path="/guilds"
+          element={user ? <GuildsPage user={user} /> : <Navigate to="/login" replace />}
+        />
+        <Route
           path="/g/:guildId"
           element={user ? <DashboardLayout user={user} /> : <Navigate to="/login" replace />}
         >

@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useParams } from "react-router-dom";
+import { Link, NavLink, Outlet, useParams } from "react-router-dom";
 import type { SessionUserDTO } from "@central-dev/shared";
 import { DiscordGuildIcon } from "./Avatar";
 import { DiscordUser } from "./DiscordUser";
@@ -34,7 +34,17 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
   return (
     <div className="app-shell">
       <aside className="app-sidebar liquid-glass liquid-glass--before">
-        <div className="app-row" style={{ alignItems: "center", gap: 12 }}>
+        <Link
+          to="/"
+          className="app-row"
+          style={{
+            alignItems: "center",
+            gap: 12,
+            textDecoration: "none",
+            color: "inherit",
+          }}
+          title="Cambiar de servidor"
+        >
           <DiscordGuildIcon
             id={guild?.id ?? ""}
             icon={guild?.icon ?? null}
@@ -45,11 +55,9 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
             <div className="card-title" style={{ fontSize: 14 }}>
               {guild?.name ?? "Servidor"}
             </div>
-            <div className="text-mono" style={{ color: "var(--text-faint)" }}>
-              {guildId}
-            </div>
+            <div className="text-meta">Cambiar servidor</div>
           </div>
-        </div>
+        </Link>
 
         <span className={statusClass} style={{ alignSelf: "flex-start" }}>
           <span
@@ -78,7 +86,9 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
         </div>
 
         <div className="app-row" style={{ justifyContent: "space-between" }}>
-          <a href="/guilds" className="btn btn--ghost btn--sm">Servidores</a>
+          <Link to="/" className="btn btn--ghost btn--sm">
+            Servidores
+          </Link>
           <a
             href="/api/auth/logout"
             className="btn btn--ghost btn--sm"
@@ -90,9 +100,11 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
       </aside>
 
       <header className="app-topbar liquid-glass">
-        <div className="app-row">
-          <span className="text-meta">Central Dev</span>
-          <span style={{ color: "var(--text-faint)" }}>·</span>
+        <div className="app-row" style={{ alignItems: "center", gap: 10 }}>
+          <Link to="/" className="btn btn--ghost btn--sm">
+            Servidores
+          </Link>
+          <span style={{ color: "var(--text-faint)" }}>/</span>
           <span className="card-title" style={{ fontSize: 14 }}>
             {guild?.name ?? "Servidor"}
           </span>
