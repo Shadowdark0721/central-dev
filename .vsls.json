@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json.schemastore.org/vsls",
+  "gitignore": "hide",
+  "excludeFiles": [
+    ".env",
+    ".env.*",
+    "!.env.example",
+    "**/.env",
+    "**/.env.*",
+    "**/node_modules",
+    "**/dist",
+    "**/build",
+    "**/*.db",
+    "**/*.db-journal",
+    "memory.md",
+    "handoff.md"
+  ]
+}
