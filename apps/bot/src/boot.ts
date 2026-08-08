@@ -6,7 +6,13 @@ import { setClient } from "./clientStore.js";
 import { config } from "./env.js";
 import { logger } from "./logger.js";
 import { deployCommands } from "./registerCommands.js";
-import { activityService, gameManager } from "./services.js";
+import {
+  activityService,
+  backupScheduleService,
+  gameManager,
+  giveawayService,
+  seasonalEventService,
+} from "./services.js";
 
 export async function startBot(): Promise<void> {
   const client = createClient();
@@ -40,5 +46,12 @@ export async function startBot(): Promise<void> {
 
   activityService.start();
   gameManager.start();
+  if (config.retentionEnabled) {
+    giveawayService.start();
+    seasonalEventService.start();
+  }
+  if (config.backupsEnabled) {
+    backupScheduleService.start();
+  }
   logger.info("Bot listo");
 }

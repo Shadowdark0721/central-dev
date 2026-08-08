@@ -29,6 +29,8 @@ import {
   messageLogService,
   activityService,
   gameManager,
+  giveawayService,
+  achievementService,
 } from "../services.js";
 import { logger } from "../logger.js";
 import { devLog } from "../devLog.js";
@@ -461,6 +463,9 @@ export function registerEvents(client: Client): void {
     reactionRoleService
       .onReactionAdd(reaction, user)
       .catch((err) => logger.error(err, "Fallo el reaction role al agregar"));
+    giveawayService
+      .onReactionAdd(reaction, user)
+      .catch((err) => logger.error(err, "Fallo la participacion en sorteo"));
   });
 
   client.on(Events.MessageReactionRemove, (reaction, user) => {

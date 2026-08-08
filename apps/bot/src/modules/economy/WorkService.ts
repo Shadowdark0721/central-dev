@@ -1,6 +1,7 @@
 import { prisma } from "@central-dev/db";
 import type { EconomyJob } from "@central-dev/db";
 import { defaultJobs } from "@central-dev/shared";
+import { config } from "../../env.js";
 import type { EconomyService } from "./EconomyService.js";
 
 function randomInt(min: number, max: number): number {
@@ -88,6 +89,7 @@ export class WorkService {
         "WORK",
         { job: job.name },
       );
+      await this.checkAchievements(guildId, userId);
       return {
         ok: true,
         message: `Trabajaste de ${job.name} y ganaste ${pay} ${config.currencyName}.`,
@@ -104,6 +106,14 @@ export class WorkService {
         .catch(() => undefined);
       throw err;
     }
+  }
+
+  private async checkAchievements(guildId: string, userId: string): Promise<void> {
+    if (!config.retentionEnabled) {
+      return;
+    }
+    const { achievementService } = await import("../../services.js");
+    await achievementService.checkUnlocks(guildId, userId).catch(() => undefined);
   }
 
   async listJobs(

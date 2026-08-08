@@ -15,6 +15,7 @@ const TICKETS_NAV = [
 const MODULES_NAV = [
   { to: "autoroles", label: "Autoroles", end: false, key: "autoroles" },
   { to: "auditoria", label: "Auditoria", end: false, key: "auditoria" },
+  { to: "backups", label: "Backups", end: false, key: "backups" },
 ] as const;
 
 const COMMUNITY_NAV = [
@@ -26,6 +27,11 @@ const COMMUNITY_NAV = [
 
 const ECONOMY_NAV = [
   { to: "economia", label: "Economia", end: false, key: "economia" },
+] as const;
+
+const RETENTION_NAV = [
+  { to: "giveaways", label: "Sorteos", end: false, key: "giveaways" },
+  { to: "misiones", label: "Misiones", end: false, key: "misiones" },
 ] as const;
 
 const SYSTEM_NAV = [
@@ -95,6 +101,7 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
           <NavSection label="Modulos" items={MODULES_NAV} />
           <NavSection label="Comunidad" items={COMMUNITY_NAV} />
           <NavSection label="Economia" items={ECONOMY_NAV} />
+          <NavSection label="Retencion" items={RETENTION_NAV} />
           {isOwner && <NavSection label="Sistema" items={SYSTEM_NAV} />}
         </nav>
 

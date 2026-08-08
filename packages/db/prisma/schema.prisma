@@ -77,6 +77,14 @@ model Guild {
   memberActivityDays         MemberActivityDay[]
   memberStats                MemberStats[]
   economy                    EconomyConfig?
+  giveaways                  GuildGiveaway[]
+  dailyQuests                GuildDailyQuest[]
+  questCompletions           GuildDailyQuestCompletion[]
+  achievements               Achievement[]
+  achievementUnlocks         AchievementUnlock[]
+  seasonalEvents             GuildSeasonalEvent[]
+  backups                    GuildBackup[]
+  backupSchedules            GuildBackupSchedule[]
 }
 
 model AdminRole {
@@ -536,6 +544,10 @@ enum EconomyTransactionType {
   ADMIN_RESET
   PRESTIGE
   REFUND
+  GIVEAWAY_PRIZE
+  QUEST_REWARD
+  ACHIEVEMENT_REWARD
+  EVENT_REWARD
 }
 
 enum EconomyCurrency {
@@ -734,3 +746,185 @@ model EconomyTriviaQuestion {
 
   @@index([guildId, category])
 }
+
+enum GiveawayStatus {
+  ACTIVE
+  DRAWN
+  CANCELLED
+}
+
+enum GiveawayPrizeType {
+  COINS
+  GEMS
+  ROLE
+}
+
+model GuildGiveaway {
+  id          String            @id @default(cuid())
+  guildId     String
+  guild       Guild             @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  channelId   String
+  messageId   String?
+  prizeType   GiveawayPrizeType
+  prizeValue  Int?
+  prizeRoleId String?
+  winners     Int               @default(1)
+  endsAt      DateTime
+  status      GiveawayStatus    @default(ACTIVE)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  entries     GuildGiveawayEntry[]
+
+  @@index([guildId, status])
+  @@index([guildId, endsAt])
+}
+
+model GuildGiveawayEntry {
+  id         String       @id @default(cuid())
+  giveawayId String
+  giveaway   GuildGiveaway @relation(fields: [giveawayId], references: [id], onDelete: Cascade)
+  userId     String
+  createdAt  DateTime     @default(now())
+
+  @@unique([giveawayId, userId])
+}
+
+enum DailyQuestType {
+  MESSAGES
+  GAMES_PLAYED
+  GAMES_WON
+  DAILY_CLAIM
+  WORK
+}
+
+model GuildDailyQuest {
+  id          String            @id @default(cuid())
+  guildId     String
+  guild       Guild             @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  date        String
+  type        DailyQuestType
+  target      Int
+  rewardCoins Int               @default(0)
+  rewardGems  Int               @default(0)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  completions GuildDailyQuestCompletion[]
+
+  @@unique([guildId, date, type])
+  @@index([guildId, date])
+}
+
+model GuildDailyQuestCompletion {
+  id        String          @id @default(cuid())
+  guildId   String
+  guild     Guild           @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  questId   String
+  quest     GuildDailyQuest @relation(fields: [questId], references: [id], onDelete: Cascade)
+  userId    String
+  claimedAt DateTime        @default(now())
+
+  @@unique([questId, userId])
+  @@index([guildId, userId])
+}
+
+model Achievement {
+  id          String            @id @default(cuid())
+  guildId     String
+  guild       Guild             @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  key         String
+  name        String
+  description String?
+  emoji       String?
+  rewardCoins Int               @default(0)
+  rewardGems  Int               @default(0)
+  createdAt   DateTime          @default(now())
+  unlocks     AchievementUnlock[]
+
+  @@unique([guildId, key])
+  @@index([guildId])
+}
+
+model AchievementUnlock {
+  id            String      @id @default(cuid())
+  guildId       String
+  guild         Guild       @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  achievementId String
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  userId        String
+  unlockedAt    DateTime    @default(now())
+
+  @@unique([guildId, userId, achievementId])
+  @@index([guildId, userId])
+}
+
+enum SeasonalEventStatus {
+  ACTIVE
+  FINISHED
+  CANCELLED
+}
+
+model GuildSeasonalEvent {
+  id                String              @id @default(cuid())
+  guildId           String
+  guild             Guild               @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  name              String
+  startsAt          DateTime
+  endsAt            DateTime
+  rewardRoleId      String?
+  leaderboardPeriod String              @default("WEEKLY")
+  maxPosition       Int                 @default(10)
+  status            SeasonalEventStatus @default(ACTIVE)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([guildId, status])
+  @@index([guildId, endsAt])
+}
+
+model GuildBackup {
+  id              String             @id @default(cuid())
+  guildId         String
+  guild           Guild              @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  name            String?
+  label           String?
+  components      Json
+  structureJson   String             @default("{}")
+  includeMessages Boolean            @default(false)
+  iconBase64      String?
+  iconContentType String?
+  sizeBytes       Int                @default(0)
+  createdAt       DateTime           @default(now())
+  assets          GuildBackupAsset[]
+
+  @@index([guildId, createdAt])
+}
+
+model GuildBackupAsset {
+  id          String     @id @default(cuid())
+  backupId    String
+  backup      GuildBackup @relation(fields: [backupId], references: [id], onDelete: Cascade)
+  kind        String
+  name        String
+  contentType String?
+  base64      String
+  sizeBytes   Int        @default(0)
+  createdAt   DateTime   @default(now())
+
+  @@index([backupId])
+}
+
+model GuildBackupSchedule {
+  id         String    @id @default(cuid())
+  guildId    String
+  guild      Guild     @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  cron       String
+  components Json?
+  keepLast   Int       @default(5)
+  lastRunAt  DateTime?
+  enabled    Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([guildId])
+}
+

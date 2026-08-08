@@ -30,6 +30,12 @@ import { triviaGame } from "./modules/economy/games/TriviaGame.js";
 import { dungeonGame } from "./modules/economy/games/DungeonGame.js";
 import { BusinessService } from "./modules/economy/BusinessService.js";
 import { LeaderboardService } from "./modules/economy/LeaderboardService.js";
+import { GiveawayService } from "./modules/retention/GiveawayService.js";
+import { DailyQuestService } from "./modules/retention/DailyQuestService.js";
+import { AchievementService } from "./modules/retention/AchievementService.js";
+import { SeasonalEventService } from "./modules/retention/SeasonalEventService.js";
+import { BackupService } from "./modules/backups/BackupService.js";
+import { BackupScheduleService } from "./modules/backups/BackupScheduleService.js";
 
 export type { ModerationAction } from "./modules/moderation/ModerationService.js";
 
@@ -93,3 +99,15 @@ export const setupService = new SetupService(panelService);
 export const joinRoleService = new JoinRoleService();
 
 export const reactionRoleService = new ReactionRoleService();
+
+export const giveawayService = new GiveawayService(economyService);
+
+export const dailyQuestService = new DailyQuestService(economyService);
+
+export const achievementService = new AchievementService(economyService);
+
+export const seasonalEventService = new SeasonalEventService(leaderboardService);
+
+export const backupService = new BackupService();
+
+export const backupScheduleService = new BackupScheduleService(backupService);

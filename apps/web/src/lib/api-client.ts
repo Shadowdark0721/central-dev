@@ -619,6 +619,83 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
   if (path.match(/^\/api\/guilds\/[^/]+\/economy\/seed$/)) {
     return { ok: true, games: 10, jobs: 6, businesses: 5, fish: 10, items: 4, trivia: 10 };
   }
+  if (path.match(/^\/api\/guilds\/[^/]+\/giveaways$/)) {
+    if (method === "POST") {
+      return { ok: true, id: "g-new" };
+    }
+    return {
+      items: [
+        { id: "g-1", guildId, channelId: "1111111", messageId: "msg-1", prizeType: "COINS", prizeValue: 500, prizeRoleId: null, winners: 2, endsAt: new Date(Date.now() + 3_600_000).toISOString(), status: "ACTIVE", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), entries: [{ id: "e-1", userId: "111111111111111111", createdAt: new Date().toISOString() }] },
+        { id: "g-2", guildId, channelId: "1111111", messageId: "msg-2", prizeType: "ROLE", prizeValue: null, prizeRoleId: "r-vip", winners: 1, endsAt: new Date(Date.now() - 86_400_000).toISOString(), status: "DRAWN", createdAt: new Date(Date.now() - 86_400_000).toISOString(), updatedAt: new Date().toISOString(), entries: [] },
+      ],
+    };
+  }
+  const giveawayAction = path.match(/^\/api\/guilds\/[^/]+\/giveaways\/[^/]+\/(cancel|reroll)$/);
+  if (giveawayAction) {
+    return { ok: true };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/quests\/today/)) {
+    return {
+      items: [
+        { id: "q-1", guildId, date: "2026-08-07", type: "MESSAGES", target: 30, rewardCoins: 300, rewardGems: 5, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), progress: 12, claimed: false },
+        { id: "q-2", guildId, date: "2026-08-07", type: "GAMES_PLAYED", target: 3, rewardCoins: 200, rewardGems: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), progress: 3, claimed: false },
+        { id: "q-3", guildId, date: "2026-08-07", type: "WORK", target: 2, rewardCoins: 150, rewardGems: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), progress: 2, claimed: true },
+      ],
+    };
+  }
+  const questClaim = path.match(/^\/api\/guilds\/[^/]+\/quests\/[^/]+\/claim$/);
+  if (questClaim) {
+    return { ok: true, message: "Mision completada, recompensa entregada." };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/achievements/)) {
+    return {
+      total: 10,
+      unlocked: 3,
+      achievements: [
+        { id: "a-1", guildId, key: "first_message", name: "Primer paso", description: "Escribi tu primer mensaje en el servidor.", emoji: null, rewardCoins: 100, rewardGems: 0, createdAt: new Date().toISOString(), unlocked: true, unlockedAt: new Date().toISOString() },
+        { id: "a-2", guildId, key: "messages_100", name: "Boca llena", description: "Acumula 100 mensajes.", emoji: null, rewardCoins: 250, rewardGems: 5, createdAt: new Date().toISOString(), unlocked: true, unlockedAt: new Date().toISOString() },
+        { id: "a-3", guildId, key: "streak_7", name: "Racha semanal", description: "Activo 7 dias seguidos.", emoji: null, rewardCoins: 500, rewardGems: 15, createdAt: new Date().toISOString(), unlocked: true, unlockedAt: new Date().toISOString() },
+        { id: "a-4", guildId, key: "rich_500k", name: "Titulo del casino", description: "Supera las 500.000 monedas.", emoji: null, rewardCoins: 0, rewardGems: 150, createdAt: new Date().toISOString(), unlocked: false, unlockedAt: null },
+      ],
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/backups\/schedules$/)) {
+    if (method === "POST") {
+      return { ok: true, id: "s-new" };
+    }
+    return {
+      items: [
+        { id: "s-1", guildId, cron: "0 6 * * *", components: ["roles", "channels", "perms", "config"], keepLast: 5, lastRunAt: new Date().toISOString(), enabled: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+      ],
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/backups\/schedules\/[^/]+\/run$/)) {
+    return { ok: true };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/backups\/schedules\/[^/]+$/)) {
+    return {};
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/backups\/[^/]+\/restore$/)) {
+    return { ok: true, createdRoles: 8, createdChannels: 12, messagesRestored: 0 };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/backups\/[^/]+\/clone$/)) {
+    return { ok: true };
+  }
+  const backupItem = path.match(/^\/api\/guilds\/[^/]+\/backups\/[^/]+$/);
+  if (backupItem && method === "DELETE") {
+    return {};
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/backups$/)) {
+    if (method === "POST") {
+      return { ok: true, backupId: "b-new" };
+    }
+    return {
+      items: [
+        { id: "b-1", guildId, label: "Antes del evento", components: ["roles", "channels", "perms", "config"], includeMessages: true, iconContentType: null, sizeBytes: 1536, createdAt: new Date().toISOString(), assets: [{ kind: "EMOJI", name: "logo.png", sizeBytes: 1024 }] },
+        { id: "b-2", guildId, label: null, components: ["config"], includeMessages: false, iconContentType: null, sizeBytes: 512, createdAt: new Date(Date.now() - 86_400_000).toISOString(), assets: [] },
+      ],
+    };
+  }
   return undefined;
 }
 

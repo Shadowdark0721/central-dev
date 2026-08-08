@@ -12,7 +12,9 @@ import {
 } from "@central-dev/shared";
 import { setChannelOverwrites, suggestionChannelOverwrites } from "../tickets/channelPermissions.js";
 import { getClient } from "../../clientStore.js";
+import { config as envConfig } from "../../env.js";
 import { logger } from "../../logger.js";
+import { achievementService } from "../../services.js";
 
 const FLUSH_INTERVAL_MS = 60_000;
 const STREAK_LOOKBACK_DAYS = 60;
@@ -215,6 +217,11 @@ export class ActivityService {
           .catch(() => null);
         if (stats) {
           await this.checkMessagesRoles(guildId, userId, stats.totalMessages);
+          if (envConfig.retentionEnabled) {
+            await achievementService
+              .checkUnlocks(guildId, userId)
+              .catch(() => undefined);
+          }
         }
       }
     }

@@ -31,3 +31,7 @@ services:
         value: "true"
       - key: ECONOMY_ENABLED
         value: "false"
+      - key: RETENTION_ENABLED
+        value: "false"
+      - key: BACKUPS_ENABLED
+        value: "false"

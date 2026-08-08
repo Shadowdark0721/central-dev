@@ -20,6 +20,9 @@ import { StaffPage } from "./pages/StaffPage";
 import { ActividadPage } from "./pages/ActividadPage";
 import { AuditoriaPage } from "./pages/AuditoriaPage";
 import { EconomyPage } from "./pages/EconomyPage";
+import { GiveawaysPage } from "./pages/GiveawaysPage";
+import { QuestsPage } from "./pages/QuestsPage";
+import { BackupsPage } from "./pages/BackupsPage";
 import { DevPage } from "./pages/DevPage";
 
 const PREVIEW_USER: SessionUserDTO = {
@@ -104,6 +107,9 @@ export default function App() {
           <Route path="actividad" element={<ActividadPage />} />
           <Route path="auditoria" element={<AuditoriaPage />} />
           <Route path="economia" element={<EconomyPage />} />
+          <Route path="giveaways" element={<GiveawaysPage />} />
+          <Route path="misiones" element={<QuestsPage />} />
+          <Route path="backups" element={<BackupsPage />} />
           <Route path="dev" element={<DevPage />} />
         </Route>
       </Routes>

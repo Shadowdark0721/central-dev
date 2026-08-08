@@ -23,7 +23,14 @@ const {
   businessService,
   leaderboardService,
   gameManager,
+  giveawayService,
+  dailyQuestService,
+  achievementService,
+  seasonalEventService,
+  backupService,
+  backupScheduleService,
 } = await import("../src/services.js");
+const { isCronDue } = await import("../src/modules/backups/BackupService.js");
 const { registerEvents } = await import("../src/events/index.js");
 const { setClient } = await import("../src/clientStore.js");
 const { buildTranscriptHtml, buildTranscriptTxt } = await import(
@@ -63,6 +70,8 @@ const SIM_AREAS: Record<string, string[]> = {
     "minijuegos",
     "negocios",
     "leaderboard",
+    "retencion",
+    "backups",
   ],
   tickets: [
     "setup",
@@ -82,6 +91,8 @@ const SIM_AREAS: Record<string, string[]> = {
   postulaciones: ["setup", "setup-idempotente", "postulaciones"],
   economia: ["economia-seed", "economia-ledger", "economia-shop", "negocios", "leaderboard"],
   minijuegos: ["minijuegos"],
+  retencion: ["retencion"],
+  backups: ["backups"],
 };
 
 const filterArg = process.argv.find((arg) => arg.startsWith("--filter="));
@@ -139,6 +150,16 @@ async function resetDb() {
   await prisma.$executeRawUnsafe(`DELETE FROM "EconomyTransaction";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "EconomyUser";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "EconomyConfig";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "GuildGiveawayEntry";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "GuildGiveaway";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "GuildDailyQuestCompletion";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "GuildDailyQuest";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "AchievementUnlock";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "Achievement";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "GuildSeasonalEvent";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "GuildBackupAsset";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "GuildBackupSchedule";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "GuildBackup";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "AuditLog";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "Guild";`);
 }
@@ -155,6 +176,7 @@ function makeRole(id: string, name: string, opts: any = {}) {
     managed: opts.managed ?? false,
     color: opts.color ?? 0,
     hoist: false,
+    permissions: { bitfield: 0n },
   };
   roles.set(id, role);
   return role;
@@ -310,6 +332,11 @@ function makeTextChannel(id: string, name: string, opts: any = {}) {
       sent.push({ payload, message: msg });
       return msg;
     },
+    createWebhook: async () => ({
+      send: async (payload: any) => {
+        channel.sent.push({ webhook: true, payload });
+      },
+    }),
     setParent: async (parentId: string, _opts?: any) => {
       channel.parentId = parentId;
       return channel;
@@ -372,6 +399,13 @@ guildRef = {
     everyone: roles.get("role-everyone"),
     cache: roles,
     fetch: async () => roles,
+    create: async (opts: any) => {
+      const role = makeRole(nextId("role"), opts.name, {
+        position: opts.position ?? 0,
+        color: opts.color ?? 0,
+      });
+      return role;
+    },
   },
   members: {
     me: botMember,
@@ -388,6 +422,60 @@ guildRef = {
       return ch;
     },
   },
+  setName: async () => undefined,
+  setIcon: async () => undefined,
+};
+
+const targetRoles = new Map<any, any>();
+const targetChannels = new Map<string, any>();
+function makeTargetRole(id: string, name: string) {
+  const role: any = { id, name, color: 0, hoist: false, mentionable: false, permissions: "0" };
+  targetRoles.set(id, role);
+  return role;
+}
+function makeTargetChannel(id: string, name: string, type: number) {
+  const channel: any = {
+    id,
+    name,
+    type,
+    parentId: null,
+    guild: targetGuildRef,
+    isTextBased: () => true,
+    permissionOverwrites: { set: async () => undefined },
+    createWebhook: async () => ({
+      send: async () => undefined,
+    }),
+  };
+  targetChannels.set(id, channel);
+  return channel;
+}
+const targetGuildRef: any = {
+  id: "g-sim-target-001",
+  name: "Guild Destino",
+  roles: {
+    everyone: makeTargetRole("t-everyone", "@everyone"),
+    cache: targetRoles,
+    fetch: async () => targetRoles,
+    create: async (opts: any) => {
+      const role = makeTargetRole(nextId("trole"), opts.name);
+      role.color = opts.color ?? 0;
+      role.hoist = opts.hoist ?? false;
+      role.mentionable = opts.mentionable ?? false;
+      role.permissions = String(opts.permissions ?? "0");
+      return role;
+    },
+  },
+  channels: {
+    cache: targetChannels,
+    fetch: async () => targetChannels,
+    create: async (opts: any) => {
+      const channel = makeTargetChannel(nextId("tch"), opts.name, opts.type ?? 0);
+      channel.parentId = opts.parent ?? null;
+      return channel;
+    },
+  },
+  setName: async () => undefined,
+  setIcon: async () => undefined,
 };
 
 botMember.guild = guildRef;
@@ -1750,6 +1838,136 @@ async function secLeaderboard() {
   check("top semanal con actividad", topWeekly.length > 0, JSON.stringify(topWeekly));
 }
 
+async function secRetencion() {
+  console.log("=== RETENCION: LOGROS, MISIONES, SORTEOS ===");
+  await achievementService.seed(GUILD_ID);
+  const reseeded = await achievementService.seed(GUILD_ID);
+  check("logros siembra idempotente", reseeded.created === 0, `got ${reseeded.created}`);
+  const catalog = await achievementService.list(GUILD_ID);
+  check("catalogo logros 10", catalog.length === 10, `got ${catalog.length}`);
+
+  const quests = await dailyQuestService.ensureToday(GUILD_ID);
+  check("misiones de hoy 5", quests.length === 5, `got ${quests.length}`);
+  const questsAgain = await dailyQuestService.ensureToday(GUILD_ID);
+  check("misiones idempotente", questsAgain.length === 5, `got ${questsAgain.length}`);
+
+  const now = new Date();
+  const dayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  await prisma.memberActivityDay.upsert({
+    where: { guildId_userId_dayKey: { guildId: GUILD_ID, userId: OPENER_ID, dayKey } },
+    create: { guildId: GUILD_ID, userId: OPENER_ID, dayKey, messageCount: 40 },
+    update: { messageCount: 40 },
+  });
+  await prisma.memberStats.upsert({
+    where: { guildId_userId: { guildId: GUILD_ID, userId: OPENER_ID } },
+    create: { guildId: GUILD_ID, userId: OPENER_ID, totalMessages: 100, longestStreak: 7 },
+    update: { totalMessages: 100, longestStreak: 7 },
+  });
+  const messagesQuest = quests.find((q) => q.type === "MESSAGES");
+  const claim = await dailyQuestService.claim(GUILD_ID, OPENER_ID, messagesQuest!.id);
+  check("reclamar mision MESSAGES", claim.ok === true, claim.message);
+  const questReward = await prisma.economyTransaction.findFirst({
+    where: { guildId: GUILD_ID, userId: OPENER_ID, type: "QUEST_REWARD" },
+  });
+  check("ledger QUEST_REWARD", Boolean(questReward), JSON.stringify(questReward));
+  const claimAgain = await dailyQuestService.claim(GUILD_ID, OPENER_ID, messagesQuest!.id);
+  check("mision doble rechazada", claimAgain.ok === false, claimAgain.message);
+
+  const unlocks = await achievementService.checkUnlocks(GUILD_ID, OPENER_ID);
+  check("logros desbloqueados", unlocks.length >= 2, `got ${unlocks.length}`);
+  const unlocksAgain = await achievementService.checkUnlocks(GUILD_ID, OPENER_ID);
+  check("logros sin duplicados", unlocksAgain.length === 0, `got ${unlocksAgain.length}`);
+  const achievementReward = await prisma.economyTransaction.findFirst({
+    where: { guildId: GUILD_ID, userId: OPENER_ID, type: "ACHIEVEMENT_REWARD" },
+  });
+  check("ledger ACHIEVEMENT_REWARD", Boolean(achievementReward), JSON.stringify(achievementReward));
+
+  const created = await giveawayService.create(GUILD_ID, {
+    channelId: panelChannel.id,
+    prizeType: "COINS",
+    prizeValue: 100,
+    winners: 1,
+    durationMs: 60_000,
+  });
+  check("sorteo creado", created.ok === true, JSON.stringify(created));
+  const row = created.giveaway;
+  const rowStored = row ? await prisma.guildGiveaway.findUnique({ where: { id: row.id } }) : null;
+  check("sorteo publicado (messageId)", Boolean(rowStored?.messageId), JSON.stringify(rowStored));
+  const join1 = await giveawayService.join(GUILD_ID, row!.id, OPENER_ID);
+  const join2 = await giveawayService.join(GUILD_ID, row!.id, ADMIN_ID);
+  check("participantes suman", join1.ok && join2.ok, JSON.stringify({ join1, join2 }));
+  await prisma.guildGiveaway.update({
+    where: { id: row!.id },
+    data: { endsAt: new Date(Date.now() - 1000) },
+  });
+  const sweep = await giveawayService.sweep();
+  check("sweep sorteo", sweep.drawn === 1, JSON.stringify(sweep));
+  const after = await prisma.guildGiveaway.findUnique({ where: { id: row!.id } });
+  check("sorteo DRAWN", after?.status === "DRAWN", JSON.stringify(after));
+  const prizeTx = await prisma.economyTransaction.findFirst({
+    where: { guildId: GUILD_ID, type: "GIVEAWAY_PRIZE" },
+  });
+  check("ledger GIVEAWAY_PRIZE", Boolean(prizeTx), JSON.stringify(prizeTx));
+  const giveawayList = await giveawayService.list(GUILD_ID);
+  check("historial sorteos", giveawayList.length >= 1, `got ${giveawayList.length}`);
+}
+
+async function secBackups() {
+  console.log("=== BACKUPS: CAPTURA, RESTORE, CLONADO ===");
+  const capConfig = await backupService.capture(guildRef, {
+    components: ["config"],
+    label: "sim-config",
+  });
+  check("captura config ok", capConfig.ok === true, JSON.stringify(capConfig));
+  const rowConfig = await prisma.guildBackup.findUnique({
+    where: { id: capConfig.backupId! },
+  });
+  check(
+    "backup guarda structureJson",
+    Boolean(rowConfig?.structureJson && rowConfig.structureJson.includes("guild")),
+    rowConfig?.structureJson?.slice(0, 100),
+  );
+
+  const capFull = await backupService.capture(guildRef, {
+    components: ["roles", "channels", "perms", "config"],
+    label: "sim-full",
+    includeMessages: true,
+  });
+  check("captura completa ok", capFull.ok === true, JSON.stringify(capFull));
+  const rowFull = await prisma.guildBackup.findUnique({
+    where: { id: capFull.backupId! },
+    include: { assets: true },
+  });
+  const parsed = JSON.parse(rowFull?.structureJson ?? "{}");
+  check("snapshot roles", Array.isArray(parsed.roles) && parsed.roles.length >= 3, `got ${parsed.roles?.length}`);
+  check("snapshot canales", Array.isArray(parsed.channels) && parsed.channels.length >= 4, `got ${parsed.channels?.length}`);
+  check("includeMessages marcado", rowFull?.includeMessages === true, String(rowFull?.includeMessages));
+
+  const schedule = await backupService.createSchedule(GUILD_ID, {
+    cron: "0 6 * * *",
+    components: ["roles", "channels", "config"],
+    keepLast: 3,
+  });
+  check("schedule creado", schedule.ok === true, JSON.stringify(schedule));
+  const schedules = await backupService.listSchedules(GUILD_ID);
+  check("schedule listado", schedules.length === 1, `got ${schedules.length}`);
+  check("isCronDue matchea", isCronDue("0 6 * * *", new Date(2026, 0, 15, 6, 0)) === true);
+  const runSchedule = await backupScheduleService.runSchedule(GUILD_ID, schedule.id!);
+  check("run schedule ok", runSchedule.ok === true, JSON.stringify(runSchedule));
+
+  const restore = await backupService.restore(guildRef, rowFull!);
+  check("restore ok", restore.ok === true, JSON.stringify(restore));
+  check("restore roles creados", (restore.createdRoles ?? 0) >= 3, `got ${restore.createdRoles}`);
+  check("restore canales creados", (restore.createdChannels ?? 0) >= 1, `got ${restore.createdChannels}`);
+  check("restore mensajes > 0", (restore.messagesRestored ?? 0) > 0, `got ${restore.messagesRestored}`);
+
+  const clone = await backupService.cloneToGuild(rowFull!, targetGuildRef);
+  check("clonado ok", clone.ok === true, JSON.stringify(clone));
+  check("clonado roles", (clone.createdRoles ?? 0) >= 3, `got ${clone.createdRoles}`);
+  check("clonado canales", (clone.createdChannels ?? 0) >= 1, `got ${clone.createdChannels}`);
+  check("clonado renombrado", clone.renamed === true, String(clone.renamed));
+}
+
 async function main() {
   const startedAt = Date.now();
   const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -1796,6 +2014,8 @@ async function main() {
   if (section("minijuegos")) await secMinijuegos();
   if (section("negocios")) await secNegocios();
   if (section("leaderboard")) await secLeaderboard();
+  if (section("retencion")) await secRetencion();
+  if (section("backups")) await secBackups();
 
   const totalPass = Object.values(sections).reduce(
     (acc, current) => acc + current.pass,

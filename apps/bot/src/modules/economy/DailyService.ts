@@ -1,4 +1,5 @@
 import { prisma } from "@central-dev/db";
+import { config } from "../../env.js";
 import type { EconomyService } from "./EconomyService.js";
 
 function startOfDay(date: Date): Date {
@@ -57,6 +58,7 @@ export class DailyService {
         "DAILY",
         { streak },
       );
+      await this.checkAchievements(guildId, userId);
       return {
         ok: true,
         message: `Daily reclamado: +${reward} ${config.currencyName}.`,
@@ -73,5 +75,13 @@ export class DailyService {
         .catch(() => undefined);
       throw err;
     }
+  }
+
+  private async checkAchievements(guildId: string, userId: string): Promise<void> {
+    if (!config.retentionEnabled) {
+      return;
+    }
+    const { achievementService } = await import("../../services.js");
+    await achievementService.checkUnlocks(guildId, userId).catch(() => undefined);
   }
 }

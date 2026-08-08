@@ -15,6 +15,7 @@
     "./suggestions": "./dist/suggestions.js",
     "./activity": "./dist/activity.js",
     "./economy": "./dist/economy.js",
+    "./retention": "./dist/retention.js",
     "./clientStore": "./dist/clientStore.js",
     "./devLog": "./dist/devLog.js",
     "./guildResources": "./dist/guildResources.js"
