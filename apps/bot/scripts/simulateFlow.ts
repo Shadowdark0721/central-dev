@@ -274,6 +274,12 @@ function makeMessage(
     embeds: payload?.embeds ?? [],
     components: payload?.components ?? [],
     attachments,
+    stickers: new Map(),
+    mentions: {
+      users: new Map(),
+      roles: new Map(),
+      channels: new Map(),
+    },
     author: author ?? {
       id: BOT_ID,
       displayName: "Central Dev",
@@ -354,8 +360,9 @@ function pushUserMessage(
   member: any,
   content: string,
   attachments: { name: string; url: string }[] = [],
+  extras: any = {},
 ) {
-  const payload = { content, embeds: [] };
+  const payload = { content, embeds: extras.embeds ?? [] };
   const msg = makeMessage(channel, payload, {
     id: member.id,
     displayName: member.displayName,
@@ -364,6 +371,12 @@ function pushUserMessage(
   });
   for (const att of attachments) {
     msg.attachments.set(att.name, att);
+  }
+  for (const sticker of extras.stickers ?? []) {
+    msg.stickers.set(sticker.id, sticker);
+  }
+  if (extras.mentions) {
+    msg.mentions = extras.mentions;
   }
   channel.messages._push(msg);
   return msg;
@@ -788,6 +801,41 @@ async function secTranscripcion() {
     { name: "logs.txt", url: "https://cdn.example/logs.txt" },
   ]);
   pushUserMessage(t2Channel, adminMember, "Revisando tu caso...");
+  pushUserMessage(
+    t2Channel,
+    openerMember,
+    "Avise a <@u-admin-001> con el emoji <:sim:123456789012345678>",
+    [],
+    {
+      mentions: {
+        users: new Map([
+          [
+            "u-admin-001",
+            { displayName: "Admin User", username: "Admin User", partial: false },
+          ],
+        ]),
+        roles: new Map(),
+        channels: new Map(),
+      },
+      stickers: [
+        {
+          id: "st-1",
+          name: "Wave",
+          url: "https://cdn.example/wave.png",
+          format: 1,
+        },
+      ],
+      embeds: [
+        {
+          title: "Cuidado con los spoilers",
+          description: "Mira el gif",
+          color: 0x5865f2,
+          fields: [{ name: "Campo", value: "Valor", inline: true }],
+          image: { url: "https://cdn.example/gif.gif" },
+        },
+      ],
+    },
+  );
   const storedCount = await transcriptService.fetchAndStoreMessages(
     t2Channel,
     t2!.id,
@@ -809,6 +857,32 @@ async function secTranscripcion() {
         (m.attachmentUrls as any[]).some((a) => a.name === "logs.txt"),
     ),
   );
+  check(
+    "mencion resuelta a nombre real",
+    userMsgs.some((m) => m.content.includes("@Admin User")),
+  );
+  check(
+    "emoji custom conservado en content",
+    userMsgs.some((m) => m.content.includes("<:sim:123456789012345678>")),
+  );
+  check(
+    "sticker guardado",
+    userMsgs.some(
+      (m) =>
+        Array.isArray(m.stickerUrls) &&
+        (m.stickerUrls as any[]).some((s: any) => s.id === "st-1"),
+    ),
+  );
+  check(
+    "embeds guardados",
+    userMsgs.some(
+      (m) =>
+        Array.isArray(m.embedsJson) &&
+        (m.embedsJson as any[]).some(
+          (e: any) => e.title === "Cuidado con los spoilers",
+        ),
+    ),
+  );
   const html = buildTranscriptHtml(
     { number: t2!.number, openerId: OPENER_ID, reason: reason.label },
     storedMsgs.map((m) => ({
@@ -817,11 +891,20 @@ async function secTranscripcion() {
       authorAvatarUrl: m.authorAvatarUrl,
       content: m.content,
       attachmentUrls: m.attachmentUrls as any,
+      stickerUrls: m.stickerUrls as any,
+      embeds: m.embedsJson as any,
       sentAt: m.sentAt,
     })),
   );
   check("html con adjunto", html.includes("logs.txt"));
   check("html con avatar", html.includes("cdn.example/av_"));
+  check(
+    "html con emoji como imagen",
+    html.includes("emojis/123456789012345678.png"),
+  );
+  check("html con sticker", html.includes("cdn.example/wave.png"));
+  check("html con embed", html.includes("Cuidado con los spoilers"));
+  check("html con gif del embed", html.includes("cdn.example/gif.gif"));
   const txt = buildTranscriptTxt(
     { number: t2!.number, openerId: OPENER_ID, reason: reason.label },
     storedMsgs.map((m) => ({
@@ -829,10 +912,15 @@ async function secTranscripcion() {
       authorName: m.authorName,
       content: m.content,
       attachmentUrls: m.attachmentUrls as any,
+      stickerUrls: m.stickerUrls as any,
+      embeds: m.embedsJson as any,
       sentAt: m.sentAt,
     })),
   );
   check("txt con adjunto", txt.includes("[Adjunto] logs.txt"));
+  check("txt con emoji en texto", txt.includes(":sim:"));
+  check("txt con sticker", txt.includes("[Sticker] Wave"));
+  check("txt con embed", txt.includes("[Embed] Cuidado con los spoilers"));
 }
 
 async function secClaim() {
@@ -878,6 +966,12 @@ async function secClose() {
     filesSent.some(
       (f: any) =>
         f.name === `ticket-soporte-general-${t2!.number}.txt`,
+    ),
+  );
+  check(
+    "boton de link a la transcripcion web",
+    transcriptChannel.sent.some((s: any) =>
+      JSON.stringify(s.payload.components ?? []).includes(`/t/${t2!.id}`),
     ),
   );
   const htmlFromFile = filesSent.find(

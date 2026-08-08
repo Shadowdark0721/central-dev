@@ -11,6 +11,47 @@ import { apiConfig } from "../env.js";
 import { discordApi } from "../services/discord.js";
 import { setDiscordAccessToken } from "../services/discordTokenStore.js";
 import { requireAuth } from "../plugins/auth.js";
+import {
+  getGuildAdminRoleIds,
+  memberHasAnyRole,
+} from "../services/guildAdminAccess.js";
+
+async function findRoleAdminGuilds(
+  userId: string,
+  guilds: Array<{ id: string }>,
+  botGuildIds: Set<string>,
+): Promise<string[]> {
+  const candidates = guilds.filter(
+    (guild) => botGuildIds.size === 0 || botGuildIds.has(guild.id),
+  );
+  if (candidates.length === 0) {
+    return [];
+  }
+  const matched: string[] = [];
+  for (const guild of candidates) {
+    const roleIds = await getGuildAdminRoleIds(guild.id);
+    if (roleIds.length === 0) {
+      continue;
+    }
+    const holds = await memberHasAnyRole(userId, guild.id, roleIds);
+    if (holds) {
+      matched.push(guild.id);
+    }
+  }
+  return matched;
+}
+
+function parseNext(raw: unknown): string {
+  const value = typeof raw === "string" ? raw : "/";
+  if (
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    /^\/[A-Za-z0-9/_.\-?&=]*$/.test(value)
+  ) {
+    return value;
+  }
+  return "/";
+}
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.get("/auth/discord", async (request, reply) => {
@@ -32,6 +73,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         .send({ error: "PUBLIC_URL invalida para este entorno" });
     }
     const state = randomBytes(16).toString("hex");
+    const next = parseNext((request.query as { next?: string }).next);
     const url = new URL("https://discord.com/oauth2/authorize");
     url.searchParams.set("client_id", apiConfig.clientId);
     url.searchParams.set("response_type", "code");
@@ -44,7 +86,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       "identify guilds applications.commands.permissions.update",
     );
     url.searchParams.set("state", state);
-    reply.setCookie("oauth_state", state, {
+    reply.setCookie("oauth_state", JSON.stringify({ state, next }), {
       httpOnly: true,
       sameSite: "lax",
       path: "/",
@@ -59,8 +101,20 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     if (!code) {
       return reply.code(400).send({ error: "Falta el codigo de autorizacion" });
     }
-    if (!state || state !== request.cookies?.oauth_state) {
-      return reply.code(400).send({ error: "Estado de OAuth invalido" });
+    let nextPath = "/";
+    try {
+      const parsed = JSON.parse(request.cookies?.oauth_state ?? "null") as {
+        state?: string;
+        next?: string;
+      } | null;
+      if (!parsed || !state || state !== parsed.state) {
+        return reply.code(400).send({ error: "Estado de OAuth invalido" });
+      }
+      nextPath = parsed.next ?? "/";
+    } catch {
+      if (!state || state !== request.cookies?.oauth_state) {
+        return reply.code(400).send({ error: "Estado de OAuth invalido" });
+      }
     }
 
     const tokenData = await discordApi.exchangeCode(
@@ -68,15 +122,6 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       `${apiConfig.publicUrl}/api/auth/discord/callback`,
     );
     const me = await discordApi.getMe(tokenData.access_token);
-    if (!OWNER_DISCORD_USER_IDS.includes(me.id)) {
-      request.log.warn(
-        { userId: me.id, username: me.username },
-        "Login denegado: no es el dueno del bot",
-      );
-      reply.clearCookie("oauth_state", { path: "/" });
-      return reply.redirect(`${apiConfig.publicUrl}/login?error=denied`);
-    }
-    setDiscordAccessToken(me.id, tokenData.access_token, tokenData.expires_in);
     const guilds = await discordApi.getMyGuilds(tokenData.access_token);
 
     let botGuilds: Awaited<
@@ -115,6 +160,24 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         botCanManage: botCanManage.has(guild.id),
       }));
 
+    const isOwner = OWNER_DISCORD_USER_IDS.includes(me.id);
+    if (!isOwner && manageable.length === 0) {
+      const roleAdminGuilds = await findRoleAdminGuilds(
+        me.id,
+        guilds,
+        botGuildIds,
+      );
+      if (roleAdminGuilds.length === 0) {
+        request.log.warn(
+          { userId: me.id, username: me.username },
+          "Login denegado: no es dueno ni admin de ningun servidor",
+        );
+        reply.clearCookie("oauth_state", { path: "/" });
+        return reply.redirect(`${apiConfig.publicUrl}/login?error=denied`);
+      }
+    }
+    setDiscordAccessToken(me.id, tokenData.access_token, tokenData.expires_in);
+
     await prisma.dashboardUser.upsert({
       where: { discordId: me.id },
       update: {
@@ -147,7 +210,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       maxAge: 3600,
       secure: apiConfig.isProd,
     });
-    return reply.redirect(`${apiConfig.publicUrl}/`);
+    return reply.redirect(`${apiConfig.publicUrl}${nextPath}`);
   });
 
   app.get(

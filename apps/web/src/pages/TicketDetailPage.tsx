@@ -4,9 +4,9 @@ import type { TicketDetailDTO } from "@central-dev/shared";
 import { api } from "../lib/api-client";
 import { Spinner } from "../components/Spinner";
 import { StatusBadge } from "../components/StatusBadge";
-import { Avatar } from "../components/Avatar";
 import { DiscordUser } from "../components/DiscordUser";
 import { EmptyState } from "../components/EmptyState";
+import { TranscriptTimeline } from "../components/TranscriptTimeline";
 import { useToast } from "../lib/toast";
 
 export function TicketDetailPage() {
@@ -103,45 +103,7 @@ export function TicketDetailPage() {
             description="Cuando lleguen mensajes, apareceran aqui."
           />
         ) : (
-          <div className="timeline">
-            {ticket.messages.map((message) => (
-              <div key={message.id} className="timeline__item">
-                <div className="timeline__avatar">
-                  <Avatar
-                    src={message.authorAvatarUrl}
-                    name={message.authorName ?? message.authorId}
-                    size="sm"
-                  />
-                </div>
-                <div className="timeline__body liquid-glass liquid-glass--before">
-                  <div className="timeline__head">
-                    <span className="timeline__author">
-                      {message.authorName ?? message.authorId}
-                    </span>
-                    <span className="text-mono" style={{ color: "var(--text-faint)" }}>
-                      {new Date(message.sentAt).toLocaleString("es")}
-                    </span>
-                  </div>
-                  <div className="timeline__content">{message.content}</div>
-                  {message.attachmentUrls && message.attachmentUrls.length > 0 && (
-                    <div className="app-row" style={{ flexWrap: "wrap" }}>
-                      {message.attachmentUrls.map((attachment) => (
-                        <a
-                          key={attachment.url}
-                          href={attachment.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="timeline__attach"
-                        >
-                          {attachment.name}
-                        </a>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+          <TranscriptTimeline messages={ticket.messages} />
         )}
       </div>
     </div>

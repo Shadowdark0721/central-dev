@@ -1,4 +1,8 @@
 import type { GuildChannelStyle } from "./channelStyle.js";
+import type {
+  TranscriptEmbedInput,
+  TranscriptStickerInput,
+} from "./transcript.js";
 
 export type TicketStatusValue = "OPEN" | "CLAIMED" | "CLOSED";
 
@@ -261,6 +265,8 @@ export interface TicketMessageDTO {
   authorAvatarUrl: string | null;
   content: string;
   attachmentUrls: TranscriptAttachmentDTO[] | null;
+  stickerUrls: TranscriptStickerInput[] | null;
+  embeds: TranscriptEmbedInput[] | null;
   sentAt: string;
 }
 

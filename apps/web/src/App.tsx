@@ -10,6 +10,7 @@ import { DashboardLayout } from "./components/DashboardLayout";
 import { HomePage } from "./pages/HomePage";
 import { TicketsPage } from "./pages/TicketsPage";
 import { TicketDetailPage } from "./pages/TicketDetailPage";
+import { PublicTranscriptPage } from "./pages/PublicTranscriptPage";
 import { ConfigPage } from "./pages/ConfigPage";
 import { TranscriptsPage } from "./pages/TranscriptsPage";
 import { AutorolesPage } from "./pages/AutorolesPage";
@@ -82,6 +83,7 @@ export default function App() {
           path="/login"
           element={user ? <Navigate to="/" replace /> : <LoginPage />}
         />
+        <Route path="/t/:ticketId" element={<PublicTranscriptPage />} />
         <Route
           path="/"
           element={user ? <GuildsPage user={user} /> : <Navigate to="/login" replace />}

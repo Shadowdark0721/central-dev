@@ -26,4 +26,5 @@ export const config = {
   economyEnabled: (process.env.ECONOMY_ENABLED ?? "true") === "true",
   retentionEnabled: (process.env.RETENTION_ENABLED ?? "true") === "true",
   backupsEnabled: (process.env.BACKUPS_ENABLED ?? "true") === "true",
+  publicUrl: process.env.PUBLIC_URL ?? "",
 };

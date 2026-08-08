@@ -1279,6 +1279,32 @@
 .timeline__attach { color: var(--accent); font-size: 12px; text-decoration: none; }
 .timeline__attach:hover { text-decoration: underline; }
 
+.msg-link { color: var(--accent); text-decoration: none; }
+.msg-link:hover { text-decoration: underline; }
+.msg-emoji { width: 20px; height: 20px; vertical-align: -4px; }
+.msg-stickers { display: flex; flex-wrap: wrap; gap: 8px; }
+.msg-sticker { width: 120px; height: 120px; object-fit: contain; background: rgba(255, 255, 255, 0.04); border-radius: 10px; padding: 4px; }
+.msg-att-img-wrap { border-radius: var(--r-md); overflow: hidden; border: 1px solid var(--border-hair); }
+.msg-att-img { display: block; max-width: 280px; max-height: 220px; object-fit: cover; }
+.msg-embeds { display: flex; flex-direction: column; gap: 8px; }
+.msg-embed { background: rgba(255, 255, 255, 0.04); border-left: 4px solid var(--accent); border-radius: var(--r-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.msg-embed__top { display: flex; gap: 12px; }
+.msg-embed__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.msg-embed__author { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-primary); }
+.msg-embed__author-icon { width: 18px; height: 18px; border-radius: 50%; }
+.msg-embed__title { font-size: 13px; font-weight: 700; color: var(--text-primary); text-decoration: none; }
+.msg-embed__title:hover { text-decoration: underline; }
+.msg-embed__description { font-size: 12px; color: var(--text-secondary); white-space: pre-wrap; word-break: break-word; }
+.msg-embed__description .msg-emoji { width: 16px; height: 16px; vertical-align: -3px; }
+.msg-embed__fields { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.msg-embed__field { display: flex; flex-direction: column; gap: 1px; min-width: 110px; }
+.msg-embed__field--inline { flex: 1 1 32%; }
+.msg-embed__field-name { font-size: 11px; font-weight: 700; color: var(--text-primary); }
+.msg-embed__field-value { font-size: 11px; color: var(--text-secondary); white-space: pre-wrap; word-break: break-word; }
+.msg-embed__footer { font-size: 10px; color: var(--text-faint); }
+.msg-embed__thumb { width: 56px; height: 56px; object-fit: cover; border-radius: var(--r-sm); flex: none; }
+.msg-embed__media { max-width: 100%; max-height: 300px; object-fit: contain; border-radius: var(--r-md); }
+
 .discord-user {
   display: flex;
   align-items: center;

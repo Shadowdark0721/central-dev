@@ -1,6 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { prisma } from "@central-dev/db";
-import type { TicketStatusValue } from "@central-dev/shared";
+import {
+  normalizeTranscriptAttachments,
+  normalizeTranscriptEmbeds,
+  normalizeTranscriptStickers,
+  type TicketStatusValue,
+} from "@central-dev/shared";
 import { requireGuildAdmin } from "../plugins/auth.js";
 
 const STATUSES: TicketStatusValue[] = ["OPEN", "CLAIMED", "CLOSED"];
@@ -143,10 +148,21 @@ export async function ticketRoutes(app: FastifyInstance): Promise<void> {
       if (!ticket) {
         return reply.code(404).send({ error: "Ticket no encontrado" });
       }
-      const messages = await prisma.ticketMessage.findMany({
+      const stored = await prisma.ticketMessage.findMany({
         where: { ticketId },
         orderBy: { sentAt: "asc" },
       });
+      const messages = stored.map((message) => ({
+        id: message.id,
+        authorId: message.authorId,
+        authorName: message.authorName,
+        authorAvatarUrl: message.authorAvatarUrl,
+        content: message.content,
+        attachmentUrls: normalizeTranscriptAttachments(message.attachmentUrls),
+        stickerUrls: normalizeTranscriptStickers(message.stickerUrls),
+        embeds: normalizeTranscriptEmbeds(message.embedsJson),
+        sentAt: message.sentAt.toISOString(),
+      }));
       const [enriched] = await withOpenerProfiles([ticket]);
       return { ...enriched, messages };
     },

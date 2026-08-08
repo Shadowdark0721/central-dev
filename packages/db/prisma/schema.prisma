@@ -240,6 +240,8 @@ model TicketMessage {
   authorAvatarUrl String?
   content         String
   attachmentUrls  Json?
+  stickerUrls     Json?
+  embedsJson      Json?
   sentAt          DateTime
   createdAt       DateTime @default(now())
 
