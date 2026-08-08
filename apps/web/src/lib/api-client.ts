@@ -428,12 +428,13 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
       items: [
         { id: "a-1", guildId, actorId: "111111111111111111", action: "CONFIG_UPDATED", targetType: "GUILD", targetId: guildId, details: { fields: ["suggestionChannelId", "suggestionReviewEnabled", "moderationEnabled", "activityWeeklyEnabled"] }, createdAt: new Date().toISOString() },
         { id: "a-2", guildId, actorId: "999999999999999999", action: "MOD_WARN", targetType: "USER", targetId: "222222222222222222", details: { reason: "Spam de invitaciones" }, createdAt: new Date(Date.now() - 3600_000).toISOString() },
-        { id: "a-3", guildId, actorId: "999999999999999999", action: "SUGGESTION_APPROVED", targetType: "SUGGESTION", targetId: "s-1", details: null, createdAt: new Date(Date.now() - 7200_000).toISOString() },
+        { id: "a-3", guildId, actorId: "999999999999999999", action: "SUGGESTION_APPROVED", targetType: "SUGGESTION", targetId: "s-1", details: { title: "Mas canales de voz", authorId: "111111111111111111", authorName: "Alice" }, createdAt: new Date(Date.now() - 7200_000).toISOString() },
+        { id: "a-7", guildId, actorId: "999999999999999999", action: "SUGGESTION_REJECTED", targetType: "SUGGESTION", targetId: "s-2", details: { title: "Bot de actividad", authorId: "222222222222222222", authorName: "Bob" }, createdAt: new Date(Date.now() - 5400_000).toISOString() },
         { id: "a-4", guildId, actorId: null, action: "ACTIVITY_ROLE_ASSIGNED", targetType: "USER", targetId: "555555555555555555", details: { roleId: "r-junior", type: "MESSAGES", threshold: 50 }, createdAt: new Date(Date.now() - 86400_000).toISOString() },
         { id: "a-5", guildId, actorId: "111111111111111111", action: "ACTIVITY_WEEKLY_ANNOUNCED", targetType: "GUILD", targetId: guildId, details: null, createdAt: new Date(Date.now() - 172800_000).toISOString() },
         { id: "a-6", guildId, actorId: null, action: "ROLE_AUTO_ASSIGN_ALL", targetType: "GUILD", targetId: guildId, details: { assigned: 12, bots: 3 }, createdAt: new Date(Date.now() - 259200_000).toISOString() },
       ],
-      total: 6,
+      total: 7,
       page: 1,
       pageSize: 20,
     };

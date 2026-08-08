@@ -197,6 +197,16 @@ function describeDetails(action: string, details: Record<string, unknown> | null
         details.channelAction === "created" ? "Canal de publicaciones creado." : details.channelAction === "moved" ? "Canal de publicaciones movido." : "Canal de publicaciones en su lugar.",
         details.messageAction === "created" ? "Mensaje del panel creado." : "Mensaje del panel actualizado.",
       ].join(" ");
+    case "SUGGESTION_APPROVED":
+    case "SUGGESTION_REJECTED":
+    case "SUGGESTION_PUBLISHED": {
+      const title = value("title");
+      if (!title) return null;
+      const author = value("authorName");
+      return author
+        ? `Sugerencia \u201c${title}\u201d de ${author}.`
+        : `Sugerencia \u201c${title}\u201d.`;
+    }
     case "TICKET_MEMBER_ADDED":
       return "Se agrego un miembro al ticket.";
     case "TICKET_MEMBER_REMOVED":
@@ -208,6 +218,13 @@ function describeDetails(action: string, details: Record<string, unknown> | null
     default:
       return null;
   }
+}
+
+function suggestionTarget(entry: AuditEntryDTO): string {
+  if (entry.targetType === "SUGGESTION" && entry.details?.title) {
+    return String(entry.details.title);
+  }
+  return entry.targetId ?? "";
 }
 
 function actionTone(action: string): string {
@@ -427,18 +444,20 @@ function AuditRow({ entry }: { entry: AuditEntryDTO }) {
                 El bot
               </span>
             )}
-            {targetLabel && entry.targetId && (
-              <span
-                className="text-meta"
-                style={{
-                  fontSize: 12,
-                  overflowWrap: "anywhere",
-                  wordBreak: "break-word",
-                }}
-              >
-                {targetLabel}: {entry.targetId}
-              </span>
-            )}
+            {targetLabel &&
+              entry.targetId &&
+              !(entry.targetType === "SUGGESTION" && entry.details?.title) && (
+                <span
+                  className="text-meta"
+                  style={{
+                    fontSize: 12,
+                    overflowWrap: "anywhere",
+                    wordBreak: "break-word",
+                  }}
+                >
+                  {targetLabel}: {suggestionTarget(entry)}
+                </span>
+              )}
           </div>
         </div>
       </div>

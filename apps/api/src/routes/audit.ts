@@ -32,18 +32,39 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
         }),
         prisma.auditLog.count({ where }),
       ]);
+      const suggestionIds = items
+        .filter(
+          (entry) =>
+            entry.targetType === "SUGGESTION" && entry.targetId,
+        )
+        .map((entry) => entry.targetId as string);
+      let suggestionTitles = new Map<string, string>();
+      if (suggestionIds.length > 0) {
+        const suggestions = await prisma.suggestion.findMany({
+          where: { id: { in: suggestionIds } },
+          select: { id: true, title: true },
+        });
+        suggestionTitles = new Map(
+          suggestions.map((suggestion) => [suggestion.id, suggestion.title]),
+        );
+      }
       return {
-        items: items.map((entry) => ({
-          id: entry.id,
-          guildId: entry.guildId,
-          actorId: entry.actorId,
-          action: entry.action,
-          targetType: entry.targetType,
-          targetId: entry.targetId,
-          details:
-            entry.details as Record<string, unknown> | null,
-          createdAt: entry.createdAt.toISOString(),
-        })),
+        items: items.map((entry) => {
+          const details = entry.details as Record<string, unknown> | null;
+          const title = suggestionTitles.get(entry.targetId ?? "");
+          return {
+            id: entry.id,
+            guildId: entry.guildId,
+            actorId: entry.actorId,
+            action: entry.action,
+            targetType: entry.targetType,
+            targetId: entry.targetId,
+            details: title
+              ? { ...(details ?? {}), title }
+              : details,
+            createdAt: entry.createdAt.toISOString(),
+          };
+        }),
         total,
         page,
         pageSize,

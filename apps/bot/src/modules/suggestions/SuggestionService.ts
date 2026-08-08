@@ -339,6 +339,11 @@ export class SuggestionService {
           action: "SUGGESTION_PUBLISHED",
           targetType: "SUGGESTION",
           targetId: suggestion.id,
+          details: {
+            title: suggestion.title,
+            authorId: suggestion.authorId,
+            authorName: suggestion.authorName,
+          },
         },
       })
       .catch(() => undefined);
@@ -521,6 +526,11 @@ export class SuggestionService {
             action: "SUGGESTION_REJECTED",
             targetType: "SUGGESTION",
             targetId: suggestion.id,
+            details: {
+              title: suggestion.title,
+              authorId: suggestion.authorId,
+              authorName: suggestion.authorName,
+            },
           },
         })
         .catch(() => undefined);
@@ -560,6 +570,11 @@ export class SuggestionService {
               : "SUGGESTION_REJECTED",
           targetType: "SUGGESTION",
           targetId: suggestion.id,
+          details: {
+            title: suggestion.title,
+            authorId: suggestion.authorId,
+            authorName: suggestion.authorName,
+          },
         },
       })
       .catch(() => undefined);
