@@ -104,8 +104,8 @@ export function StaffPage() {
               <div className="app-row" style={{ justifyContent: "space-between", gap: 12 }}>
                 <DiscordUser
                   userId={profile.staffId}
-                  name={null}
-                  avatarUrl={null}
+                  name={profile.userName}
+                  avatarUrl={profile.userAvatarUrl}
                   size="md"
                   monoId={false}
                 />

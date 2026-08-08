@@ -11,6 +11,10 @@ import {
   EMBED_COLOR,
 } from "@central-dev/shared";
 import { setChannelOverwrites, suggestionChannelOverwrites } from "../tickets/channelPermissions.js";
+import {
+  parseChannelStyle,
+  snapshotsToOverwrites,
+} from "../tickets/channelStyle.js";
 import { getClient } from "../../clientStore.js";
 import { config as envConfig } from "../../env.js";
 import { logger } from "../../logger.js";
@@ -682,17 +686,23 @@ export class ActivityService {
 
     let announceChannelId: string | undefined;
     await guild.channels.fetch().catch(() => undefined);
+    const guildRow = await prisma.guild
+      .findUnique({ where: { id: guildId } })
+      .catch(() => null);
+    const style = parseChannelStyle(guildRow?.channelStyle);
+    const announceName =
+      style?.activityAnnounceName ?? ACTIVITY_ANNOUNCE_CHANNEL_NAME;
     const existingAnnounce = guild.channels.cache.find(
       (channel) =>
         channel.type === ChannelType.GuildText &&
-        channel.name.toLowerCase() === ACTIVITY_ANNOUNCE_CHANNEL_NAME.toLowerCase(),
+        channel.name.toLowerCase() === announceName.toLowerCase(),
     );
     if (existingAnnounce) {
       announceChannelId = existingAnnounce.id;
     } else {
       const channel = await guild.channels
         .create({
-          name: ACTIVITY_ANNOUNCE_CHANNEL_NAME,
+          name: announceName,
           type: ChannelType.GuildText,
           reason: "Setup de actividad",
         })
@@ -701,8 +711,19 @@ export class ActivityService {
         announceChannelId = channel.id;
         await setChannelOverwrites(
           channel as GuildChannel,
-          suggestionChannelOverwrites(guild),
+          style?.activityAnnounceOverwrites?.length
+            ? snapshotsToOverwrites(style.activityAnnounceOverwrites)
+            : suggestionChannelOverwrites(guild),
         ).catch(() => undefined);
+        if (
+          style?.activityAnnounceTopic != null &&
+          "setTopic" in channel &&
+          typeof channel.setTopic === "function"
+        ) {
+          await channel
+            .setTopic(style.activityAnnounceTopic)
+            .catch(() => undefined);
+        }
       }
     }
     if (announceChannelId) {

@@ -195,6 +195,9 @@ function GeneralTab({ guildId }: { guildId: string }) {
           transcriptName: string;
           ticketNameTemplate: string | null;
           suggestionPanelName?: string;
+          suggestionName?: string;
+          logsName?: string;
+          activityAnnounceName?: string;
           capturedAt: string;
         };
       }>(`/api/guilds/${guildId}/channels/capture-style`);
@@ -206,7 +209,7 @@ function GeneralTab({ guildId }: { guildId: string }) {
       setConfig(updated);
       toast.success(
         "Estilo de canales guardado",
-        `Panel: #${result.style?.panelName ?? "?"}, transcripciones: #${result.style?.transcriptName ?? "?"}${result.style?.ticketNameTemplate ? `, tickets: ${result.style.ticketNameTemplate}` : " (abre un ticket y vuelve a capturar para el template)"}${result.style?.suggestionPanelName ? `, sugerencias: #${result.style.suggestionPanelName}` : ""}.`,
+        `Panel: #${result.style?.panelName ?? "?"}, transcripciones: #${result.style?.transcriptName ?? "?"}${result.style?.ticketNameTemplate ? `, tickets: ${result.style.ticketNameTemplate}` : " (abre un ticket y vuelve a capturar para el template)"}${result.style?.suggestionPanelName ? `, sugerencias: #${result.style.suggestionPanelName}` : ""}${result.style?.suggestionName ? ` / #${result.style.suggestionName}` : ""}${result.style?.logsName ? `, logs: #${result.style.logsName}` : ""}${result.style?.activityAnnounceName ? `, actividad: #${result.style.activityAnnounceName}` : ""}.`,
       );
     } catch (err) {
       toast.error("No se pudo guardar el estilo", String((err as Error).message));
@@ -343,6 +346,15 @@ function GeneralTab({ guildId }: { guildId: string }) {
           {config.channelStyle.transcriptName} / {config.channelStyle.categoryName}
           {config.channelStyle.ticketNameTemplate
             ? ` / tickets ${config.channelStyle.ticketNameTemplate}`
+            : ""}
+          {config.channelStyle.suggestionPanelName
+            ? ` / sugerencias #${config.channelStyle.suggestionPanelName}`
+            : ""}
+          {config.channelStyle.logsName
+            ? ` / logs #${config.channelStyle.logsName}`
+            : ""}
+          {config.channelStyle.activityAnnounceName
+            ? ` / actividad #${config.channelStyle.activityAnnounceName}`
             : ""}{" "}
           ({new Date(config.channelStyle.capturedAt).toLocaleString()})
         </p>

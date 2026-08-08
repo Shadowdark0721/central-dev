@@ -1,6 +1,8 @@
 import { prisma } from "@central-dev/db";
 import {
+  ACTIVITY_ANNOUNCE_CHANNEL_NAME,
   inferTicketNameTemplate,
+  MODERATION_LOGS_CHANNEL_NAME,
   PANEL_CHANNEL_NAME,
   SUGGESTIONS_CHANNEL_NAME,
   SUGGESTIONS_PANEL_CHANNEL_NAME,
@@ -230,6 +232,30 @@ export async function captureChannelStyle(
         : null
       : null;
 
+  const logs =
+    (guildRow.moderationLogChannelId
+      ? await guild.channels
+          .fetch(guildRow.moderationLogChannelId)
+          .catch(() => null)
+      : null) ??
+    guild.channels.cache.find(
+      (channel) =>
+        channel.type === ChannelType.GuildText &&
+        channel.name.toLowerCase() === MODERATION_LOGS_CHANNEL_NAME.toLowerCase(),
+    );
+  const activityAnnounce =
+    (guildRow.activityAnnounceChannelId
+      ? await guild.channels
+          .fetch(guildRow.activityAnnounceChannelId)
+          .catch(() => null)
+      : null) ??
+    guild.channels.cache.find(
+      (channel) =>
+        channel.type === ChannelType.GuildText &&
+        channel.name.toLowerCase() ===
+          ACTIVITY_ANNOUNCE_CHANNEL_NAME.toLowerCase(),
+    );
+
   const style: GuildChannelStyle = {
     categoryName: category.name,
     panelName: panel.name,
@@ -269,6 +295,22 @@ export async function captureChannelStyle(
           ),
         }
       : {}),
+    ...(logs && logs.type === ChannelType.GuildText
+      ? {
+          logsName: logs.name,
+          logsTopic: logs.topic,
+          logsOverwrites: snapshotOverwrites(logs as GuildChannel),
+        }
+      : {}),
+    ...(activityAnnounce && activityAnnounce.type === ChannelType.GuildText
+      ? {
+          activityAnnounceName: activityAnnounce.name,
+          activityAnnounceTopic: activityAnnounce.topic,
+          activityAnnounceOverwrites: snapshotOverwrites(
+            activityAnnounce as GuildChannel,
+          ),
+        }
+      : {}),
     capturedAt: new Date().toISOString(),
   };
 
@@ -279,6 +321,12 @@ export async function captureChannelStyle(
       panelChannelId: panel.id,
       ticketCategoryId: category.id,
       transcriptChannelId: transcript.id,
+      ...(logs && logs.type === ChannelType.GuildText
+        ? { moderationLogChannelId: logs.id }
+        : {}),
+      ...(activityAnnounce && activityAnnounce.type === ChannelType.GuildText
+        ? { activityAnnounceChannelId: activityAnnounce.id }
+        : {}),
     },
   });
 

@@ -69,6 +69,7 @@ export class SetupService {
       const panelDisplayName = style?.panelName ?? PANEL_CHANNEL_NAME;
       const transcriptDisplayName =
         style?.transcriptName ?? TRANSCRIPTS_CHANNEL_NAME;
+      const logsDisplayName = style?.logsName ?? MODERATION_LOGS_CHANNEL_NAME;
 
       const categoryName = categoryDisplayName.toLowerCase();
       const existingCategory = guild.channels.cache.find(
@@ -103,7 +104,7 @@ export class SetupService {
       );
       const logs = await this.ensureTextChannelInCategory(
         guild,
-        MODERATION_LOGS_CHANNEL_NAME,
+        logsDisplayName,
         category.id,
       );
       const panelChannel = panel.channel;
@@ -123,7 +124,9 @@ export class SetupService {
       );
       await setChannelOverwrites(
         logs.channel,
-        transcriptOverwrites(guild, accessRoleIds),
+        style?.logsOverwrites?.length
+          ? snapshotsToOverwrites(style.logsOverwrites)
+          : transcriptOverwrites(guild, accessRoleIds),
       );
 
       if (
@@ -141,6 +144,13 @@ export class SetupService {
         await transcriptChannel
           .setTopic(style.transcriptTopic)
           .catch(() => undefined);
+      }
+      if (
+        style?.logsTopic != null &&
+        "setTopic" in logs.channel &&
+        typeof logs.channel.setTopic === "function"
+      ) {
+        await logs.channel.setTopic(style.logsTopic).catch(() => undefined);
       }
 
       await prisma.guild.update({
@@ -351,7 +361,9 @@ export class SetupService {
         if (logs && logs.type === ChannelType.GuildText) {
           await setChannelOverwrites(
             logs as GuildChannel,
-            transcriptOverwrites(guild, accessRoleIds),
+            style?.logsOverwrites?.length
+              ? snapshotsToOverwrites(style.logsOverwrites)
+              : transcriptOverwrites(guild, accessRoleIds),
           );
           logsUpdated = true;
         }

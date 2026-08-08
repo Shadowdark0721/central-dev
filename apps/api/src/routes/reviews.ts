@@ -3,22 +3,115 @@ import { prisma } from "@central-dev/db";
 import type { StaffProfileDTO, StaffProfileListDTO } from "@central-dev/shared";
 import { requireGuildAdmin } from "../plugins/auth.js";
 
+interface MemberProfile {
+  userName: string | null;
+  userAvatarUrl: string | null;
+}
+
 export async function reviewRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     "/guilds/:guildId/staff",
     { preHandler: [requireGuildAdmin] },
     async (request) => {
       const { guildId } = request.params as { guildId: string };
-      const [reviews, tickets] = await Promise.all([
-        prisma.ticketReview.findMany({
-          where: { guildId },
-          orderBy: { createdAt: "desc" },
-        }),
-        prisma.ticket.findMany({
-          where: { guildId },
-          select: { id: true, claimedById: true },
-        }),
+      const [reviews, tickets, adminRoles, staffRoles, closeRoles] =
+        await Promise.all([
+          prisma.ticketReview.findMany({
+            where: { guildId },
+            orderBy: { createdAt: "desc" },
+          }),
+          prisma.ticket.findMany({
+            where: { guildId },
+            select: { id: true, claimedById: true },
+          }),
+          prisma.adminRole.findMany({
+            where: { guildId },
+            select: { roleId: true },
+          }),
+          prisma.staffRole.findMany({
+            where: { guildId },
+            select: { roleId: true },
+          }),
+          prisma.closeRole.findMany({
+            where: { guildId },
+            select: { roleId: true },
+          }),
+        ]);
+
+      const configuredRoleIds = new Set<string>([
+        ...adminRoles.map((row) => row.roleId),
+        ...staffRoles.map((row) => row.roleId),
+        ...closeRoles.map((row) => row.roleId),
       ]);
+
+      const candidateIds = new Set<string>([
+        ...reviews.map((review) => review.staffId),
+        ...tickets
+          .map((ticket) => ticket.claimedById)
+          .filter((id): id is string => Boolean(id)),
+      ]);
+
+      const profiles = new Map<string, MemberProfile>();
+      let botAvailable = false;
+      try {
+        const { getClient } = await import("@central-dev/bot/clientStore");
+        const client = getClient();
+        const guild = await client.guilds.fetch(guildId);
+        botAvailable = true;
+        if (configuredRoleIds.size > 0) {
+          try {
+            const members = await guild.members.fetch();
+            for (const member of members.values()) {
+              if (
+                member.roles.cache.some((role) =>
+                  configuredRoleIds.has(role.id),
+                )
+              ) {
+                candidateIds.add(member.id);
+              }
+              profiles.set(member.id, {
+                userName: member.displayName,
+                userAvatarUrl: member.displayAvatarURL({ size: 64 }),
+              });
+            }
+          } catch {
+            for (const member of guild.members.cache.values()) {
+              if (
+                member.roles.cache.some((role) =>
+                  configuredRoleIds.has(role.id),
+                )
+              ) {
+                candidateIds.add(member.id);
+              }
+            }
+          }
+        }
+      } catch {
+        void 0;
+      }
+
+      if (candidateIds.size === 0) {
+        return { items: [] } as StaffProfileListDTO;
+      }
+
+      const missing = [...candidateIds].filter((id) => !profiles.has(id));
+      if (botAvailable && missing.length > 0) {
+        try {
+          const { getClient } = await import("@central-dev/bot/clientStore");
+          const client = getClient();
+          const guild = await client.guilds.fetch(guildId);
+          const fetched = await guild.members.fetch({ user: missing });
+          for (const member of fetched.values()) {
+            profiles.set(member.id, {
+              userName: member.displayName,
+              userAvatarUrl: member.displayAvatarURL({ size: 64 }),
+            });
+          }
+        } catch {
+          void 0;
+        }
+      }
+
       const ticketIds = tickets.map((ticket) => ticket.id);
       const authors = await prisma.ticketMessage.findMany({
         where: { ticketId: { in: ticketIds } },
@@ -28,27 +121,34 @@ export async function reviewRoutes(app: FastifyInstance): Promise<void> {
 
       const attended = new Map<string, Set<string>>();
       for (const ticket of tickets) {
-        if (!ticket.claimedById) continue;
+        if (!ticket.claimedById || !candidateIds.has(ticket.claimedById)) {
+          continue;
+        }
         const set = attended.get(ticket.claimedById) ?? new Set<string>();
         set.add(ticket.id);
         attended.set(ticket.claimedById, set);
       }
       for (const message of authors) {
+        if (!candidateIds.has(message.authorId)) {
+          continue;
+        }
         const set = attended.get(message.authorId) ?? new Set<string>();
         set.add(message.ticketId);
         attended.set(message.authorId, set);
       }
 
-      const staffIds = new Set<string>([
-        ...reviews.map((review) => review.staffId),
-        ...attended.keys(),
-      ]);
       const items: StaffProfileDTO[] = [];
-      for (const staffId of staffIds) {
+      for (const staffId of candidateIds) {
         const staffReviews = reviews.filter(
           (review) => review.staffId === staffId,
         );
-        const distribution: Record<string, number> = { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0 };
+        const distribution: Record<string, number> = {
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+        };
         for (const review of staffReviews) {
           distribution[String(review.rating)] =
             (distribution[String(review.rating)] ?? 0) + 1;
@@ -58,8 +158,11 @@ export async function reviewRoutes(app: FastifyInstance): Promise<void> {
             ? staffReviews.reduce((sum, review) => sum + review.rating, 0) /
               staffReviews.length
             : null;
+        const profile = profiles.get(staffId);
         items.push({
           staffId,
+          userName: profile?.userName ?? null,
+          userAvatarUrl: profile?.userAvatarUrl ?? null,
           ticketsAttended: attended.get(staffId)?.size ?? 0,
           reviewCount: staffReviews.length,
           average: average === null ? null : Math.round(average * 100) / 100,
@@ -73,7 +176,11 @@ export async function reviewRoutes(app: FastifyInstance): Promise<void> {
           })),
         });
       }
-      items.sort((a, b) => (b.average ?? 0) - (a.average ?? 0));
+      items.sort(
+        (a, b) =>
+          b.ticketsAttended - a.ticketsAttended ||
+          (b.average ?? 0) - (a.average ?? 0),
+      );
       return { items } as StaffProfileListDTO;
     },
   );

@@ -25,5 +25,11 @@ export interface GuildChannelStyle {
   suggestionReviewName?: string;
   suggestionReviewTopic?: string | null;
   suggestionReviewOverwrites?: ChannelOverwriteSnapshot[];
+  logsName?: string;
+  logsTopic?: string | null;
+  logsOverwrites?: ChannelOverwriteSnapshot[];
+  activityAnnounceName?: string;
+  activityAnnounceTopic?: string | null;
+  activityAnnounceOverwrites?: ChannelOverwriteSnapshot[];
   capturedAt: string;
 }

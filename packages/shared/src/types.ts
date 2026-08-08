@@ -146,6 +146,8 @@ export interface StaffReviewDTO {
 
 export interface StaffProfileDTO {
   staffId: string;
+  userName: string | null;
+  userAvatarUrl: string | null;
   ticketsAttended: number;
   reviewCount: number;
   average: number | null;
