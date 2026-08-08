@@ -206,10 +206,12 @@ model Ticket {
   cycle         Int          @default(0)
   reason        String?
   status        TicketStatus @default(OPEN)
-  claimedById   String?
-  closedById    String?
-  closedAt      DateTime?
-  transcriptUrl String?
+  claimedById       String?
+  closedById        String?
+  closedAt          DateTime?
+  reviewRequestedAt DateTime?
+  reviewRequestedBy String?
+  transcriptUrl     String?
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
   messages      TicketMessage[]

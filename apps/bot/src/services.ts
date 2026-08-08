@@ -82,6 +82,10 @@ export const ticketService = new TicketService(
   reviewService,
 );
 
+reviewService.setCloseHandler(async (guild, channel, actor) => {
+  await ticketService.finalizeClose(guild, channel, actor, "review");
+});
+
 export const panelService = new PanelService(ticketService);
 
 export const setupService = new SetupService(panelService);

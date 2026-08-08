@@ -28,6 +28,7 @@ import {
   ticketMemberAllow,
   ticketOverwrites,
 } from "./channelPermissions.js";
+import { isGuildAdmin } from "../../util/admin.js";
 import {
   materializeTicketOverwrites,
   parseChannelStyle,
@@ -365,6 +366,7 @@ export class TicketService {
   }
 
   private buildControls(status: "OPEN" | "CLAIMED" | "CLOSED") {
+    const claimed = status === "CLAIMED";
     return new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
         .setCustomId("ticket-close")
@@ -373,11 +375,11 @@ export class TicketService {
         .setStyle(ButtonStyle.Danger)
         .setDisabled(status === "CLOSED"),
       new ButtonBuilder()
-        .setCustomId("ticket-claim")
-        .setLabel(status === "CLAIMED" ? "Reclamado" : "Reclamar ticket")
-        .setEmoji(status === "CLAIMED" ? "✅" : "🤝")
-        .setStyle(ButtonStyle.Success)
-        .setDisabled(status !== "OPEN"),
+        .setCustomId(claimed ? "ticket-unclaim" : "ticket-claim")
+        .setLabel(claimed ? "Liberar ticket" : "Reclamar ticket")
+        .setEmoji(claimed ? "↩️" : "🤝")
+        .setStyle(claimed ? ButtonStyle.Secondary : ButtonStyle.Success)
+        .setDisabled(status === "CLOSED"),
       new ButtonBuilder()
         .setCustomId("ticket-reopen")
         .setLabel("Reabrir ticket")
@@ -429,6 +431,58 @@ export class TicketService {
       return { ok: false, message: "Este ticket ya esta cerrado." };
     }
 
+    if (ticket.reviewRequestedAt) {
+      if (!(await isGuildAdmin(closer))) {
+        return {
+          ok: false,
+          message:
+            "Ya enviamos la encuesta de reseña en el canal. Espera la respuesta del usuario, o pedí que un admin fuerce el cierre.",
+        };
+      }
+      return this.finalizeClose(guild, channel, closer, "force");
+    }
+
+    if (this.reviewService) {
+      const survey = await this.reviewService
+        .requestInChannel(guild, channel, ticket, closer)
+        .catch((err) => {
+          logger.error(err, "Fallo la encuesta de reseña en canal");
+          return { ok: false as const };
+        });
+      if (survey.ok) {
+        await prisma.ticket.update({
+          where: { id: ticket.id },
+          data: {
+            reviewRequestedAt: new Date(),
+            reviewRequestedBy: closer.id,
+          },
+        });
+        return {
+          ok: true,
+          message: survey.message ?? "Enviamos la encuesta de reseña.",
+        };
+      }
+    }
+
+    return this.finalizeClose(guild, channel, closer, "immediate");
+  }
+
+  async finalizeClose(
+    guild: Guild,
+    channel: TextChannel,
+    closer: GuildMember,
+    mode: "immediate" | "force" | "review" = "immediate",
+  ): Promise<{ ok: boolean; message: string }> {
+    const ticket = await prisma.ticket.findUnique({
+      where: { channelId: channel.id },
+    });
+    if (!ticket) {
+      return { ok: false, message: "Este canal no es un ticket." };
+    }
+    if (ticket.status === "CLOSED") {
+      return { ok: false, message: "Este ticket ya esta cerrado." };
+    }
+
     if (this.transcriptService) {
       try {
         await this.transcriptService.buildAndPublish(guild, channel, ticket, {
@@ -459,15 +513,10 @@ export class TicketService {
           action: "TICKET_CLOSED",
           targetType: "TICKET",
           targetId: ticket.id,
+          details: { mode },
         },
       })
       .catch(() => undefined);
-
-    if (this.reviewService) {
-      await this.reviewService
-        .sendSurvey(guild, ticket)
-        .catch((err) => logger.error(err, "Fallo la encuesta de reseña"));
-    }
 
     const closeEmbed = new EmbedBuilder()
       .setColor(SUCCESS_COLOR)
@@ -549,6 +598,67 @@ export class TicketService {
     return {
       ok: true,
       message: `${ticket.reason ?? "Ticket"} #${ticket.number} reclamado.`,
+    };
+  }
+
+  async unclaim(
+    channel: TextChannel,
+    member: GuildMember,
+  ): Promise<{ ok: boolean; message: string }> {
+    const ticket = await prisma.ticket.findUnique({
+      where: { channelId: channel.id },
+    });
+    if (!ticket) {
+      return { ok: false, message: "Este canal no es un ticket." };
+    }
+    if (ticket.status === "CLOSED") {
+      return { ok: false, message: "No puedes liberar un ticket cerrado." };
+    }
+    if (!ticket.claimedById) {
+      return { ok: false, message: "Este ticket no está reclamado." };
+    }
+    if (
+      ticket.claimedById !== member.id &&
+      !(await isGuildAdmin(member))
+    ) {
+      return {
+        ok: false,
+        message: "Solo quien lo reclamó o un admin puede liberarlo.",
+      };
+    }
+
+    await prisma.ticket.update({
+      where: { id: ticket.id },
+      data: { status: "OPEN", claimedById: null },
+    });
+    await this.refreshControls(channel, "OPEN");
+
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: member.guild.id,
+          actorId: member.id,
+          action: "TICKET_UNCLAIMED",
+          targetType: "TICKET",
+          targetId: ticket.id,
+        },
+      })
+      .catch(() => undefined);
+
+    await channel
+      .send({
+        embeds: [
+          new EmbedBuilder()
+            .setColor(EMBED_COLOR)
+            .setTitle(`${ticket.reason ?? "Ticket"} #${ticket.number} liberado`)
+            .setDescription(`Liberado por <@${member.id}>`),
+        ],
+      })
+      .catch(() => undefined);
+
+    return {
+      ok: true,
+      message: `${ticket.reason ?? "Ticket"} #${ticket.number} liberado.`,
     };
   }
 

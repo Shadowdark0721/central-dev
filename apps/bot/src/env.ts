@@ -23,4 +23,5 @@ export const config = {
     .map((value) => value.trim())
     .filter(Boolean),
   adminRoleIds: (process.env.ADMIN_ROLE_IDS ?? "").split(",").filter(Boolean),
+  economyEnabled: (process.env.ECONOMY_ENABLED ?? "true") === "true",
 };

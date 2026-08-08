@@ -104,6 +104,11 @@ export const ticketCommands = [
         sub.setName("claim").setDescription("Reclama el ticket actual"),
       )
       .addSubcommand((sub) =>
+        sub
+          .setName("unclaim")
+          .setDescription("Libera el ticket si no puedes atenderlo"),
+      )
+      .addSubcommand((sub) =>
         sub.setName("reopen").setDescription("Reabre el ticket actual"),
       )
       .addSubcommand((sub) =>
@@ -213,8 +218,12 @@ export const ticketCommands = [
         return;
       }
 
-      if (subcommand === "claim" || subcommand === "reopen") {
-        if (subcommand === "claim") {
+      if (
+        subcommand === "claim" ||
+        subcommand === "unclaim" ||
+        subcommand === "reopen"
+      ) {
+        if (subcommand === "claim" || subcommand === "unclaim") {
           if (!(await canClaimTicket(member))) {
             await interaction.reply({
               content: "No tienes permisos para atender tickets.",
@@ -233,7 +242,9 @@ export const ticketCommands = [
         const result =
           subcommand === "claim"
             ? await ticketService.claim(channel, member)
-            : await ticketService.reopen(channel, member);
+            : subcommand === "unclaim"
+              ? await ticketService.unclaim(channel, member)
+              : await ticketService.reopen(channel, member);
         await interaction.editReply({ content: result.message });
       }
     },

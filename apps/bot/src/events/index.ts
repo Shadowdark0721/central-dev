@@ -70,6 +70,13 @@ export function registerEvents(client: Client): void {
       }
 
       if (interaction.isStringSelectMenu()) {
+        if (interaction.customId.startsWith("review-pick:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await reviewService.onPickStaff(interaction);
+          return;
+        }
         if (interaction.customId === "ticket-panel") {
           if (!interaction.inGuild() || !interaction.member) {
             return;
@@ -173,11 +180,18 @@ export function registerEvents(client: Client): void {
           await reviewService.onCommentRequest(interaction);
           return;
         }
-        if (customId.startsWith("review-done:")) {
+        if (customId.startsWith("review-skip:")) {
           if (!interaction.inGuild() || !interaction.member) {
             return;
           }
-          await reviewService.onDone(interaction);
+          await reviewService.onSkip(interaction);
+          return;
+        }
+        if (customId.startsWith("review-force:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await reviewService.onForceClose(interaction);
           return;
         }
         if (customId.startsWith("application-start:")) {
@@ -207,6 +221,7 @@ export function registerEvents(client: Client): void {
           customId === "ticket-close-confirm" ||
           customId === "ticket-close-cancel" ||
           customId === "ticket-claim" ||
+          customId === "ticket-unclaim" ||
           customId === "ticket-reopen"
         ) {
           if (
@@ -275,14 +290,17 @@ export function registerEvents(client: Client): void {
           }
 
           await interaction.deferReply({ flags: "Ephemeral" });
-          if (customId === "ticket-claim") {
+          if (customId === "ticket-claim" || customId === "ticket-unclaim") {
             if (!(await canClaimTicket(member))) {
               await interaction.editReply({
                 content: "No tienes permisos para atender tickets.",
               });
               return;
             }
-            const result = await ticketService.claim(channel, member);
+            const result =
+              customId === "ticket-claim"
+                ? await ticketService.claim(channel, member)
+                : await ticketService.unclaim(channel, member);
             await interaction.editReply({ content: result.message });
             return;
           }

@@ -1,32 +1,25 @@
 # Handoff
 
 ## Objetivo
-Agregar Apps de mensaje (Message Context Menu Commands) para aprobar/rechazar sugerencias, igual que las de postulaciones de la imagen.
+Se confirmo que el GET /api/bot/config 500 en prod era por DB atrasada (no codigo). Sync del schema HEAD a la DB Supabase prod (Management API, idempotente) + gate de comandos de economia con ECONOMY_ENABLED=false en Render. Todo menos economia sube a produccion; economia aun no.
 
 ## Estado actual
-### Funciona / aplicado
-- Fase 8 economia ya estaba committeada (`a4a0e74`) y se hizo push a `main`.
-- Message context menus de sugerencias: `Aprobar sugerencia` / `Rechazar sugerencia` ahora son `ApplicationCommandType.Message` (antes eran User, por eso no salian al click derecho sobre el mensaje).
-- `SuggestionService.decideByMessage` busca por `messageId` o `reviewMessageId`.
-- Cupo Discord 5/5: se liberaron 2 slots quitando de Apps Message `Cancelar decision` y `Convertir a postulacion` (siguen en `/postulacion`). Quedan 3 postulacion + 2 sugerencia.
-- `commandPermissions.ts`: `REVIEW_CONTEXT_NAMES` actualizado; `SUGGESTION_REVIEW_CONTEXT_NAMES` ya tenia los nombres correctos.
-- `pnpm --filter @central-dev/bot exec tsc --noEmit` exit 0.
-- memory.md actualizado.
+### Aplicado
+- DB prod (`lljiyafofhjqlwkssbdt`): aplicado DDL completo idempotente desde `schema.postgres.prisma` HEAD (enums, CREATE TABLE IF NOT EXISTS, ADD COLUMN IF NOT EXISTS, indices y FKs con guardas). Verificado: 41 tablas + 7 enums; `Guild` con todas las columnas nuevas; `SELECT` de config OK (antes `42703 column suggestionChannelId does not exist`).
+- Bot: `apps/bot/src/env.ts` agrega `economyEnabled` (default true); `apps/bot/src/commands/index.ts` excluye economia/admin/games cuando `false`; `render.yaml` setea `ECONOMY_ENABLED=false` en prod.
+- Build: `pnpm -r build` OK (db, shared, bot, web, api). tsc OK.
+- El DDL de sync envio 476 statements via Management API (un fallo de gateway reintentado OK).
 
-### Pendiente de deploy / prueba
-- Reiniciar el bot (o esperar boot) para que `deployCommands` registre los schemas nuevos en los guilds.
-- Probar: click derecho en mensaje de sugerencia -> Apps -> Central Dev Test -> Aprobar/Rechazar sugerencia.
-- Re-sync de permisos de comandos desde el dashboard (guardar roles de review) si hace falta.
-
-## Archivos en vuelo (sin commitear)
-- `apps/bot/src/commands/suggestions.ts`
-- `apps/bot/src/commands/application.ts`
-- `apps/bot/src/commandPermissions.ts`
-- `apps/bot/src/modules/suggestions/SuggestionService.ts`
-- `memory.md`
+### Archivos en vuelo / pendiente de RENDER
+- Cambios de la fase anterior sin commitear: reseñas review (ReviewService, TicketService, events, ticket.ts, simulateFlow, schema), migration `20260808120000_review_request` (antecedentes: columnas `reviewRequestedAt`/`reviewRequestedBy` en Ticket).
+- Commit con humor + push a main para disparar el deploy de Render (aun NO hecho; edto es el siguiente paso obligado antes de esta tarea).
+- `ECONOMY_ENABLED=false` esta en render.yaml; para habilitar economia en el futuro: setear a true en Render (o quitar) y redeploy para registrar comandos.
 
 ## Intentos fallidos
-- El grafo no indexaba `suggestions.ts` / `SuggestionService` (search_code 0 hits). Se reindexo 1 vez en mode fast; aun asi esos archivos seguian flaky en search_code, se trabajo con diagnostico de disco puntual.
+- `runApply.mjs` (batches multi-statement) fallo por: split por lineas rompia bloques, y rate-limit 429 con concurrencia. Resuelto con `runApply3` serial + retry (idempotente) generado con `buildApplySql.mjs` correcto.
 
 ## Siguiente paso
-Al siguiente mensaje del usuario: commit+push de estos cambios de message menus (regla git-phase-commits). Luego probar en Central Dev Tests con el bot reiniciado.
+- Commit + push a main (primero commit fase reseñas con humor, luego la anterior? git-phase-commits): enviar ambos grupos y push. Verificar deploy en Render y el /api/health.
+
+## Notas
+- DB prod no tiene `_prisma_migrations`; schema se aplica con Management API (`POST /v1/projects/{ref}/database/query`), como dicta memory.md.

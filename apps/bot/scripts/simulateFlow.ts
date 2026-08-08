@@ -481,6 +481,10 @@ async function main() {
   check("guild panel channel set", Boolean(guildRow?.panelChannelId));
   check("guild category set", Boolean(guildRow?.ticketCategoryId));
   check("guild transcript channel set", Boolean(guildRow?.transcriptChannelId));
+  await prisma.guild.update({
+    where: { id: GUILD_ID },
+    data: { reviewEnabled: false },
+  });
   const reasons = await prisma.ticketReason.findMany({
     where: { guildId: GUILD_ID },
   });
@@ -1042,6 +1046,294 @@ async function main() {
   await prisma.guild.update({
     where: { id: GUILD_ID },
     data: { applicationsOpen: true },
+  });
+
+  console.log("=== CLAIM / UNCLAIM (staff) ===");
+  const staffMember = makeMember(nextId("u"), "Staff Uno");
+  staffMember.roles.cache.set(STAFF_ROLE_ID, roles.get(STAFF_ROLE_ID));
+  staffMember.roles.cache.set(
+    "role-close-001",
+    makeRole("role-close-001", "Cierre"),
+  );
+  const claimOpen = await emitInteraction({
+    customId: "ticket-panel",
+    values: [reason.id],
+    member: openerMember,
+    channel: panelChannel,
+    isStringSelectMenu: () => true,
+  });
+  const claimTicket = await prisma.ticket.findFirst({
+    where: { guildId: GUILD_ID },
+    orderBy: { createdAt: "desc" },
+  });
+  const claimCh = channels.get(claimTicket!.channelId);
+  await emitInteraction({
+    customId: "ticket-claim",
+    member: staffMember,
+    channel: claimCh,
+    channelId: claimCh.id,
+    isButton: () => true,
+  });
+  const claimedRow = await prisma.ticket.findUnique({
+    where: { id: claimTicket!.id },
+  });
+  check(
+    "staff reclama ticket",
+    claimedRow?.status === "CLAIMED" && claimedRow?.claimedById === staffMember.id,
+    JSON.stringify(claimedRow),
+  );
+  const unclaimClick = await emitInteraction({
+    customId: "ticket-unclaim",
+    member: staffMember,
+    channel: claimCh,
+    channelId: claimCh.id,
+    isButton: () => true,
+  });
+  const unclaimedRow = await prisma.ticket.findUnique({
+    where: { id: claimTicket!.id },
+  });
+  check(
+    "staff libera el ticket",
+    unclaimedRow?.status === "OPEN" && unclaimedRow?.claimedById === null,
+    JSON.stringify(unclaimedRow),
+  );
+  check(
+    "reply liberado",
+    unclaimClick.replies.some((r) => r.includes("liberado")),
+    JSON.stringify(unclaimClick.replies),
+  );
+  await closeTicketViaConfirm(adminMember, claimCh);
+  const claimClosedRow = await prisma.ticket.findUnique({
+    where: { id: claimTicket!.id },
+  });
+  check("ticket del unclaim cerrado", claimClosedRow?.status === "CLOSED");
+
+  console.log("=== RESEÑAS: EN CANAL CON ESTRELLAS, SIN DM ===");
+  await prisma.guild.update({
+    where: { id: GUILD_ID },
+    data: { reviewEnabled: true },
+  });
+  const dmsBefore = openerMember.dms.length;
+
+  const openReviewTicket = async () => {
+    await emitInteraction({
+      customId: "ticket-panel",
+      values: [reason.id],
+      member: openerMember,
+      channel: panelChannel,
+      isStringSelectMenu: () => true,
+    });
+    const ticket = await prisma.ticket.findFirst({
+      where: { guildId: GUILD_ID },
+      orderBy: { createdAt: "desc" },
+    });
+    return { ticket: ticket!, channel: channels.get(ticket!.channelId) };
+  };
+
+  const { ticket: revTicket, channel: revChannel } =
+    await openReviewTicket();
+  pushUserMessage(revChannel, staffMember, "Hola, te ayudo con eso");
+  await closeTicketViaConfirm(adminMember, revChannel);
+  const revAfterSurvey = await prisma.ticket.findUnique({
+    where: { id: revTicket.id },
+  });
+  check(
+    "cierre pide reseña: ticket sigue abierto",
+    revAfterSurvey?.status !== "CLOSED",
+    `got ${revAfterSurvey?.status}`,
+  );
+  check(
+    "reviewRequestedAt seteado",
+    Boolean(revAfterSurvey?.reviewRequestedAt),
+  );
+  const surveyMsg = revChannel.sent.find((s: any) =>
+    s.payload.components?.some((row: any) =>
+      row.components?.some(
+        (c: any) => String(c.customId ?? "").startsWith("review-"),
+      ),
+    ),
+  );
+  check("survey publicado en el canal", Boolean(surveyMsg));
+  const starRow = surveyMsg?.payload.components?.[0];
+  check(
+    "botones de estrellas (1 a 5)",
+    Boolean(starRow) &&
+      starRow.components.length === 5 &&
+      starRow.components.every(
+        (c: any) =>
+          c.emoji?.name === "⭐" &&
+          String(c.customId ?? "").startsWith("review-rate:"),
+      ),
+    JSON.stringify(starRow?.components),
+  );
+  const rateClick = await emitInteraction({
+    customId: `review-rate:${revTicket.id}:${staffMember.id}:4`,
+    member: openerMember,
+    channel: revChannel,
+    channelId: revChannel.id,
+    isButton: () => true,
+  });
+  const revAfterRate = await prisma.ticket.findUnique({
+    where: { id: revTicket.id },
+  });
+  check(
+    "ticket cerrado tras calificar",
+    revAfterRate?.status === "CLOSED",
+    `got ${revAfterRate?.status}`,
+  );
+  const reviewRow = await prisma.ticketReview.findUnique({
+    where: {
+      ticketId_staffId: {
+        ticketId: revTicket.id,
+        staffId: staffMember.id,
+      },
+    },
+  });
+  check(
+    "reseña guardada para el staff que atendio",
+    reviewRow?.rating === 4 && reviewRow?.reviewerId === OPENER_ID,
+    JSON.stringify(reviewRow),
+  );
+  check(
+    "gracias con estrellas",
+    rateClick.replies.some((r) => String(r).includes("⭐")),
+    JSON.stringify(rateClick.replies),
+  );
+  check(
+    "sin DM de reseña",
+    openerMember.dms.length === dmsBefore,
+    `got ${openerMember.dms.length} vs ${dmsBefore}`,
+  );
+
+  const { ticket: skipTicket, channel: skipChannel } =
+    await openReviewTicket();
+  pushUserMessage(skipChannel, staffMember, "Otra ayuda");
+  await closeTicketViaConfirm(adminMember, skipChannel);
+  const skipClick = await emitInteraction({
+    customId: `review-skip:${skipTicket.id}`,
+    member: openerMember,
+    channel: skipChannel,
+    channelId: skipChannel.id,
+    isButton: () => true,
+  });
+  const skipAfter = await prisma.ticket.findUnique({
+    where: { id: skipTicket.id },
+  });
+  check(
+    "skip del usuario cierra sin reseña",
+    skipAfter?.status === "CLOSED",
+    `got ${skipAfter?.status}`,
+  );
+  const skipReviews = await prisma.ticketReview.count({
+    where: { ticketId: skipTicket.id },
+  });
+  check("sin reseña tras skip", skipReviews === 0, `got ${skipReviews}`);
+  check(
+    "reply de skip",
+    skipClick.replies.some((r) => String(r).includes("sin reseña")),
+    JSON.stringify(skipClick.replies),
+  );
+
+  const { ticket: forceTicket, channel: forceChannel } =
+    await openReviewTicket();
+  pushUserMessage(forceChannel, staffMember, "Ayuda para forzar");
+  await closeTicketViaConfirm(adminMember, forceChannel);
+  const staffRetry = await closeTicketViaConfirm(staffMember, forceChannel);
+  const forceAfterStaff = await prisma.ticket.findUnique({
+    where: { id: forceTicket.id },
+  });
+  check(
+    "staff no puede forzar el cierre",
+    forceAfterStaff?.status !== "CLOSED",
+    `got ${forceAfterStaff?.status}`,
+  );
+  check(
+    "aviso de esperar reseña o admin",
+    staffRetry.confirm.replies.some((r) => r.includes("admin")),
+    JSON.stringify(staffRetry.confirm.replies),
+  );
+  const adminForce = await closeTicketViaConfirm(adminMember, forceChannel);
+  const forceAfterAdmin = await prisma.ticket.findUnique({
+    where: { id: forceTicket.id },
+  });
+  check(
+    "admin fuerza el cierre sin reseña",
+    forceAfterAdmin?.status === "CLOSED",
+    `got ${forceAfterAdmin?.status}`,
+  );
+  const forceReviews = await prisma.ticketReview.count({
+    where: { ticketId: forceTicket.id },
+  });
+  check("sin reseña en el forzado", forceReviews === 0, `got ${forceReviews}`);
+
+  const forceBtn = await emitInteraction({
+    customId: `review-force:${skipTicket.id}`,
+    member: staffMember,
+    channel: skipChannel,
+    channelId: skipChannel.id,
+    isButton: () => true,
+  });
+  check(
+    "staff normal rechazado en boton Forzar cierre",
+    forceBtn.replies.some((r) => r.includes("admin")),
+    JSON.stringify(forceBtn.replies),
+  );
+
+  const { ticket: multiTicket, channel: multiChannel } =
+    await openReviewTicket();
+  pushUserMessage(multiChannel, staffMember, "Ayuda de Staff Uno");
+  pushUserMessage(multiChannel, adminMember, "Ayuda de Admin");
+  await closeTicketViaConfirm(adminMember, multiChannel);
+  const multiSurvey = multiChannel.sent.find((s: any) =>
+    s.payload.components?.some((row: any) =>
+      row.components?.some(
+        (c: any) => String(c.customId ?? "").startsWith("review-pick:"),
+      ),
+    ),
+  );
+  check(
+    "selector para elegir staff con varios participantes",
+    Boolean(multiSurvey),
+  );
+  await emitInteraction({
+    customId: `review-pick:${multiTicket.id}`,
+    values: [adminMember.id],
+    member: openerMember,
+    channel: multiChannel,
+    channelId: multiChannel.id,
+    isStringSelectMenu: () => true,
+  });
+  const ratePick = await emitInteraction({
+    customId: `review-rate:${multiTicket.id}:${adminMember.id}:5`,
+    member: openerMember,
+    channel: multiChannel,
+    channelId: multiChannel.id,
+    isButton: () => true,
+  });
+  const multiReview = await prisma.ticketReview.findUnique({
+    where: {
+      ticketId_staffId: {
+        ticketId: multiTicket.id,
+        staffId: adminMember.id,
+      },
+    },
+  });
+  check(
+    "reseña va al staff elegido por el usuario",
+    multiReview?.rating === 5,
+    JSON.stringify(multiReview),
+  );
+  const multiAfter = await prisma.ticket.findUnique({
+    where: { id: multiTicket.id },
+  });
+  check(
+    "ticket cerrado tras elegir y calificar",
+    multiAfter?.status === "CLOSED",
+    `got ${multiAfter?.status}`,
+  );
+  await prisma.guild.update({
+    where: { id: GUILD_ID },
+    data: { reviewEnabled: false },
   });
 
   console.log("=== AUDIT ===");

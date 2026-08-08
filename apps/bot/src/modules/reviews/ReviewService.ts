@@ -3,39 +3,55 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  EmbedBuilder,
   ModalBuilder,
+  StringSelectMenuBuilder,
+  StringSelectMenuOptionBuilder,
   TextInputBuilder,
   TextInputStyle,
   type ButtonInteraction,
   type Guild,
+  type GuildMember,
   type ModalSubmitInteraction,
+  type StringSelectMenuInteraction,
+  type TextChannel,
 } from "discord.js";
+import { EMBED_COLOR, SUCCESS_COLOR } from "@central-dev/shared";
+import { isGuildAdmin } from "../../util/admin.js";
 import { logger } from "../../logger.js";
 
 interface SurveyTicket {
   id: string;
   openerId: string;
   claimedById: string | null;
+  reviewRequestedBy: string | null;
   reason: string | null;
   number: number;
 }
 
+const STAR = "⭐";
+
 function stars(rating: number): string {
-  return `${"★".repeat(rating)}${"☆".repeat(5 - rating)}`;
+  return `${STAR.repeat(rating)}${"☆".repeat(5 - rating)}`;
 }
 
+type CloseHandler = (
+  guild: Guild,
+  channel: TextChannel,
+  actor: GuildMember,
+) => Promise<void>;
+
 export class ReviewService {
-  async sendSurvey(guild: Guild, ticket: SurveyTicket): Promise<void> {
-    const config = await prisma.guild.findUnique({
-      where: { id: guild.id },
-    });
-    if (!config?.reviewEnabled) {
-      return;
-    }
-    const opener = await guild.members.fetch(ticket.openerId).catch(() => null);
-    if (!opener || opener.user.bot) {
-      return;
-    }
+  private closeHandler: CloseHandler | null = null;
+
+  setCloseHandler(handler: CloseHandler): void {
+    this.closeHandler = handler;
+  }
+
+  private async collectStaffIds(
+    guild: Guild,
+    ticket: SurveyTicket,
+  ): Promise<string[]> {
     const [staffRoles, adminRoles] = await Promise.all([
       prisma.staffRole.findMany({ where: { guildId: guild.id } }),
       prisma.adminRole.findMany({ where: { guildId: guild.id } }),
@@ -65,39 +81,172 @@ export class ReviewService {
         staffIds.add(userId);
       }
     }
-    if (staffIds.size === 0) {
+    return [...staffIds];
+  }
+
+  private starRow(ticketId: string, staffId: string) {
+    return new ActionRowBuilder<ButtonBuilder>().addComponents(
+      ...Array.from({ length: 5 }, (_, index) => {
+        const rating = index + 1;
+        return new ButtonBuilder()
+          .setCustomId(`review-rate:${ticketId}:${staffId}:${rating}`)
+          .setEmoji(STAR)
+          .setLabel(String(rating))
+          .setStyle(ButtonStyle.Primary);
+      }),
+    );
+  }
+
+  private actionRow(ticketId: string, staffId?: string) {
+    const row = new ActionRowBuilder<ButtonBuilder>();
+    if (staffId) {
+      row.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`review-comment:${ticketId}:${staffId}`)
+          .setLabel("Dejar comentario")
+          .setStyle(ButtonStyle.Secondary),
+      );
+    }
+    row.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`review-skip:${ticketId}`)
+        .setLabel("No quiero calificar")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`review-force:${ticketId}`)
+        .setLabel("Forzar cierre")
+        .setStyle(ButtonStyle.Danger),
+    );
+    return row;
+  }
+
+  private async pickRow(
+    guild: Guild,
+    ticketId: string,
+    staffIds: string[],
+  ) {
+    const options: StringSelectMenuOptionBuilder[] = [];
+    for (const staffId of staffIds) {
+      const member = await guild.members.fetch(staffId).catch(() => null);
+      options.push(
+        new StringSelectMenuOptionBuilder()
+          .setLabel(member?.displayName ?? staffId.slice(0, 20))
+          .setValue(staffId),
+      );
+    }
+    return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(`review-pick:${ticketId}`)
+        .setPlaceholder("¿A quién querés calificar?")
+        .addOptions(options),
+    );
+  }
+
+  async requestInChannel(
+    guild: Guild,
+    channel: TextChannel,
+    ticket: SurveyTicket,
+    closer: GuildMember,
+  ): Promise<{ ok: boolean; message?: string }> {
+    const config = await prisma.guild.findUnique({
+      where: { id: guild.id },
+    });
+    if (!config?.reviewEnabled) {
+      return { ok: false };
+    }
+    const opener = await guild.members.fetch(ticket.openerId).catch(() => null);
+    if (!opener || opener.user.bot) {
+      return { ok: false };
+    }
+    const staffIds = await this.collectStaffIds(guild, ticket);
+    if (staffIds.length === 0) {
+      return { ok: false };
+    }
+
+    const label = `${ticket.reason ?? "Ticket"} #${ticket.number}`;
+    const embed = new EmbedBuilder()
+      .setColor(EMBED_COLOR)
+      .setTitle(`Tu ticket se va a cerrar`)
+      .setDescription(
+        `<@${ticket.openerId}>, ¿cómo calificás la atención que recibiste? Elegí de 1 a 5 estrellas.`,
+      )
+      .addFields(
+        { name: "Ticket", value: label, inline: true },
+        { name: "Solicitado por", value: `<@${closer.id}>`, inline: true },
+      );
+
+    const rows: Array<
+      ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<StringSelectMenuBuilder>
+    > = [];
+    if (staffIds.length > 1) {
+      rows.push(await this.pickRow(guild, ticket.id, staffIds));
+      rows.push(this.actionRow(ticket.id));
+    } else {
+      rows.push(this.starRow(ticket.id, staffIds[0]));
+      rows.push(this.actionRow(ticket.id, staffIds[0]));
+    }
+
+    await channel
+      .send({
+        content: `<@${ticket.openerId}>`,
+        embeds: [embed],
+        components: rows as never,
+        allowedMentions: { users: [ticket.openerId] },
+      })
+      .catch(() => undefined);
+
+    return {
+      ok: true,
+      message:
+        "Enviamos la encuesta de reseña en el canal. El ticket se cerrará cuando el usuario responda.",
+    };
+  }
+
+  async onPickStaff(interaction: StringSelectMenuInteraction): Promise<void> {
+    const [, ticketId] = interaction.customId.split(":");
+    const staffId = interaction.values[0];
+    if (!ticketId || !staffId) {
       return;
     }
-    const label = `${ticket.reason ?? "Ticket"} #${ticket.number}`;
-    for (const staffId of staffIds) {
-      const row = new ActionRowBuilder<ButtonBuilder>();
-      for (let rating = 1; rating <= 5; rating += 1) {
-        row.addComponents(
-          new ButtonBuilder()
-            .setCustomId(`review-rate:${ticket.id}:${staffId}:${rating}`)
-            .setLabel(String(rating))
-            .setStyle(
-              rating <= 2
-                ? ButtonStyle.Danger
-                : rating === 3
-                  ? ButtonStyle.Secondary
-                  : ButtonStyle.Success,
-            ),
-        );
-      }
-      await opener
-        .send({
-          content: `Tu ticket "${label}" se cerro. Como calificas la atencion de <@${staffId}>?`,
-          components: [row],
-        })
-        .catch(() => undefined);
+    await interaction
+      .update({
+        components: [
+          this.starRow(ticketId, staffId),
+          this.actionRow(ticketId, staffId),
+        ] as never,
+      })
+      .catch(() => undefined);
+  }
+
+  private async closeAfterReview(
+    guild: Guild,
+    channel: TextChannel,
+    actorId: string,
+  ): Promise<void> {
+    if (!this.closeHandler) {
+      return;
     }
+    const actor =
+      (await guild.members.fetch(actorId).catch(() => null)) ??
+      guild.members.me;
+    if (!actor) {
+      return;
+    }
+    await this.closeHandler(guild, channel, actor).catch((err) =>
+      logger.error(err, "Fallo el cierre del ticket tras la reseña"),
+    );
   }
 
   async onRate(interaction: ButtonInteraction): Promise<void> {
     const [, ticketId, staffId, rawRating] = interaction.customId.split(":");
     const rating = Number(rawRating);
-    if (!ticketId || !staffId || !Number.isInteger(rating) || rating < 1 || rating > 5) {
+    if (
+      !ticketId ||
+      !staffId ||
+      !Number.isInteger(rating) ||
+      rating < 1 ||
+      rating > 5
+    ) {
       return;
     }
     const ticket = await prisma.ticket.findUnique({
@@ -112,9 +261,12 @@ export class ReviewService {
     }
     if (ticket.openerId !== interaction.user.id) {
       await interaction.reply({
-        content: "Solo quien abrio el ticket puede calificar.",
+        content: "Solo quien abrió el ticket puede calificar.",
         flags: "Ephemeral",
       });
+      return;
+    }
+    if (!interaction.channel?.isTextBased()) {
       return;
     }
     await prisma.ticketReview.upsert({
@@ -143,28 +295,90 @@ export class ReviewService {
 
     await interaction
       .update({
-        content: `Calificaste con ${stars(rating)} (${rating}/5). Gracias!`,
+        content: `¡Gracias! Calificaste a <@${staffId}> con ${stars(rating)}`,
+        embeds: [],
         components: [],
       })
       .catch(() => undefined);
-    await interaction
-      .followUp({
-        content: "Quieres dejar un comentario sobre la atencion?",
+
+    await this.closeAfterReview(
+      interaction.guild!,
+      interaction.channel as TextChannel,
+      staffId,
+    );
+  }
+
+  async onSkip(interaction: ButtonInteraction): Promise<void> {
+    const [, ticketId] = interaction.customId.split(":");
+    if (!ticketId) {
+      return;
+    }
+    const ticket = await prisma.ticket.findUnique({
+      where: { id: ticketId },
+    });
+    if (!ticket) {
+      await interaction.reply({
+        content: "Ese ticket ya no existe.",
         flags: "Ephemeral",
-        components: [
-          new ActionRowBuilder<ButtonBuilder>().addComponents(
-            new ButtonBuilder()
-              .setCustomId(`review-comment:${ticketId}:${staffId}`)
-              .setLabel("Dejar comentario")
-              .setStyle(ButtonStyle.Primary),
-            new ButtonBuilder()
-              .setCustomId(`review-done:${ticketId}:${staffId}`)
-              .setLabel("No, gracias")
-              .setStyle(ButtonStyle.Secondary),
-          ),
-        ],
+      });
+      return;
+    }
+    if (ticket.openerId !== interaction.user.id) {
+      await interaction.reply({
+        content: "Solo quien abrió el ticket puede decidir no calificar.",
+        flags: "Ephemeral",
+      });
+      return;
+    }
+    if (!interaction.channel?.isTextBased()) {
+      return;
+    }
+    await interaction
+      .update({
+        content: "Entendido, cerramos el ticket sin reseña.",
+        embeds: [],
+        components: [],
       })
       .catch(() => undefined);
+    await this.closeAfterReview(
+      interaction.guild!,
+      interaction.channel as TextChannel,
+      ticket.reviewRequestedBy ?? ticket.openerId,
+    );
+  }
+
+  async onForceClose(interaction: ButtonInteraction): Promise<void> {
+    const [, ticketId] = interaction.customId.split(":");
+    if (!ticketId) {
+      return;
+    }
+    if (!interaction.inGuild() || !interaction.member) {
+      return;
+    }
+    const member = interaction.member as GuildMember;
+    if (!(await isGuildAdmin(member))) {
+      await interaction.deferReply({ flags: "Ephemeral" });
+      await interaction.editReply({
+        content:
+          "Solo un admin (rol configurable en el dashboard) puede forzar el cierre sin reseña.",
+      });
+      return;
+    }
+    if (!interaction.channel?.isTextBased()) {
+      return;
+    }
+    await interaction
+      .update({
+        content: "Ticket cerrado por un admin sin esperar la reseña.",
+        embeds: [],
+        components: [],
+      })
+      .catch(() => undefined);
+    await this.closeAfterReview(
+      interaction.guild!,
+      interaction.channel as TextChannel,
+      member.id,
+    );
   }
 
   async onCommentRequest(interaction: ButtonInteraction): Promise<void> {
@@ -192,8 +406,10 @@ export class ReviewService {
     if (!ticketId || !staffId) {
       return;
     }
-    const comment = interaction.fields.getTextInputValue("review-comment-text");
-    await prisma.ticketReview.updateMany({
+    const comment = interaction.fields.getTextInputValue(
+      "review-comment-text",
+    );
+    const updated = await prisma.ticketReview.updateMany({
       where: {
         ticketId,
         staffId,
@@ -202,16 +418,11 @@ export class ReviewService {
       data: { comment: comment || null },
     });
     await interaction.reply({
-      content: "Comentario guardado. Gracias por tu reseña.",
+      content:
+        updated.count > 0
+          ? "Comentario guardado. Ya podés dar tus estrellas."
+          : "Primero calificá con estrellas para poder dejar comentario.",
       flags: "Ephemeral",
     });
-  }
-
-  async onDone(interaction: ButtonInteraction): Promise<void> {
-    if (interaction.deferred || interaction.replied) {
-      await interaction.editReply({ components: [] }).catch(() => undefined);
-    } else {
-      await interaction.update({ components: [] }).catch(() => undefined);
-    }
   }
 }

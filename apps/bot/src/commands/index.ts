@@ -30,6 +30,7 @@ import { activityCommands } from "./activity.js";
 import { economiaCommands } from "./economia.js";
 import { economiaAdminCommands } from "./economiaAdmin.js";
 import { gameCommands } from "./games.js";
+import { config } from "../env.js";
 
 export interface CommandHandler {
   name: string;
@@ -56,9 +57,9 @@ for (const command of [
   ...suggestionCommands,
   ...moderationCommands,
   ...activityCommands,
-  ...economiaCommands,
-  ...economiaAdminCommands,
-  ...gameCommands,
+  ...(config.economyEnabled
+    ? [...economiaCommands, ...economiaAdminCommands, ...gameCommands]
+    : []),
 ]) {
   commands.set(command.name, command);
 }
