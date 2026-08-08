@@ -70,8 +70,9 @@ export class TicketService {
       return;
     }
 
+    const isAppReason = reason.isApplication || /postulaci/i.test(reason.label);
     const guildRow = await this.ensureGuild(guild.id);
-    if (reason.isApplication && !guildRow.applicationsOpen) {
+    if (isAppReason && !guildRow.applicationsOpen) {
       await reply(
         "En este momento no hay postulaciones activas. Intenta mas tarde.",
       );
@@ -208,30 +209,37 @@ export class TicketService {
       },
     });
 
-    if (reason.isApplication && this.applicationService) {
-      await prisma.application.upsert({
-        where: { ticketId: ticket.id },
-        update: {},
-        create: {
-          guildId: guild.id,
-          ticketId: ticket.id,
-          userId: opener.id,
-          reasonId: reason.id,
-          reasonLabel: reason.label,
-          answers: [] as never,
-          status: "PENDING",
-        },
-      });
-      await this.applicationService.start(
-        guild,
-        channel,
-        {
-          id: ticket.id,
-          number,
-          label: reason.label,
-        },
-        opener.id,
-      );
+    if (isAppReason && this.applicationService) {
+      try {
+        await prisma.application.upsert({
+          where: { ticketId: ticket.id },
+          update: {},
+          create: {
+            guildId: guild.id,
+            ticketId: ticket.id,
+            userId: opener.id,
+            reasonId: reason.id,
+            reasonLabel: reason.label,
+            answers: [] as never,
+            status: "PENDING",
+          },
+        });
+        await this.applicationService.start(
+          guild,
+          channel,
+          {
+            id: ticket.id,
+            number,
+            label: reason.label,
+          },
+          opener.id,
+        );
+      } catch (err) {
+        logger.error(
+          { err, ticketId: ticket.id, channelId: channel.id },
+          "Fallo al preparar la postulacion; el ticket abre sin formulario",
+        );
+      }
     }
     await channel.send({ components: [this.buildControls("OPEN")] });
 

@@ -1080,6 +1080,50 @@ async function secPostulaciones() {
     "application persistida PENDING al abrir",
     storedApp?.status === "PENDING",
   );
+  const appReasonNoFlag = await prisma.ticketReason.create({
+    data: {
+      guildId: GUILD_ID,
+      label: "Postulacion a staff sin flag",
+      description: "Razon de postulacion con isApplication false",
+      emoji: "📋",
+      isApplication: false,
+      sortOrder: 100,
+    },
+  });
+  const { replies: fallbackReplies } = await emitInteraction({
+    customId: "ticket-panel",
+    values: [appReasonNoFlag.id],
+    member: openerMember,
+    channel: panelChannel,
+    isStringSelectMenu: () => true,
+  });
+  check(
+    "ticket postulacion sin flag abierto",
+    fallbackReplies.some((r) => r.startsWith("Tu ticket se abrio en")),
+    JSON.stringify(fallbackReplies),
+  );
+  const fallbackTicket = await prisma.ticket.findFirst({
+    where: { guildId: GUILD_ID, reasonId: appReasonNoFlag.id },
+    orderBy: { createdAt: "desc" },
+  });
+  const fallbackChannel = fallbackTicket
+    ? channels.get(fallbackTicket.channelId)
+    : undefined;
+  const fallbackFormPosted = fallbackChannel?.sent.some(
+    (s: any) =>
+      String(s.payload.content ?? "").includes("Completa el formulario"),
+  );
+  check(
+    "formulario enviado aunque isApplication sea false (label postulacion)",
+    Boolean(fallbackFormPosted),
+  );
+  const fallbackApp = fallbackTicket
+    ? await prisma.application.findUnique({ where: { ticketId: fallbackTicket.id } })
+    : null;
+  check(
+    "application creada con isApplication false (label postulacion)",
+    Boolean(fallbackApp),
+  );
   const modalAttempt = await emitInteraction({
     customId: `application-form:${appTicket!.id}`,
     member: openerMember,

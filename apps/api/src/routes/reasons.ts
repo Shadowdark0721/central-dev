@@ -28,7 +28,13 @@ export async function reasonRoutes(app: FastifyInstance): Promise<void> {
           .send({ error: parsed.error.issues[0]?.message ?? "Datos invalidos" });
       }
       const reason = await prisma.ticketReason.create({
-        data: { guildId, ...parsed.data },
+        data: {
+          guildId,
+          ...parsed.data,
+          isApplication:
+            parsed.data.isApplication ??
+            /postulaci/i.test(parsed.data.label),
+        },
       });
       return reply.code(201).send(reason);
     },

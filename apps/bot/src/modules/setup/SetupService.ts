@@ -169,7 +169,8 @@ export class SetupService {
             label: reason.label,
             description: reason.description,
             emoji: reason.emoji,
-            isApplication: reason.isApplication ?? false,
+            isApplication:
+              reason.isApplication ?? /postulaci/i.test(reason.label),
             categoryId: category.id,
             sortOrder: index,
           })),
