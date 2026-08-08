@@ -15,6 +15,7 @@ import { reviewRoutes } from "./reviews.js";
 import { activityRoutes } from "./activity.js";
 import { auditRoutes } from "./audit.js";
 import { economyRoutes } from "./economy.js";
+import { devRoutes } from "./dev.js";
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/health", async () => ({ status: "ok" }));
@@ -37,6 +38,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       await activityRoutes(instance);
       await auditRoutes(instance);
       await economyRoutes(instance);
+      await devRoutes(instance);
     },
     { prefix: "/api" },
   );

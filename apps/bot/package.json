@@ -16,12 +16,14 @@
     "./activity": "./dist/activity.js",
     "./economy": "./dist/economy.js",
     "./clientStore": "./dist/clientStore.js",
+    "./devLog": "./dist/devLog.js",
     "./guildResources": "./dist/guildResources.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
+    "sim": "tsx scripts/simulateFlow.ts",
     "deploy": "tsx src/deploy.ts"
   },
   "dependencies": {

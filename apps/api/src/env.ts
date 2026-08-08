@@ -21,5 +21,7 @@ export const apiConfig = {
     ] ?? "",
   adminRoleIds: (process.env.ADMIN_ROLE_IDS ?? "").split(",").filter(Boolean),
   startBot: process.env.START_BOT === "true",
+  devEnabled:
+    !isProd || process.env.DEV_COMMAND_CENTER === "true",
   isProd,
 };

@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet, useParams } from "react-router-dom";
 import type { SessionUserDTO } from "@central-dev/shared";
+import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
 import { DiscordGuildIcon } from "./Avatar";
 import { DiscordUser } from "./DiscordUser";
 
@@ -27,11 +28,16 @@ const ECONOMY_NAV = [
   { to: "economia", label: "Economia", end: false, key: "economia" },
 ] as const;
 
+const SYSTEM_NAV = [
+  { to: "dev", label: "Dev", end: false, key: "dev" },
+] as const;
+
 export function DashboardLayout({ user }: { user: SessionUserDTO }) {
   const { guildId } = useParams<{ guildId: string }>();
   const guild = user.guilds.find((g) => g.id === guildId);
   const guildReady = guild?.botReady ?? false;
   const guildCanManage = guild?.botCanManage ?? false;
+  const isOwner = OWNER_DISCORD_USER_IDS.includes(user.sub);
   const statusLabel = !guildReady
     ? "Bot offline"
     : !guildCanManage
@@ -89,6 +95,7 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
           <NavSection label="Modulos" items={MODULES_NAV} />
           <NavSection label="Comunidad" items={COMMUNITY_NAV} />
           <NavSection label="Economia" items={ECONOMY_NAV} />
+          {isOwner && <NavSection label="Sistema" items={SYSTEM_NAV} />}
         </nav>
 
         <div className="discord-user-panel">

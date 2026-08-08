@@ -31,6 +31,7 @@ import {
   gameManager,
 } from "../services.js";
 import { logger } from "../logger.js";
+import { devLog } from "../devLog.js";
 
 function closeConfirmRow() {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -53,6 +54,13 @@ export function registerEvents(client: Client): void {
 
   client.on(Events.InteractionCreate, async (interaction) => {
     try {
+      if (devLog.enabled) {
+        const raw = interaction as { customId?: string; commandName?: string };
+        logger.info(
+          { event: true, label: raw.commandName ?? raw.customId ?? "interaccion" },
+          "Interaccion",
+        );
+      }
       if (
         interaction.isUserContextMenuCommand() ||
         interaction.isMessageContextMenuCommand()

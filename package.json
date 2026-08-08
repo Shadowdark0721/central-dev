@@ -15,7 +15,11 @@
     "bot:dev": "pnpm --filter @central-dev/bot dev",
     "bot:deploy": "pnpm --filter @central-dev/bot run deploy",
     "api:dev": "pnpm --filter @central-dev/api dev",
-    "web:dev": "pnpm --filter @central-dev/web dev"
+    "web:dev": "pnpm --filter @central-dev/web dev",
+    "dev:test": "node scripts/dev-test.mjs",
+    "db:push": "pnpm --filter @central-dev/db db:push",
+    "sim": "pnpm --filter @central-dev/bot sim",
+    "sim:reset": "node scripts/sim-reset.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
