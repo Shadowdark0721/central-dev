@@ -54,7 +54,7 @@ export function registerEvents(client: Client): void {
 
   client.on(Events.InteractionCreate, async (interaction) => {
     try {
-      if (devLog.enabled) {
+      if (devLog.enabled && process.env.DEV_SIM !== "1") {
         const raw = interaction as { customId?: string; commandName?: string };
         logger.info(
           { event: true, label: raw.commandName ?? raw.customId ?? "interaccion" },

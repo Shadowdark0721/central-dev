@@ -1,4 +1,5 @@
 process.env.DATABASE_URL = "file:./sim-flow.db";
+process.env.DEV_SIM = "1";
 
 const { prisma } = await import("@central-dev/db");
 const { TranscriptService } = await import(
@@ -34,14 +35,74 @@ const DEV_ROLE_ID = "role-dev-001";
 const ADMIN_ROLE_ID = "role-admin-001";
 const STAFF_ROLE_ID = "role-staff-001";
 
-let pass = 0;
-let fail = 0;
+const SIM_AREAS: Record<string, string[]> = {
+  all: [
+    "setup",
+    "setup-idempotente",
+    "tickets",
+    "numeracion",
+    "transcripcion",
+    "claim",
+    "close",
+    "reopen",
+    "reset",
+    "autoroles",
+    "autorol-entrada",
+    "postulaciones",
+    "claim-unclaim",
+    "reviews",
+    "audit",
+    "economia-seed",
+    "economia-ledger",
+    "economia-shop",
+    "minijuegos",
+    "negocios",
+    "leaderboard",
+  ],
+  tickets: [
+    "setup",
+    "setup-idempotente",
+    "tickets",
+    "numeracion",
+    "transcripcion",
+    "claim",
+    "close",
+    "reopen",
+    "reset",
+    "claim-unclaim",
+    "reviews",
+    "audit",
+  ],
+  autoroles: ["setup", "autoroles", "autorol-entrada"],
+  postulaciones: ["setup", "setup-idempotente", "postulaciones"],
+  economia: ["economia-seed", "economia-ledger", "economia-shop", "negocios", "leaderboard"],
+  minijuegos: ["minijuegos"],
+};
+
+const filterArg = process.argv.find((arg) => arg.startsWith("--filter="));
+const filter = filterArg ? filterArg.slice("--filter=".length) : "all";
+const activeAreas = SIM_AREAS[filter];
+if (!activeAreas) {
+  console.error(`Area de filtro invalida: ${filter}`);
+  process.exit(1);
+}
+
+const sections: Record<string, { pass: number; fail: number }> = {};
+let currentArea = "setup";
+
+function section(area: string): boolean {
+  currentArea = area;
+  sections[area] ??= { pass: 0, fail: 0 };
+  return activeAreas.includes(area);
+}
+
 function check(name: string, cond: boolean, extra?: string) {
+  const current = sections[currentArea] ?? { pass: 0, fail: 0 };
   if (cond) {
-    pass += 1;
+    current.pass += 1;
     console.log(`PASS ${name}`);
   } else {
-    fail += 1;
+    current.fail += 1;
     console.log(`FAIL ${name}${extra ? ` -> ${extra}` : ""}`);
   }
 }
@@ -472,8 +533,15 @@ async function startMinigame(
   return { interaction, replies };
 }
 
-async function main() {
-  await resetDb();
+let reason: any;
+let ticket1: any;
+let t2: any;
+let t3: any;
+let t4: any;
+let claimChannel: any;
+let staffMember: any;
+
+async function secSetup() {
   console.log("=== SETUP ===");
   const setupResult = await setupService.run(guildRef);
   check("setup ok", setupResult.ok === true, JSON.stringify(setupResult));
@@ -495,7 +563,7 @@ async function main() {
   );
   const panelMessages = panelChannel.sent;
   check("panel published", panelMessages.length >= 1);
-  const reason = reasons[0];
+  reason = reasons[0];
   await prisma.adminRole.create({
     data: { guildId: GUILD_ID, roleId: ADMIN_ROLE_ID },
   });
@@ -505,7 +573,9 @@ async function main() {
   await prisma.closeRole.create({
     data: { guildId: GUILD_ID, roleId: "role-close-001" },
   });
+}
 
+async function secSetupIdempotente() {
   console.log("=== SETUP IDEMPOTENTE ===");
   const setupAgain = await setupService.run(guildRef);
   check("setup idempotente ok", setupAgain.ok === true);
@@ -513,7 +583,9 @@ async function main() {
     where: { guildId: GUILD_ID },
   });
   check("no razones duplicadas", reasonsAfter === 6, `got ${reasonsAfter}`);
+}
 
+async function secTickets() {
   console.log("=== ABRIR TICKET (handler select menu) ===");
   const { replies: openReplies } = await emitInteraction({
     customId: "ticket-panel",
@@ -527,7 +599,7 @@ async function main() {
     openReplies.some((r) => r.startsWith("Tu ticket se abrio en")),
     JSON.stringify(openReplies),
   );
-  const ticket1 = await prisma.ticket.findFirst({
+  ticket1 = await prisma.ticket.findFirst({
     where: { guildId: GUILD_ID },
     orderBy: { createdAt: "desc" },
   });
@@ -565,7 +637,9 @@ async function main() {
       !openMsg?.content?.includes("<@&role-close-001>"),
     JSON.stringify(openMsg?.content),
   );
+}
 
+async function secNumeracion() {
   console.log("=== NUMERACION CONSECUTIVA POR PANEL ===");
   for (let i = 0; i < 2; i++) {
     await emitInteraction({
@@ -576,10 +650,10 @@ async function main() {
       isStringSelectMenu: () => true,
     });
   }
-  const t2 = await prisma.ticket.findFirst({
+  t2 = await prisma.ticket.findFirst({
     where: { guildId: GUILD_ID, number: 2 },
   });
-  const t3 = await prisma.ticket.findFirst({
+  t3 = await prisma.ticket.findFirst({
     where: { guildId: GUILD_ID, number: 3 },
   });
   check("segundo ticket numero 2", t2?.number === 2, `got ${t2?.number}`);
@@ -595,7 +669,7 @@ async function main() {
     channel: panelChannel,
     isStringSelectMenu: () => true,
   });
-  const t4 = await prisma.ticket.findFirst({
+  t4 = await prisma.ticket.findFirst({
     where: { guildId: GUILD_ID, number: 4 },
   });
   check(
@@ -611,7 +685,9 @@ async function main() {
     reasonAfterFour?.ticketCounter === 4,
     `got ${reasonAfterFour?.ticketCounter}`,
   );
+}
 
+async function secTranscripcion() {
   console.log("=== TRANSCRIPCION (con adjuntos y avatares) ===");
   const t2Channel = channels.get(t2!.channelId);
   const transcriptService = new TranscriptService();
@@ -664,9 +740,11 @@ async function main() {
     })),
   );
   check("txt con adjunto", txt.includes("[Adjunto] logs.txt"));
+}
 
+async function secClaim() {
   console.log("=== RECLAMAR (handler boton, admin) ===");
-  const claimChannel = channels.get(t2!.channelId);
+  claimChannel = channels.get(t2!.channelId);
   const { replies: claimReplies } = await emitInteraction({
     customId: "ticket-claim",
     member: adminMember,
@@ -678,7 +756,9 @@ async function main() {
   });
   check("ticket CLAIMED", ticketAfterClaim?.status === "CLAIMED");
   check("reply reclamado", claimReplies.some((r) => r.includes("reclamado")));
+}
 
+async function secClose() {
   console.log("=== CERRAR (handler boton, admin) ===");
   transcriptChannel.sent.length = 0;
   const { confirm: closeConfirm } = await closeTicketViaConfirm(adminMember, claimChannel);
@@ -723,7 +803,9 @@ async function main() {
   ).toString();
   check("html file con openerName", htmlContent.includes("Shadow"));
   check("txt file con adjunto", txtContent.includes("[Adjunto] logs.txt"));
+}
 
+async function secReopen() {
   console.log("=== REABRIR (handler boton, admin) ===");
   const { replies: reopenReplies } = await emitInteraction({
     customId: "ticket-reopen",
@@ -736,7 +818,9 @@ async function main() {
   });
   check("ticket OPEN tras reabrir", ticketAfterReopen?.status === "OPEN");
   check("reply reabierto", reopenReplies.some((r) => r.includes("reabierto")));
+}
 
+async function secReset() {
   console.log("=== REINICIO AL CERRAR TODO EL PANEL ===");
   await closeTicketViaConfirm(adminMember, claimChannel);
   for (const ticket of [t3, t4]) {
@@ -790,7 +874,9 @@ async function main() {
     reasonAfterReset?.ticketCounter === 1,
     `got ${reasonAfterReset?.ticketCounter}`,
   );
+}
 
+async function secAutoroles() {
   console.log("=== AUTOROLES: publicar mensaje + reaccion ===");
   const published = await reactionRoleService.publish(guildRef, autoroleChannel.id, {
     title: "Elige tu rol",
@@ -813,7 +899,13 @@ async function main() {
     "rol asignado por reaccion",
     openerMember.roles.cache.has(DEV_ROLE_ID),
   );
+  const roleAudit = await prisma.auditLog.findFirst({
+    where: { guildId: GUILD_ID, action: "ROLE_REACTION_ASSIGNED" },
+  });
+  check("audit de reaction role", Boolean(roleAudit));
+}
 
+async function secAutorolEntrada() {
   console.log("=== AUTOROL DE ENTRADA ===");
   await prisma.guildJoinRole.upsert({
     where: { guildId: GUILD_ID },
@@ -823,7 +915,9 @@ async function main() {
   const newbie = makeMember(nextId("u"), "Newbie");
   await joinRoleService.apply(newbie);
   check("join role asignado", newbie.roles.cache.has(DEV_ROLE_ID));
+}
 
+async function secPostulaciones() {
   console.log("=== POSTULACIONES: FLUJO COMPLETO ===");
   const appRoleId = "role-app-new";
   makeRole(appRoleId, "Staff Nuevo", { position: 9 });
@@ -983,12 +1077,13 @@ async function main() {
   );
   check("anuncio con @everyone publicado", Boolean(announcementMsg));
 
+  const rejectChannel = makeTextChannel(nextId("ch"), "postulacion-rechazo");
   const rejectTicket = await prisma.ticket.create({
     data: {
       number: 99,
       cycle: 1,
       guildId: GUILD_ID,
-      channelId: nextId("ch"),
+      channelId: rejectChannel.id,
       openerId: openerMember.id,
       reasonId: appReason.id,
       reason: appReason.label,
@@ -1047,9 +1142,17 @@ async function main() {
     where: { id: GUILD_ID },
     data: { applicationsOpen: true },
   });
+  for (const ticket of [appTicket, giantTicket, rejectTicket]) {
+    const channel = channels.get(ticket.channelId);
+    if (channel) {
+      await closeTicketViaConfirm(adminMember, channel);
+    }
+  }
+}
 
+async function secClaimUnclaim() {
   console.log("=== CLAIM / UNCLAIM (staff) ===");
-  const staffMember = makeMember(nextId("u"), "Staff Uno");
+  staffMember = makeMember(nextId("u"), "Staff Uno");
   staffMember.roles.cache.set(STAFF_ROLE_ID, roles.get(STAFF_ROLE_ID));
   staffMember.roles.cache.set(
     "role-close-001",
@@ -1063,7 +1166,7 @@ async function main() {
     isStringSelectMenu: () => true,
   });
   const claimTicket = await prisma.ticket.findFirst({
-    where: { guildId: GUILD_ID },
+    where: { guildId: GUILD_ID, status: "OPEN" },
     orderBy: { createdAt: "desc" },
   });
   const claimCh = channels.get(claimTicket!.channelId);
@@ -1107,33 +1210,48 @@ async function main() {
     where: { id: claimTicket!.id },
   });
   check("ticket del unclaim cerrado", claimClosedRow?.status === "CLOSED");
+}
 
+async function secReviews() {
   console.log("=== RESEÑAS: EN CANAL CON ESTRELLAS, SIN DM ===");
   await prisma.guild.update({
     where: { id: GUILD_ID },
     data: { reviewEnabled: true },
   });
   const dmsBefore = openerMember.dms.length;
+  const transcriptService = new TranscriptService();
 
   const openReviewTicket = async () => {
-    await emitInteraction({
+    const result = await emitInteraction({
       customId: "ticket-panel",
       values: [reason.id],
       member: openerMember,
       channel: panelChannel,
       isStringSelectMenu: () => true,
     });
-    const ticket = await prisma.ticket.findFirst({
-      where: { guildId: GUILD_ID },
-      orderBy: { createdAt: "desc" },
-    });
-    return { ticket: ticket!, channel: channels.get(ticket!.channelId) };
+    const channelId = result.replies
+      .map((reply) => reply.match(/<#([^>]+)>/)?.[1])
+      .find(Boolean);
+    if (!channelId) {
+      throw new Error("No se pudo abrir el ticket de reseña");
+    }
+    const ticket = await prisma.ticket.findUnique({ where: { channelId } });
+    return { ticket: ticket!, channel: channels.get(channelId) };
+  };
+
+  const closeWithStore = async (
+    channel: any,
+    ticketId: string,
+    member: any,
+  ) => {
+    await transcriptService.fetchAndStoreMessages(channel, ticketId);
+    await closeTicketViaConfirm(member, channel);
   };
 
   const { ticket: revTicket, channel: revChannel } =
     await openReviewTicket();
   pushUserMessage(revChannel, staffMember, "Hola, te ayudo con eso");
-  await closeTicketViaConfirm(adminMember, revChannel);
+  await closeWithStore(revChannel, revTicket.id, adminMember);
   const revAfterSurvey = await prisma.ticket.findUnique({
     where: { id: revTicket.id },
   });
@@ -1149,7 +1267,7 @@ async function main() {
   const surveyMsg = revChannel.sent.find((s: any) =>
     s.payload.components?.some((row: any) =>
       row.components?.some(
-        (c: any) => String(c.customId ?? "").startsWith("review-"),
+        (c: any) => String(c.data?.custom_id ?? "").startsWith("review-"),
       ),
     ),
   );
@@ -1161,8 +1279,8 @@ async function main() {
       starRow.components.length === 5 &&
       starRow.components.every(
         (c: any) =>
-          c.emoji?.name === "⭐" &&
-          String(c.customId ?? "").startsWith("review-rate:"),
+          c.data?.emoji?.name === "⭐" &&
+          String(c.data?.custom_id ?? "").startsWith("review-rate:"),
       ),
     JSON.stringify(starRow?.components),
   );
@@ -1208,7 +1326,7 @@ async function main() {
   const { ticket: skipTicket, channel: skipChannel } =
     await openReviewTicket();
   pushUserMessage(skipChannel, staffMember, "Otra ayuda");
-  await closeTicketViaConfirm(adminMember, skipChannel);
+  await closeWithStore(skipChannel, skipTicket.id, adminMember);
   const skipClick = await emitInteraction({
     customId: `review-skip:${skipTicket.id}`,
     member: openerMember,
@@ -1237,7 +1355,7 @@ async function main() {
   const { ticket: forceTicket, channel: forceChannel } =
     await openReviewTicket();
   pushUserMessage(forceChannel, staffMember, "Ayuda para forzar");
-  await closeTicketViaConfirm(adminMember, forceChannel);
+  await closeWithStore(forceChannel, forceTicket.id, adminMember);
   const staffRetry = await closeTicketViaConfirm(staffMember, forceChannel);
   const forceAfterStaff = await prisma.ticket.findUnique({
     where: { id: forceTicket.id },
@@ -1283,11 +1401,11 @@ async function main() {
     await openReviewTicket();
   pushUserMessage(multiChannel, staffMember, "Ayuda de Staff Uno");
   pushUserMessage(multiChannel, adminMember, "Ayuda de Admin");
-  await closeTicketViaConfirm(adminMember, multiChannel);
+  await closeWithStore(multiChannel, multiTicket.id, adminMember);
   const multiSurvey = multiChannel.sent.find((s: any) =>
     s.payload.components?.some((row: any) =>
       row.components?.some(
-        (c: any) => String(c.customId ?? "").startsWith("review-pick:"),
+        (c: any) => String(c.data?.custom_id ?? "").startsWith("review-pick:"),
       ),
     ),
   );
@@ -1335,7 +1453,9 @@ async function main() {
     where: { id: GUILD_ID },
     data: { reviewEnabled: false },
   });
+}
 
+async function secAudit() {
   console.log("=== AUDIT ===");
   const audits = await prisma.auditLog.findMany({
     where: { guildId: GUILD_ID },
@@ -1344,11 +1464,9 @@ async function main() {
     "audit de apertura",
     audits.some((a) => a.action === "TICKET_OPENED"),
   );
-  check(
-    "audit de reaction role",
-    audits.some((a) => a.action === "ROLE_REACTION_ASSIGNED"),
-  );
+}
 
+async function secEconomiaSeed() {
   console.log("=== ECONOMIA: SEED ===");
   const seedResult = await economyService.seedDefaults(GUILD_ID);
   check("seed ok", seedResult.ok === true, JSON.stringify(seedResult));
@@ -1364,7 +1482,9 @@ async function main() {
     seedAgain.items === 0 && seedAgain.trivia === 0,
     JSON.stringify(seedAgain),
   );
+}
 
+async function secEconomiaLedger() {
   console.log("=== ECONOMIA: LEDGER ===");
   const daily1 = await dailyService.claim(GUILD_ID, OPENER_ID);
   check("daily ok", daily1.ok === true, daily1.message);
@@ -1413,7 +1533,9 @@ async function main() {
     transferIn?.balanceAfter === receiver?.wallet,
     JSON.stringify({ tx: transferIn, user: receiver?.wallet }),
   );
+}
 
+async function secEconomiaShop() {
   console.log("=== ECONOMIA: SHOP ===");
   await economyService.grant(GUILD_ID, OPENER_ID, 5000, "COINS", "ADMIN_GRANT", {
     reason: "sim_shop",
@@ -1482,7 +1604,9 @@ async function main() {
     openerMember.roles.cache.has(DEV_ROLE_ID),
     `roles: ${[...openerMember.roles.cache.keys()].join(",")}`,
   );
+}
 
+async function secMinijuegos() {
   console.log("=== ECONOMIA: MINIJUEGOS ===");
   const wagerBefore = await prisma.economyTransaction.count({
     where: { guildId: GUILD_ID, type: "GAME_WAGER" },
@@ -1578,7 +1702,9 @@ async function main() {
     orderBy: { createdAt: "desc" },
   });
   check("perdida registrada (net < 0)", Boolean(lossRecord), JSON.stringify(lossRecord));
+}
 
+async function secNegocios() {
   console.log("=== ECONOMIA: NEGOCIOS ===");
   const businessDef = await prisma.economyBusinessDefinition.findFirst({
     where: { guildId: GUILD_ID, name: "Puesto de limonada" },
@@ -1609,22 +1735,72 @@ async function main() {
     orderBy: { createdAt: "desc" },
   });
   check("BUSINESS_PAYOUT registrado", Boolean(payoutTx), JSON.stringify(payoutTx));
+}
 
+async function secLeaderboard() {
   console.log("=== ECONOMIA: LEADERBOARD ===");
   const leaderboard = await economyService.getLeaderboard(GUILD_ID, "wallet", 5);
   check("leaderboard con jugadores", leaderboard.length > 0, JSON.stringify(leaderboard));
   const topWeekly = await leaderboardService.top(GUILD_ID, "WEEKLY", "wallet", 5);
   check("top semanal con actividad", topWeekly.length > 0, JSON.stringify(topWeekly));
+}
 
-  console.log(`\nRESULTADO: ${pass} PASS, ${fail} FAIL`);
-  if (fail > 0) {
-    process.exit(1);
-  }
+async function main() {
+  const startedAt = Date.now();
+  await resetDb();
+
+  if (section("setup")) await secSetup();
+  if (section("setup-idempotente")) await secSetupIdempotente();
+  if (section("tickets")) await secTickets();
+  if (section("numeracion")) await secNumeracion();
+  if (section("transcripcion")) await secTranscripcion();
+  if (section("claim")) await secClaim();
+  if (section("close")) await secClose();
+  if (section("reopen")) await secReopen();
+  if (section("reset")) await secReset();
+  if (section("autoroles")) await secAutoroles();
+  if (section("autorol-entrada")) await secAutorolEntrada();
+  if (section("postulaciones")) await secPostulaciones();
+  if (section("claim-unclaim")) await secClaimUnclaim();
+  if (section("reviews")) await secReviews();
+  if (section("audit")) await secAudit();
+  if (section("economia-seed")) await secEconomiaSeed();
+  if (section("economia-ledger")) await secEconomiaLedger();
+  if (section("economia-shop")) await secEconomiaShop();
+  if (section("minijuegos")) await secMinijuegos();
+  if (section("negocios")) await secNegocios();
+  if (section("leaderboard")) await secLeaderboard();
+
+  const totalPass = Object.values(sections).reduce(
+    (acc, current) => acc + current.pass,
+    0,
+  );
+  const totalFail = Object.values(sections).reduce(
+    (acc, current) => acc + current.fail,
+    0,
+  );
+  const report = {
+    filter,
+    ok: totalFail === 0,
+    pass: totalPass,
+    fail: totalFail,
+    sections,
+    durationMs: Date.now() - startedAt,
+  };
+  console.log(`\nRESULTADO: ${totalPass} PASS, ${totalFail} FAIL`);
+  console.log(`SIM_REPORT=${JSON.stringify(report)}`);
+  process.exitCode = totalFail > 0 ? 1 : 0;
   await prisma.$disconnect();
-  process.exit(0);
+  const safety = setTimeout(() => process.exit(process.exitCode ?? 0), 3000);
+  safety.unref();
 }
 
 main().catch(async (err) => {
   console.error("SIM ERROR", err);
+  try {
+    await prisma.$disconnect();
+  } catch {
+    void 0;
+  }
   process.exit(1);
 });
