@@ -69,6 +69,12 @@ export const retentionCommands = [
                 { name: "Rol", value: "ROLE" },
               ),
           )
+          .addStringOption((option) =>
+            option
+              .setName("duracion")
+              .setDescription("Duracion: ej 1h, 6h, 1d (minimo 1m)")
+              .setRequired(true),
+          )
           .addIntegerOption((option) =>
             option
               .setName("valor")
@@ -76,12 +82,6 @@ export const retentionCommands = [
           )
           .addRoleOption((option) =>
             option.setName("rol").setDescription("Rol de premio (para premio de rol)"),
-          )
-          .addStringOption((option) =>
-            option
-              .setName("duracion")
-              .setDescription("Duracion: ej 1h, 6h, 1d (minimo 1m)")
-              .setRequired(true),
           )
           .addIntegerOption((option) =>
             option

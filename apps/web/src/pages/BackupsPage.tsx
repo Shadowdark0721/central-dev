@@ -350,7 +350,7 @@ export function BackupsPage() {
 
       <Card
         title="Backups automaticos"
-        subtitle="Cron de 5 campos (min hora dia mes dow). Cada ejecucion conserva las ultimas N copias."
+        subtitle="Un cron define cada cuanto se hace una copia. La rotacion decide cuantas copias se conservan antes de borrar las viejas."
       >
         <div className="grid" style={{ gridTemplateColumns: "repeat(3, 1fr)", gap: 14 }}>
           <Field label="Cron" required hint="Ej: 0 6 * * * = todos los dias a las 06:00">
@@ -360,7 +360,10 @@ export function BackupsPage() {
               className="text-mono"
             />
           </Field>
-          <Field label="Rotacion (keep last)">
+          <Field
+            label="Conservar ultimas copias"
+            hint="Cada ejecucion crea una copia nueva. Con 5, las copias mas viejas se borran solas hasta quedar solo las ultimas 5."
+          >
             <Input
               type="number"
               min={1}
@@ -412,7 +415,7 @@ export function BackupsPage() {
                     </span>
                   </div>
                   <div className="text-meta">
-                    {componentLabels(schedule.components)} · keep {schedule.keepLast} · Ultima
+                    {componentLabels(schedule.components)} · conserva las ultimas {schedule.keepLast} · Ultima
                     ejecucion: {formatDate(schedule.lastRunAt)}
                   </div>
                 </div>
