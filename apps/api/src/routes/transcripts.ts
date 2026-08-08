@@ -50,6 +50,11 @@ async function canViewTranscript(
 export async function transcriptRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     "/transcripts/:ticketId",
+    {
+      config: {
+        rateLimit: { max: 30, timeWindow: "1 minute" },
+      },
+    },
     async (request, reply) => {
       const { ticketId } = request.params as { ticketId: string };
       if (!/^[\w-]{10,40}$/.test(ticketId)) {

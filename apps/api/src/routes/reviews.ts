@@ -6,6 +6,21 @@ import { requireGuildAdmin } from "../plugins/auth.js";
 interface MemberProfile {
   userName: string | null;
   userAvatarUrl: string | null;
+  badges: string[];
+}
+
+function collectBadges(
+  roles: Iterable<{ id: string }>,
+  roleKind: Map<string, string>,
+): string[] {
+  const badges = new Set<string>();
+  for (const role of roles) {
+    const kind = roleKind.get(role.id);
+    if (kind) {
+      badges.add(kind);
+    }
+  }
+  return [...badges];
 }
 
 export async function reviewRoutes(app: FastifyInstance): Promise<void> {
@@ -22,7 +37,7 @@ export async function reviewRoutes(app: FastifyInstance): Promise<void> {
           }),
           prisma.ticket.findMany({
             where: { guildId },
-            select: { id: true, claimedById: true },
+            select: { id: true, claimedById: true, reason: true, number: true },
           }),
           prisma.adminRole.findMany({
             where: { guildId },
@@ -38,11 +53,11 @@ export async function reviewRoutes(app: FastifyInstance): Promise<void> {
           }),
         ]);
 
-      const configuredRoleIds = new Set<string>([
-        ...adminRoles.map((row) => row.roleId),
-        ...staffRoles.map((row) => row.roleId),
-        ...closeRoles.map((row) => row.roleId),
-      ]);
+      const roleKind = new Map<string, string>();
+      for (const row of adminRoles) roleKind.set(row.roleId, "Admin");
+      for (const row of staffRoles) roleKind.set(row.roleId, "Staff");
+      for (const row of closeRoles) roleKind.set(row.roleId, "Cierre");
+      const configuredRoleIds = new Set(roleKind.keys());
 
       const candidateIds = new Set<string>([
         ...reviews.map((review) => review.staffId),
@@ -50,6 +65,14 @@ export async function reviewRoutes(app: FastifyInstance): Promise<void> {
           .map((ticket) => ticket.claimedById)
           .filter((id): id is string => Boolean(id)),
       ]);
+
+      const ticketLabels = new Map<string, string>();
+      for (const ticket of tickets) {
+        ticketLabels.set(
+          ticket.id,
+          `${ticket.reason ?? "Ticket"} #${ticket.number}`,
+        );
+      }
 
       const profiles = new Map<string, MemberProfile>();
       let botAvailable = false;
@@ -62,25 +85,19 @@ export async function reviewRoutes(app: FastifyInstance): Promise<void> {
           try {
             const members = await guild.members.fetch();
             for (const member of members.values()) {
-              if (
-                member.roles.cache.some((role) =>
-                  configuredRoleIds.has(role.id),
-                )
-              ) {
+              const badges = collectBadges(member.roles.cache.values(), roleKind);
+              if (badges.length > 0) {
                 candidateIds.add(member.id);
               }
               profiles.set(member.id, {
                 userName: member.displayName,
                 userAvatarUrl: member.displayAvatarURL({ size: 64 }),
+                badges,
               });
             }
           } catch {
             for (const member of guild.members.cache.values()) {
-              if (
-                member.roles.cache.some((role) =>
-                  configuredRoleIds.has(role.id),
-                )
-              ) {
+              if (collectBadges(member.roles.cache.values(), roleKind).length > 0) {
                 candidateIds.add(member.id);
               }
             }
@@ -105,6 +122,7 @@ export async function reviewRoutes(app: FastifyInstance): Promise<void> {
             profiles.set(member.id, {
               userName: member.displayName,
               userAvatarUrl: member.displayAvatarURL({ size: 64 }),
+              badges: collectBadges(member.roles.cache.values(), roleKind),
             });
           }
         } catch {
@@ -163,6 +181,7 @@ export async function reviewRoutes(app: FastifyInstance): Promise<void> {
           staffId,
           userName: profile?.userName ?? null,
           userAvatarUrl: profile?.userAvatarUrl ?? null,
+          badges: profile?.badges ?? [],
           ticketsAttended: attended.get(staffId)?.size ?? 0,
           reviewCount: staffReviews.length,
           average: average === null ? null : Math.round(average * 100) / 100,
@@ -170,6 +189,7 @@ export async function reviewRoutes(app: FastifyInstance): Promise<void> {
           recentReviews: staffReviews.slice(0, 10).map((review) => ({
             id: review.id,
             ticketId: review.ticketId,
+            ticketLabel: ticketLabels.get(review.ticketId) ?? null,
             rating: review.rating,
             comment: review.comment,
             createdAt: review.createdAt.toISOString(),

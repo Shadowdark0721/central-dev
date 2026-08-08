@@ -6,6 +6,7 @@ import { Spinner } from "../components/Spinner";
 import { Card } from "../components/Card";
 import { DiscordUser } from "../components/DiscordUser";
 import { EmptyState } from "../components/EmptyState";
+import { Input } from "../components/Field";
 import { useToast } from "../lib/toast";
 
 function Stars({ average }: { average: number | null }) {
@@ -66,6 +67,7 @@ export function StaffPage() {
   const { guildId } = useParams<{ guildId: string }>();
   const toast = useToast();
   const [data, setData] = useState<StaffProfileListDTO | null>(null);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (!guildId) return;
@@ -98,8 +100,27 @@ export function StaffPage() {
           description="Los perfiles aparecen cuando alguien atiende tickets y recibe reseñas."
         />
       ) : (
-        <div className="app-grid app-grid--2">
-          {data.items.map((profile) => (
+        <div className="app-stack">
+          <div className="app-row" style={{ justifyContent: "space-between", gap: 12 }}>
+            <span className="text-meta">{data.items.length} miembro(s) del staff</span>
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Buscar por nombre..."
+              style={{ maxWidth: 260 }}
+            />
+          </div>
+          <div className="app-grid app-grid--2">
+          {data.items
+            .filter((profile) => {
+              const needle = query.trim().toLowerCase();
+              if (!needle) return true;
+              return (
+                (profile.userName ?? "").toLowerCase().includes(needle) ||
+                profile.staffId.includes(needle)
+              );
+            })
+            .map((profile) => (
             <Card key={profile.staffId} tight>
               <div className="app-row" style={{ justifyContent: "space-between", gap: 12 }}>
                 <DiscordUser
@@ -111,7 +132,11 @@ export function StaffPage() {
                 />
                 <Stars average={profile.average} />
               </div>
-              <div className="app-row" style={{ gap: 12, marginTop: 12 }}>
+              <div className="app-row" style={{ gap: 12, marginTop: 12, flexWrap: "wrap" }}>
+                {profile.badges.length > 0 &&
+                  profile.badges.map((badge) => (
+                    <span key={badge} className="chip">{badge}</span>
+                  ))}
                 <span className="chip">{profile.ticketsAttended} tickets</span>
                 <span className="chip">{profile.reviewCount} reseñas</span>
                 {profile.average !== null && profile.average >= 4.5 && (
@@ -130,6 +155,7 @@ export function StaffPage() {
                       style={{ gap: 2, padding: 8, background: "var(--bg-elevated)", borderRadius: 8 }}
                     >
                       <span className="text-meta">
+                        {review.ticketLabel ?? "Ticket"} ·{" "}
                         {"★".repeat(review.rating)}
                         {"☆".repeat(5 - review.rating)} ·{" "}
                         {new Date(review.createdAt).toLocaleDateString("es")}
@@ -145,6 +171,7 @@ export function StaffPage() {
               )}
             </Card>
           ))}
+          </div>
         </div>
       )}
     </div>

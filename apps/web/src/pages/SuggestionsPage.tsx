@@ -124,6 +124,51 @@ function ConfigTab({ guildId }: { guildId: string }) {
     }
   };
 
+  const captureStyle = async () => {
+    setBusy(true);
+    try {
+      const result = await api.post<{
+        ok: boolean;
+        reason?: string;
+        style?: {
+          suggestionPanelName?: string;
+          suggestionName?: string;
+          suggestionReviewName?: string;
+          capturedAt?: string;
+        };
+      }>(`/api/guilds/${guildId}/channels/capture-style`);
+      if (!result.ok) {
+        toast.error(
+          "No se pudo guardar el estilo",
+          String(result.reason ?? "desconocido"),
+        );
+        return;
+      }
+      await reload();
+      const names = [
+        result.style?.suggestionPanelName &&
+          `panel #${result.style.suggestionPanelName}`,
+        result.style?.suggestionName &&
+          `publico #${result.style.suggestionName}`,
+        result.style?.suggestionReviewName &&
+          `revision #${result.style.suggestionReviewName}`,
+      ].filter(Boolean);
+      toast.success(
+        "Estilo de canales guardado",
+        names.length > 0
+          ? `Sugerencias: ${names.join(", ")}. El setup los respeta.`
+          : "El setup de sugerencias los crea y los respeta al re-ejecutar.",
+      );
+    } catch (err) {
+      toast.error(
+        "No se pudo guardar el estilo",
+        String((err as Error).message),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const runSetup = async () => {
     setBusy(true);
     try {
@@ -161,6 +206,9 @@ function ConfigTab({ guildId }: { guildId: string }) {
       subtitle="El setup crea la categoria SUGERENCIAS con el boton 'Hacer una sugerencia', el canal publico con votos y un canal de revision solo para el staff con botones Publicar/Rechazar. Nadie escribe salvo el bot."
       actions={
         <div className="app-row">
+          <Button variant="ghost" onClick={() => void captureStyle()} loading={busy}>
+            Guardar estilo de canales
+          </Button>
           <Button variant="ghost" onClick={() => void runSetup()} loading={busy}>
             Configurar sugerencias
           </Button>

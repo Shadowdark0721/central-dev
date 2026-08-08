@@ -139,6 +139,7 @@ export interface WarnListDTO {
 export interface StaffReviewDTO {
   id: string;
   ticketId: string;
+  ticketLabel: string | null;
   rating: number;
   comment: string | null;
   createdAt: string;
@@ -148,6 +149,7 @@ export interface StaffProfileDTO {
   staffId: string;
   userName: string | null;
   userAvatarUrl: string | null;
+  badges: string[];
   ticketsAttended: number;
   reviewCount: number;
   average: number | null;
