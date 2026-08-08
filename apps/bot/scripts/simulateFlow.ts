@@ -1,6 +1,11 @@
 process.env.DATABASE_URL = "file:./sim-flow.db";
 process.env.DEV_SIM = "1";
 
+import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 const { prisma } = await import("@central-dev/db");
 const { TranscriptService } = await import(
   "../src/modules/tickets/TranscriptService.js"
@@ -1747,6 +1752,27 @@ async function secLeaderboard() {
 
 async function main() {
   const startedAt = Date.now();
+  const scriptDir = dirname(fileURLToPath(import.meta.url));
+  const simDb = join(scriptDir, "../../../packages/db/prisma/sim-flow.db");
+  if (!existsSync(simDb)) {
+    const pnpm = process.env.npm_execpath;
+    if (!pnpm) {
+      throw new Error("Falta la sim DB. Corri pnpm db:push antes de pnpm sim");
+    }
+    console.log("Creando la sim DB con db push...");
+    const pushed = spawnSync(
+      process.execPath,
+      [pnpm, "--filter", "@central-dev/db", "db:push"],
+      {
+        cwd: join(scriptDir, "../.."),
+        env: { ...process.env, DATABASE_URL: "file:./sim-flow.db" },
+        stdio: "inherit",
+      },
+    );
+    if (pushed.status !== 0) {
+      throw new Error("db push fallo al crear la sim DB");
+    }
+  }
   await resetDb();
 
   if (section("setup")) await secSetup();

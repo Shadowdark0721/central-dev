@@ -8,7 +8,7 @@ import { apiConfig } from "../env.js";
 import { requireAuth } from "../plugins/auth.js";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
-const botRoot = join(currentDir, "../../bot");
+const botRoot = join(currentDir, "../../../bot");
 const simScript = join(botRoot, "scripts/simulateFlow.ts");
 
 const SIM_AREAS = new Set([
