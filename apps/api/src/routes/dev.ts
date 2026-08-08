@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +21,17 @@ const SIM_AREAS = new Set([
 ]);
 
 let simRunning = false;
+let simChild: ChildProcess | null = null;
+let simTimeout: NodeJS.Timeout | null = null;
+
+function releaseSimLock(): void {
+  simRunning = false;
+  simChild = null;
+  if (simTimeout) {
+    clearTimeout(simTimeout);
+    simTimeout = null;
+  }
+}
 
 function disabled(reply: FastifyReply): FastifyReply {
   return reply
@@ -60,6 +71,13 @@ function pushSimLine(line: string, isError: boolean): void {
 }
 
 export async function devRoutes(app: FastifyInstance): Promise<void> {
+  app.addHook("onClose", async () => {
+    if (simChild && simChild.exitCode === null) {
+      simChild.kill("SIGKILL");
+    }
+    releaseSimLock();
+  });
+
   app.get(
     "/dev/status",
     { preHandler: [requireAuth] },
@@ -180,6 +198,12 @@ export async function devRoutes(app: FastifyInstance): Promise<void> {
         stdio: ["ignore", "pipe", "pipe"],
       });
       simRunning = true;
+      simChild = child;
+      simTimeout = setTimeout(() => {
+        if (simRunning) {
+          child.kill("SIGKILL");
+        }
+      }, 10 * 60 * 1000);
       let pending = "";
       const forward = (chunk: Buffer, isError: boolean): void => {
         pending += chunk.toString("utf8");
@@ -192,7 +216,7 @@ export async function devRoutes(app: FastifyInstance): Promise<void> {
       child.stdout?.on("data", (chunk: Buffer) => forward(chunk, false));
       child.stderr?.on("data", (chunk: Buffer) => forward(chunk, true));
       child.on("error", (err) => {
-        simRunning = false;
+        releaseSimLock();
         devLog.push({
           level: 50,
           time: Date.now(),
@@ -202,7 +226,7 @@ export async function devRoutes(app: FastifyInstance): Promise<void> {
         });
       });
       child.on("close", (code) => {
-        simRunning = false;
+        releaseSimLock();
         devLog.push({
           level: code === 0 ? 30 : 50,
           time: Date.now(),

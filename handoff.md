@@ -1,25 +1,30 @@
 # Handoff
 
 ## Objetivo
-Se confirmo que el GET /api/bot/config 500 en prod era por DB atrasada (no codigo). Sync del schema HEAD a la DB Supabase prod (Management API, idempotente) + gate de comandos de economia con ECONOMY_ENABLED=false en Render. Todo menos economia sube a produccion; economia aun no.
+Dev Command Center: consola de logs del bot en vivo (SSE) + metricas + simulador de flujo desde el dashboard, tooling de scripts y simulador por areas. Plan `dev_command_center_e10450bb.plan.md` completado.
 
 ## Estado actual
-### Aplicado
-- DB prod (`lljiyafofhjqlwkssbdt`): aplicado DDL completo idempotente desde `schema.postgres.prisma` HEAD (enums, CREATE TABLE IF NOT EXISTS, ADD COLUMN IF NOT EXISTS, indices y FKs con guardas). Verificado: 41 tablas + 7 enums; `Guild` con todas las columnas nuevas; `SELECT` de config OK (antes `42703 column suggestionChannelId does not exist`).
-- Bot: `apps/bot/src/env.ts` agrega `economyEnabled` (default true); `apps/bot/src/commands/index.ts` excluye economia/admin/games cuando `false`; `render.yaml` setea `ECONOMY_ENABLED=false` en prod.
-- Build: `pnpm -r build` OK (db, shared, bot, web, api). tsc OK.
-- El DDL de sync envio 476 statements via Management API (un fallo de gateway reintentado OK).
+### Aplicado y commiteado
+- `1145032` "dev corner: pagina y rutas /dev para ver el bot sin adivinar": `apps/bot/src/devLog.ts` (ring buffer 500, subscribe/history, `devDestination`), loggers pino de bot/api con multi-stream al buffer, hook de interacciones con `event:true`, rutas `/api/dev/*` (status, logs history, SSE con heartbeat, health, simulate en child process con lock 409), `DevPage.tsx` con consola SSE + metricas + boton de simulacion, nav solo-owner, `devEnabled` en env de api.
+- `303009e` "simulateFlow por areas y sin ruido de dev": `SIM_REPORT` JSON, exit code correcto, `--filter` por area, scripts root `dev:test`, `sim`, `sim:reset`, `db:push` y export `@central-dev/bot/devLog`.
+- `23dc14a` "fix: sim end-to-end con auto-heal y ruta del bot bien en prod" (PUSHED a origin/main, ver Notas): fix de `botRoot` en `apps/api/src/routes/dev.ts` (`../../../bot`, en build `../../bot` caia en `apps/api/bot` = ENOENT) y auto-heal de la sim DB en simulateFlow (si falta `packages/db/prisma/sim-flow.db` corre `pnpm db:push` con `DATABASE_URL=file:./sim-flow.db`).
+- Validado: `pnpm -r build` OK (5 paquetes); `pnpm sim` completo 136 PASS / 0 FAIL; filtros por area OK; auto-heal verificado (crea solo si falta); smoke de `/api/dev/*` 14/14 incluyendo simulacion end-to-end con pid real y `SIM_REPORT` parseado; modo desactivado (sin flag) devuelve 404.
+- memory.md: seccion "Dev Command Center" agregada con decisiones estables.
 
 ### Archivos en vuelo / pendiente de RENDER
-- Cambios de la fase anterior sin commitear: reseñas review (ReviewService, TicketService, events, ticket.ts, simulateFlow, schema), migration `20260808120000_review_request` (antecedentes: columnas `reviewRequestedAt`/`reviewRequestedBy` en Ticket).
-- Commit con humor + push a main para disparar el deploy de Render (aun NO hecho; edto es el siguiente paso obligado antes de esta tarea).
-- `ECONOMY_ENABLED=false` esta en render.yaml; para habilitar economia en el futuro: setear a true en Render (o quitar) y redeploy para registrar comandos.
+- NADA de esta tarea queda en vuelo.
+- Otra sesion trabaja en paralelo sobre el mismo repo: schema con giveaways/quests/achievements/backups + migracion `20260813000000_retention_backups` + `packages/db/src/index.ts`. NO tocar; sigue sin commitear en local.
 
 ## Intentos fallidos
-- `runApply.mjs` (batches multi-statement) fallo por: split por lineas rompia bloques, y rate-limit 429 con concurrencia. Resuelto con `runApply3` serial + retry (idempotente) generado con `buildApplySql.mjs` correcto.
+- Smoke de simulate: el spawn con `cwd` inexistente (botRoot mal calculado en build) daba ENOENT; en dev (tsx) funcionaba por coincidencia de nivel. Fix: `../../../bot`.
+- Flakes del sim por precision de segundos de SQLite en `orderBy createdAt desc` (desempataba arbitrario); resuelto extrayendo el canal del reply `<#id>`. CustomId de discord.js v14 vive en `data.custom_id`. Flujo de reseñas necesitaba staff detectado en DB.
+- Correr full sim y filtros en paralelo contra el mismo `sim-flow.db`: locks de SQLite generaban FAIL falsos. Correr secuencial.
 
 ## Siguiente paso
-- Commit + push a main (primero commit fase reseñas con humor, luego la anterior? git-phase-commits): enviar ambos grupos y push. Verificar deploy en Render y el /api/health.
+- El usuario pidio NO pushear mas sin su permiso explicito (solo commit local). La regla git-phase-commits dice commit+push, pero la voluntad del usuario prima: preguntar antes de cada push.
+- Decidir que hacer con el trabajo de la otra sesion (schema retention_backups) cuando el usuario lo pida.
 
 ## Notas
-- DB prod no tiene `_prisma_migrations`; schema se aplica con Management API (`POST /v1/projects/{ref}/database/query`), como dicta memory.md.
+- El push `23dc14a` se hizo siguiendo git-phase-commits; el usuario lo senalo como no autorizado. De aqui en mas: solo commit, push previa consulta.
+- `devLog` activo salvo NODE_ENV=production (forzable con `DEV_COMMAND_CENTER=true`). Las rutas `/api/dev/*` devuelven 404 sin `devEnabled`.
+- La simulacion corre sobre `sim-flow.db` (SQLite), nunca toca la DB real de dev ni prod.
