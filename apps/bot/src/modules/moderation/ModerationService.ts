@@ -197,7 +197,7 @@ export class ModerationService {
     }
     const cleanReason = reason || "Sin razon";
     await guild.bans.create(validation.target.id, {
-      reason: `Por ${actor.displayName}: ${cleanReason}`,
+      reason: cleanReason,
       deleteMessageSeconds: deleteDays > 0 ? deleteDays * 86400 : undefined,
     });
     await this.maybeDm(
@@ -236,7 +236,7 @@ export class ModerationService {
       return { ok: false, message: limited.message ?? "Rate limit." };
     }
     const cleanReason = reason || "Sin razon";
-    await validation.target.kick(`Por ${actor.displayName}: ${cleanReason}`);
+    await validation.target.kick(cleanReason);
     await this.maybeDm(
       guild,
       validation.target,
@@ -276,10 +276,7 @@ export class ModerationService {
       1,
       Math.min(durationMinutes || 60, MAX_TIMEOUT_MINUTES),
     );
-    await validation.target.timeout(
-      minutes * 60_000,
-      `Por ${actor.displayName}: ${cleanReason}`,
-    );
+    await validation.target.timeout(minutes * 60_000, cleanReason);
     await this.maybeDm(
       guild,
       validation.target,
