@@ -31,6 +31,9 @@ import {
   gameManager,
   giveawayService,
   achievementService,
+  xpService,
+  automodService,
+  pollService,
 } from "../services.js";
 import { logger } from "../logger.js";
 import { devLog } from "../devLog.js";
@@ -174,6 +177,13 @@ export function registerEvents(client: Client): void {
             return;
           }
           await moderationService.onActionButton(interaction);
+          return;
+        }
+        if (customId.startsWith("poll-vote:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await pollService.onButton(interaction);
           return;
         }
         if (customId.startsWith("review-rate:")) {
@@ -439,6 +449,12 @@ export function registerEvents(client: Client): void {
     activityService
       .onMessage(message)
       .catch((err) => logger.error(err, "Fallo el conteo de actividad"));
+    xpService
+      .onMessage(message)
+      .catch((err) => logger.error(err, "Fallo el sistema de niveles"));
+    automodService
+      .onMessage(message)
+      .catch((err) => logger.error(err, "Fallo el AutoMod"));
   });
 
   client.on(Events.MessageUpdate, (oldMessage, newMessage) => {

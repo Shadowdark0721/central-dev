@@ -17,6 +17,7 @@ import { auditRoutes } from "./audit.js";
 import { economyRoutes } from "./economy.js";
 import { retentionRoutes } from "./retention.js";
 import { backupRoutes } from "./backups.js";
+import { communityRoutes } from "./community.js";
 import { devRoutes } from "./dev.js";
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
@@ -42,6 +43,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       await economyRoutes(instance);
       await retentionRoutes(instance);
       await backupRoutes(instance);
+      await communityRoutes(instance);
       await devRoutes(instance);
     },
     { prefix: "/api" },

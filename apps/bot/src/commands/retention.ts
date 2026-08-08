@@ -89,6 +89,17 @@ export const retentionCommands = [
               .setDescription("Cantidad de ganadores (1 por defecto)")
               .setMinValue(1)
               .setMaxValue(25),
+          )
+          .addRoleOption((option) =>
+            option
+              .setName("rol-requerido")
+              .setDescription("Rol necesario para participar (opcional)"),
+          )
+          .addIntegerOption((option) =>
+            option
+              .setName("nivel-minimo")
+              .setDescription("Nivel minimo de XP para participar (opcional)")
+              .setMinValue(1),
           ),
       )
       .addSubcommand((sub) =>
@@ -133,6 +144,8 @@ export const retentionCommands = [
             );
             return;
           }
+          const requiredRole = interaction.options.getRole("rol-requerido");
+          const minLevel = interaction.options.getInteger("nivel-minimo");
           const result = await giveawayService.create(guildId, {
             channelId: channel.id,
             prizeType,
@@ -140,6 +153,8 @@ export const retentionCommands = [
             prizeRoleId: prizeType === "ROLE" ? (role?.id ?? undefined) : undefined,
             winners,
             durationMs,
+            requiredRoleId: requiredRole?.id ?? undefined,
+            minLevel: minLevel ?? undefined,
           });
           if (!result.ok) {
             await ephemeral(interaction, result.error ?? "No se pudo crear el sorteo.");

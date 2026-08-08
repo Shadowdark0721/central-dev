@@ -24,6 +24,12 @@ import { EconomyPage } from "./pages/EconomyPage";
 import { GiveawaysPage } from "./pages/GiveawaysPage";
 import { QuestsPage } from "./pages/QuestsPage";
 import { BackupsPage } from "./pages/BackupsPage";
+import { LevelsPage } from "./pages/LevelsPage";
+import { AutoModPage } from "./pages/AutoModPage";
+import { TagsPage } from "./pages/TagsPage";
+import { PollsPage } from "./pages/PollsPage";
+import { AppealsPage } from "./pages/AppealsPage";
+import { VoiceCountersPage } from "./pages/VoiceCountersPage";
 import { DevPage } from "./pages/DevPage";
 
 const PREVIEW_USER: SessionUserDTO = {
@@ -112,6 +118,12 @@ export default function App() {
           <Route path="giveaways" element={<GiveawaysPage />} />
           <Route path="misiones" element={<QuestsPage />} />
           <Route path="backups" element={<BackupsPage />} />
+          <Route path="niveles" element={<LevelsPage />} />
+          <Route path="automod" element={<AutoModPage />} />
+          <Route path="tags" element={<TagsPage />} />
+          <Route path="encuestas" element={<PollsPage />} />
+          <Route path="apelaciones" element={<AppealsPage />} />
+          <Route path="contadores" element={<VoiceCountersPage />} />
           <Route path="dev" element={<DevPage />} />
         </Route>
       </Routes>

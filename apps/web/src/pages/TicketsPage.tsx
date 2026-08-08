@@ -8,6 +8,7 @@ import { Tabs, type TabItem } from "../components/Tabs";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
 import { DiscordUser } from "../components/DiscordUser";
+import { ExportButtons } from "../components/ExportButtons";
 
 const FILTERS: TabItem<TicketStatusValue | "">[] = [
   { id: "", label: "Todos" },
@@ -79,11 +80,13 @@ export function TicketsPage() {
 
   return (
     <div className="app-stack">
-      <header className="app-row" style={{ justifyContent: "space-between" }}>
+      <header className="app-row" style={{ justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div className="app-stack" style={{ gap: 4 }}>
           <p className="text-meta">Tickets</p>
           <h1 className="text-h1">Tickets del servidor</h1>
         </div>
+        <div className="app-row" style={{ gap: 10, flexWrap: "wrap" }}>
+          {guildId && <ExportButtons guildId={guildId} kind="tickets" label="Tickets" />}
         <Tabs
           items={FILTERS}
           value={status}
@@ -92,6 +95,7 @@ export function TicketsPage() {
           }
           ariaLabel="Filtro de tickets"
         />
+        </div>
       </header>
 
       <Card title="Resumen" subtitle="Cifras globales del sistema de tickets.">

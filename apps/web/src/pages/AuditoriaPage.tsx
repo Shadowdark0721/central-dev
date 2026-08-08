@@ -8,6 +8,7 @@ import { Button } from "../components/Button";
 import { Input } from "../components/Field";
 import { DiscordUser } from "../components/DiscordUser";
 import { EmptyState } from "../components/EmptyState";
+import { ExportButtons } from "../components/ExportButtons";
 import { useToast } from "../lib/toast";
 
 const CATEGORIES = [
@@ -290,13 +291,16 @@ export function AuditoriaPage() {
 
   return (
     <div className="app-stack">
-      <header className="app-stack" style={{ gap: 4 }}>
-        <p className="text-meta">Control</p>
-        <h1 className="text-h1">Auditoria</h1>
-        <p className="text-body">
-          Registro de todo lo que el bot hace en el servidor: configuracion,
-          moderacion, sugerencias, autoroles, actividad y logs de mensajes.
-        </p>
+      <header className="app-row" style={{ justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <div className="app-stack" style={{ gap: 4 }}>
+          <p className="text-meta">Control</p>
+          <h1 className="text-h1">Auditoria</h1>
+          <p className="text-body">
+            Registro de todo lo que el bot hace en el servidor: configuracion,
+            moderacion, sugerencias, autoroles, actividad y logs de mensajes.
+          </p>
+        </div>
+        {guildId && <ExportButtons guildId={guildId} kind="audit" label="Auditoria" />}
       </header>
 
       <Card

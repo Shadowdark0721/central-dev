@@ -7,6 +7,7 @@ import { Card } from "../components/Card";
 import { DiscordUser } from "../components/DiscordUser";
 import { EmptyState } from "../components/EmptyState";
 import { Input } from "../components/Field";
+import { ExportButtons } from "../components/ExportButtons";
 import { useToast } from "../lib/toast";
 
 function Stars({ average }: { average: number | null }) {
@@ -84,13 +85,16 @@ export function StaffPage() {
 
   return (
     <div className="app-stack">
-      <header className="app-stack" style={{ gap: 4 }}>
-        <p className="text-meta">Comunidad</p>
-        <h1 className="text-h1">Staff</h1>
-        <p className="text-body">
-          Perfiles de quien atiende tickets, con promedio de las reseñas que
-          deja cada usuario al cerrar su ticket.
-        </p>
+      <header className="app-row" style={{ justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <div className="app-stack" style={{ gap: 4 }}>
+          <p className="text-meta">Comunidad</p>
+          <h1 className="text-h1">Staff</h1>
+          <p className="text-body">
+            Perfiles de quien atiende tickets, con promedio de las reseñas que
+            deja cada usuario al cerrar su ticket.
+          </p>
+        </div>
+        {guildId && <ExportButtons guildId={guildId} kind="staff" label="Reseñas" />}
       </header>
       {!data ? (
         <Spinner />

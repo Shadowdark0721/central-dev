@@ -36,6 +36,12 @@ import { AchievementService } from "./modules/retention/AchievementService.js";
 import { SeasonalEventService } from "./modules/retention/SeasonalEventService.js";
 import { BackupService } from "./modules/backups/BackupService.js";
 import { BackupScheduleService } from "./modules/backups/BackupScheduleService.js";
+import { XpService } from "./modules/levels/XpService.js";
+import { AutomodService } from "./modules/automod/AutomodService.js";
+import { PollService } from "./modules/polls/PollService.js";
+import { TagService } from "./modules/tags/TagService.js";
+import { AppealService } from "./modules/appeals/AppealService.js";
+import { VoiceCounterService } from "./modules/voiceCounters/VoiceCounterService.js";
 
 export type { ModerationAction } from "./modules/moderation/ModerationService.js";
 
@@ -111,3 +117,15 @@ export const seasonalEventService = new SeasonalEventService(leaderboardService)
 export const backupService = new BackupService();
 
 export const backupScheduleService = new BackupScheduleService(backupService);
+
+export const xpService = new XpService();
+
+export const automodService = new AutomodService();
+
+export const pollService = new PollService();
+
+export const tagService = new TagService();
+
+export const voiceCounterService = new VoiceCounterService();
+
+export const appealService = new AppealService(ticketService);

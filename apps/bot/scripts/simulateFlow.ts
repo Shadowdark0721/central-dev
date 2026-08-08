@@ -29,6 +29,12 @@ const {
   seasonalEventService,
   backupService,
   backupScheduleService,
+  xpService,
+  automodService,
+  pollService,
+  tagService,
+  appealService,
+  voiceCounterService,
 } = await import("../src/services.js");
 const { isCronDue } = await import("../src/modules/backups/BackupService.js");
 const { registerEvents } = await import("../src/events/index.js");
@@ -72,6 +78,7 @@ const SIM_AREAS: Record<string, string[]> = {
     "leaderboard",
     "retencion",
     "backups",
+    "sistemas",
   ],
   tickets: [
     "setup",
@@ -160,6 +167,13 @@ async function resetDb() {
   await prisma.$executeRawUnsafe(`DELETE FROM "GuildBackupAsset";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "GuildBackupSchedule";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "GuildBackup";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "LevelRole";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "AutomodRule";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "PollVote";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "Poll";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "GuildTag";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "Appeal";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "VoiceCounter";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "AuditLog";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "Guild";`);
 }
@@ -269,6 +283,7 @@ function makeMessage(
     channelId: channel.id,
     channel,
     guild: guildRef,
+    guildId: GUILD_ID,
     content:
       typeof payload === "string" ? payload : (payload?.content ?? ""),
     embeds: payload?.embeds ?? [],
@@ -347,6 +362,10 @@ function makeTextChannel(id: string, name: string, opts: any = {}) {
       channel.parentId = parentId;
       return channel;
     },
+    setName: async (name: string) => {
+      channel.name = name;
+      return channel;
+    },
     delete: async () => {
       deletedChannels.add(channel.id);
     },
@@ -422,7 +441,11 @@ guildRef = {
   },
   members: {
     me: botMember,
-    fetch: async (id: string) => members.get(id),
+    cache: members,
+    fetch: async (id?: string) => {
+      if (!id) return members;
+      return members.get(id) ?? null;
+    },
   },
   channels: {
     cache: channels,
@@ -2106,6 +2129,269 @@ async function secBackups() {
   check("clonado renombrado", clone.renamed === true, String(clone.renamed));
 }
 
+async function secSistemas() {
+  console.log("=== SISTEMAS NUEVOS: XP, AUTOMOD, TAGS, ENCUESTAS, APELACIONES, CONTADORES ===");
+  await prisma.guild.update({
+    where: { id: GUILD_ID },
+    data: {
+      xpEnabled: true,
+      xpCooldownSec: 1,
+      automodEnabled: true,
+    },
+  });
+
+  const xpStats = await prisma.memberStats.upsert({
+    where: { guildId_userId: { guildId: GUILD_ID, userId: OPENER_ID } },
+    update: {},
+    create: { guildId: GUILD_ID, userId: OPENER_ID },
+  });
+  const levelBefore = xpStats.level;
+  const levelRole = makeRole(nextId("role"), "Nivel 2");
+  await prisma.levelRole.create({
+    data: { guildId: GUILD_ID, roleId: levelRole.id, level: 2 },
+  });
+  for (let i = 0; i < 10; i++) {
+    const msg = makeMessage(panelChannel, { content: `mensaje de xp ${i}` }, {
+      id: OPENER_ID,
+      displayName: "Shadow",
+      username: "Shadow",
+      displayAvatarURL: () => "",
+    });
+    msg.member = openerMember;
+    await xpService.onMessage(msg);
+    if (i < 9) await wait(1100);
+  }
+  const xpAfter = await prisma.memberStats.findUnique({
+    where: { guildId_userId: { guildId: GUILD_ID, userId: OPENER_ID } },
+  });
+  check("xp acumulada", (xpAfter?.xp ?? 0) > 0, `xp ${xpAfter?.xp}`);
+  check(
+    "subio de nivel con 10 mensajes",
+    (xpAfter?.level ?? 1) > levelBefore,
+    `level ${xpAfter?.level} vs ${levelBefore}`,
+  );
+  const levelAudit = await prisma.auditLog.findFirst({
+    where: { guildId: GUILD_ID, action: "LEVEL_ROLE_ASSIGNED" },
+  });
+  check(
+    "rol de nivel asignado al subir",
+    Boolean(levelAudit) && openerMember.roles.cache.has(levelRole.id),
+    JSON.stringify(levelAudit),
+  );
+  const rank = await xpService.rank(GUILD_ID, OPENER_ID);
+  check("rank devuelve posicion", rank !== null && rank.position >= 1, JSON.stringify(rank));
+  const top = await xpService.leaderboard(GUILD_ID, 5);
+  check("leaderboard con 1 entrada", top.length >= 1, `got ${top.length}`);
+
+  await prisma.automodRule.create({
+    data: {
+      guildId: GUILD_ID,
+      kind: "WORD",
+      pattern: "banana, cebolla",
+      action: "DELETE",
+      enabled: true,
+    },
+  });
+  const badMsg = makeMessage(panelChannel, { content: "detesto la banana" }, {
+    id: OPENER_ID,
+    displayName: "Shadow",
+    username: "Shadow",
+    displayAvatarURL: () => "",
+  });
+  badMsg.member = openerMember;
+  badMsg.delete = async () => {
+    badMsg.deleted = true;
+  };
+  await automodService.onMessage(badMsg);
+  const automodAudit = await prisma.auditLog.findFirst({
+    where: { guildId: GUILD_ID, action: "AUTOMOD_ACTION" },
+  });
+  check(
+    "automod detecta palabra y elimina",
+    Boolean(automodAudit) && badMsg.deleted === true,
+    JSON.stringify(automodAudit),
+  );
+  const cleanMsg = makeMessage(panelChannel, { content: "todo tranquilo" }, {
+    id: OPENER_ID,
+    displayName: "Shadow",
+    username: "Shadow",
+    displayAvatarURL: () => "",
+  });
+  cleanMsg.member = openerMember;
+  cleanMsg.delete = async () => {
+    cleanMsg.deleted = true;
+  };
+  await automodService.onMessage(cleanMsg);
+  check("automod no toca mensaje limpio", cleanMsg.deleted !== true);
+
+  const tagCreate = await tagService.create(
+    GUILD_ID,
+    adminMember,
+    "reglas",
+    "No spam y respeta a los demas.",
+  );
+  check("tag creado por admin", tagCreate.ok === true, tagCreate.error);
+  const tagGet = await tagService.get(GUILD_ID, "reglas");
+  check(
+    "tag recuperable por nombre",
+    tagGet.ok === true && tagGet.content?.includes("No spam"),
+    JSON.stringify(tagGet),
+  );
+  const tagRows = await prisma.guildTag.findMany({ where: { guildId: GUILD_ID } });
+  check("tag con usageCount 1", tagRows[0]?.usageCount === 1, `got ${tagRows[0]?.usageCount}`);
+  const tagDenied = await tagService.create(
+    GUILD_ID,
+    openerMember,
+    "otro",
+    "sin permisos",
+  );
+  check("tag negado a no-admin", tagDenied.ok === false, tagDenied.error);
+
+  const poll = await pollService.create(guildRef, {
+    channelId: announcementChannel.id,
+    question: "Te gusta el sim?",
+    options: ["Si", "No"],
+    durationMinutes: 60,
+    createdById: ADMIN_ID,
+  });
+  check("encuesta creada", poll.ok === true && Boolean(poll.poll), poll.error);
+  const voteResult = await pollService.vote(poll.poll!.id, OPENER_ID, 0);
+  check("voto registrado", voteResult.ok === true, voteResult.message);
+  const duplicateVote = await pollService.vote(poll.poll!.id, OPENER_ID, 1);
+  check("voto duplicado cambia opcion", duplicateVote.ok === true, duplicateVote.message);
+  await prisma.poll.update({
+    where: { id: poll.poll!.id },
+    data: { endsAt: new Date(Date.now() - 1000) },
+  });
+  const sweepResult = await pollService.sweep();
+  check("sweep cierra encuesta", sweepResult.closed >= 1, `got ${sweepResult.closed}`);
+  const pollRow = await prisma.poll.findUnique({ where: { id: poll.poll!.id } });
+  check("encuesta CLOSED", pollRow?.status === "CLOSED", `got ${pollRow?.status}`);
+  const resultsPosted = announcementChannel.sent.some(
+    (s: any) =>
+      String(JSON.stringify(s.payload.embeds ?? "")).includes("Resultados"),
+  );
+  check("resultados publicados en canal", resultsPosted);
+
+  await prisma.warn.create({
+    data: {
+      guildId: GUILD_ID,
+      userId: OPENER_ID,
+      moderatorId: ADMIN_ID,
+      reason: "Spam en el chat",
+    },
+  });
+  const appeal = await appealService.openAppeal(
+    guildRef,
+    openerMember,
+    "WARN",
+    null,
+    "Fue un error, no vuelve a pasar.",
+  );
+  check("apelacion registrada", appeal.ok === true, appeal.message);
+  const appealRow = await prisma.appeal.findFirst({
+    where: { guildId: GUILD_ID, userId: OPENER_ID },
+  });
+  check("apelacion PENDING", appealRow?.status === "PENDING", JSON.stringify(appealRow));
+  const appealReason = await prisma.ticketReason.findFirst({
+    where: { guildId: GUILD_ID, label: "Apelacion" },
+  });
+  check("razon de apelacion auto-creada", Boolean(appealReason));
+  const appealTicket = await prisma.ticket.findFirst({
+    where: { guildId: GUILD_ID, reasonId: appealReason?.id },
+    orderBy: { createdAt: "desc" },
+  });
+  check("ticket interno de apelacion abierto", Boolean(appealTicket));
+  const pendingAgain = await appealService.hasPending(GUILD_ID, OPENER_ID);
+  check("apelacion pendiente detectada", pendingAgain === true);
+  const decide = await appealService.decide(GUILD_ID, appealRow!.id, ADMIN_ID, "APPROVED");
+  check("apelacion decidida", decide.ok === true, decide.error);
+  const appealDecided = await prisma.appeal.findUnique({ where: { id: appealRow!.id } });
+  check(
+    "apelacion APPROVED con decidido por",
+    appealDecided?.status === "APPROVED" && appealDecided?.decidedById === ADMIN_ID,
+    JSON.stringify(appealDecided),
+  );
+  const appealChannel = appealTicket ? channels.get(appealTicket.channelId) : undefined;
+  if (appealChannel) {
+    await closeTicketViaConfirm(adminMember, appealChannel);
+  }
+
+  const counterSetup = await voiceCounterService.setup(GUILD_ID, [
+    { label: "Miembros", counterType: "MEMBERS" },
+    { label: "Staff", counterType: "ROLE", roleId: ADMIN_ROLE_ID },
+  ]);
+  check("contadores creados", counterSetup.ok === true && counterSetup.created === 2, JSON.stringify(counterSetup));
+  const counterRows = await prisma.voiceCounter.findMany({
+    where: { guildId: GUILD_ID },
+  });
+  check("contadores en DB", counterRows.length === 2, `got ${counterRows.length}`);
+  check(
+    "contador tipo ROLE con rol",
+    counterRows.some((row) => row.counterType === "ROLE" && row.roleId === ADMIN_ROLE_ID),
+  );
+  await voiceCounterService.syncGuild(GUILD_ID);
+  const counterChannel = channels.get(counterSetup.channelIds?.[0] ?? "");
+  check(
+    "nombre del canal con contador",
+    Boolean(counterChannel) && String(counterChannel.name ?? "").includes("Miembros:"),
+    JSON.stringify(counterChannel?.name),
+  );
+  const removed = await voiceCounterService.remove(
+    GUILD_ID,
+    counterSetup.channelIds?.[0] ?? "",
+  );
+  check("contador eliminado", removed.ok === true);
+  const counterAfter = await prisma.voiceCounter.count({ where: { guildId: GUILD_ID } });
+  check("contador borrado de DB", counterAfter === 1, `got ${counterAfter}`);
+
+  const giveawayReq = await giveawayService.create(GUILD_ID, {
+    channelId: announcementChannel.id,
+    prizeType: "COINS",
+    prizeValue: 100,
+    durationMs: 3600_000,
+    requiredRoleId: STAFF_ROLE_ID,
+    minLevel: 5,
+  });
+  check("sorteo con requisitos creado", giveawayReq.ok === true, giveawayReq.error);
+  const joinDenied = await giveawayService.join(
+    GUILD_ID,
+    giveawayReq.giveaway!.id,
+    OPENER_ID,
+  );
+  check(
+    "join negado sin cumplir requisitos",
+    joinDenied.ok === false && String(joinDenied.error ?? "").includes("rol"),
+    JSON.stringify(joinDenied),
+  );
+  openerMember.roles.cache.set(STAFF_ROLE_ID, roles.get(STAFF_ROLE_ID));
+  const joinLevel = await giveawayService.join(
+    GUILD_ID,
+    giveawayReq.giveaway!.id,
+    OPENER_ID,
+  );
+  check(
+    "join negado por nivel insuficiente",
+    joinLevel.ok === false && String(joinLevel.error ?? "").includes("nivel"),
+    JSON.stringify(joinLevel),
+  );
+  await prisma.memberStats.update({
+    where: { guildId_userId: { guildId: GUILD_ID, userId: OPENER_ID } },
+    data: { level: 8 },
+  });
+  const joinOk = await giveawayService.join(
+    GUILD_ID,
+    giveawayReq.giveaway!.id,
+    OPENER_ID,
+  );
+  check("join ok con requisitos cumplidos", joinOk.ok === true, JSON.stringify(joinOk));
+  await prisma.guildGiveaway.deleteMany({ where: { guildId: GUILD_ID } });
+  await prisma.guild.update({
+    where: { id: GUILD_ID },
+    data: { xpEnabled: false, automodEnabled: false },
+  });
+}
+
 async function main() {
   const startedAt = Date.now();
   const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -2154,6 +2440,7 @@ async function main() {
   if (section("leaderboard")) await secLeaderboard();
   if (section("retencion")) await secRetencion();
   if (section("backups")) await secBackups();
+  if (section("sistemas")) await secSistemas();
 
   const totalPass = Object.values(sections).reduce(
     (acc, current) => acc + current.pass,

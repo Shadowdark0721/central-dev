@@ -85,6 +85,16 @@ model Guild {
   seasonalEvents             GuildSeasonalEvent[]
   backups                    GuildBackup[]
   backupSchedules            GuildBackupSchedule[]
+  xpEnabled                  Boolean  @default(false)
+  xpCooldownSec              Int      @default(60)
+  xpAnnounceChannelId        String?
+  automodEnabled             Boolean  @default(false)
+  levelRoles                 LevelRole[]
+  automodRules               AutomodRule[]
+  polls                      Poll[]
+  tags                       GuildTag[]
+  appeals                    Appeal[]
+  voiceCounters              VoiceCounter[]
 }
 
 model AdminRole {
@@ -459,6 +469,8 @@ model MemberStats {
   currentStreak Int      @default(0)
   longestStreak Int      @default(0)
   lastActiveDay String?
+  xp            Int      @default(0)
+  level         Int      @default(1)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -762,20 +774,22 @@ enum GiveawayPrizeType {
 }
 
 model GuildGiveaway {
-  id          String            @id @default(cuid())
-  guildId     String
-  guild       Guild             @relation(fields: [guildId], references: [id], onDelete: Cascade)
-  channelId   String
-  messageId   String?
-  prizeType   GiveawayPrizeType
-  prizeValue  Int?
-  prizeRoleId String?
-  winners     Int               @default(1)
-  endsAt      DateTime
-  status      GiveawayStatus    @default(ACTIVE)
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
-  entries     GuildGiveawayEntry[]
+  id             String            @id @default(cuid())
+  guildId        String
+  guild          Guild             @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  channelId      String
+  messageId      String?
+  prizeType      GiveawayPrizeType
+  prizeValue     Int?
+  prizeRoleId    String?
+  winners        Int               @default(1)
+  requiredRoleId String?
+  minLevel       Int?
+  endsAt         DateTime
+  status         GiveawayStatus    @default(ACTIVE)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  entries        GuildGiveawayEntry[]
 
   @@index([guildId, status])
   @@index([guildId, endsAt])
@@ -928,5 +942,151 @@ model GuildBackupSchedule {
   updatedAt  DateTime  @updatedAt
 
   @@index([guildId])
+}
+
+model LevelRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+  level   Int
+
+  @@unique([guildId, level])
+  @@index([guildId])
+}
+
+enum AutomodRuleKind {
+  WORD
+  INVITE
+  FLOOD
+  CAPS
+}
+
+enum AutomodAction {
+  DELETE
+  WARN
+  TIMEOUT
+}
+
+model AutomodRule {
+  id              String           @id @default(cuid())
+  guildId         String
+  guild           Guild            @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  kind            AutomodRuleKind
+  pattern         String?
+  action          AutomodAction    @default(DELETE)
+  threshold       Int              @default(0)
+  durationMinutes Int              @default(60)
+  enabled         Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([guildId, enabled])
+}
+
+enum PollStatus {
+  ACTIVE
+  CLOSED
+  CANCELLED
+}
+
+model Poll {
+  id          String     @id @default(cuid())
+  guildId     String
+  guild       Guild      @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  channelId   String
+  messageId   String?
+  question    String
+  options     Json
+  endsAt      DateTime
+  status      PollStatus @default(ACTIVE)
+  createdById String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  votes       PollVote[]
+
+  @@index([guildId, status])
+  @@index([guildId, endsAt])
+}
+
+model PollVote {
+  id          String   @id @default(cuid())
+  pollId      String
+  poll        Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  userId      String
+  choiceIndex Int
+  createdAt   DateTime @default(now())
+
+  @@unique([pollId, userId])
+  @@index([pollId])
+}
+
+model GuildTag {
+  id          String   @id @default(cuid())
+  guildId     String
+  guild       Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  name        String
+  content     String
+  createdById String
+  usageCount  Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([guildId, name])
+  @@index([guildId])
+}
+
+enum AppealStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AppealSanctionType {
+  WARN
+  BAN
+  MUTE
+  KICK
+}
+
+model Appeal {
+  id           String              @id @default(cuid())
+  guildId      String
+  guild        Guild               @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId       String
+  ticketId     String?
+  sanctionType AppealSanctionType
+  sanctionId   String?
+  reason       String
+  status       AppealStatus        @default(PENDING)
+  decidedById  String?
+  decidedAt    DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@index([guildId, status])
+  @@index([guildId, userId])
+}
+
+enum VoiceCounterType {
+  MEMBERS
+  ONLINE
+  ROLE
+}
+
+model VoiceCounter {
+  id          String           @id @default(cuid())
+  guildId     String
+  guild       Guild            @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  channelId   String
+  label       String
+  counterType VoiceCounterType @default(MEMBERS)
+  roleId      String?
+  enabled     Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([guildId, channelId])
+  @@index([guildId, enabled])
 }
 

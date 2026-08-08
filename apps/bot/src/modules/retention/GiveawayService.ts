@@ -24,6 +24,8 @@ interface CreateGiveawayInput {
   prizeRoleId?: string;
   winners?: number;
   durationMs: number;
+  requiredRoleId?: string;
+  minLevel?: number;
 }
 
 export class GiveawayService {
@@ -56,6 +58,9 @@ export class GiveawayService {
     } else if (!input.prizeRoleId) {
       return { ok: false, error: "Indica un rol de premio." };
     }
+    if (input.minLevel !== undefined && input.minLevel < 1) {
+      return { ok: false, error: "El nivel minimo debe ser mayor a 0." };
+    }
     const endsAt = new Date(Date.now() + input.durationMs);
     const giveaway = await prisma.guildGiveaway.create({
       data: {
@@ -65,6 +70,8 @@ export class GiveawayService {
         prizeValue: input.prizeValue ?? null,
         prizeRoleId: input.prizeRoleId ?? null,
         winners: input.winners ?? 1,
+        requiredRoleId: input.requiredRoleId ?? null,
+        minLevel: input.minLevel ?? null,
         endsAt,
       },
     });
@@ -104,7 +111,15 @@ export class GiveawayService {
             `${prizeLabel}` +
             `\nGanadores: ${giveaway.winners}` +
             `\nTermina: ${endsLabel}` +
-            `\nReacciona con ${GIVEAWAY_EMOJI} para participar.`,
+            `\nReacciona con ${GIVEAWAY_EMOJI} para participar.` +
+            (giveaway.requiredRoleId || giveaway.minLevel
+              ? `\nRequisitos: ${[
+                  giveaway.requiredRoleId ? `<@&${giveaway.requiredRoleId}>` : null,
+                  giveaway.minLevel ? `nivel ${giveaway.minLevel}+` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" y ")}`
+              : ""),
           color: 0x6c5ce7,
         },
       ],
@@ -139,6 +154,33 @@ export class GiveawayService {
     }
     if (new Date(giveaway.endsAt).getTime() < Date.now()) {
       return { ok: false, error: "El sorteo ya termino." };
+    }
+    if (giveaway.requiredRoleId) {
+      const client = getClient();
+      const guild = await client.guilds.fetch(guildId).catch(() => null);
+      const member = guild
+        ? await guild.members.fetch(userId).catch(() => null)
+        : null;
+      if (!member || !member.roles.cache.has(giveaway.requiredRoleId)) {
+        return {
+          ok: false,
+          error: "Necesitas el rol requerido para participar en este sorteo.",
+        };
+      }
+    }
+    if (giveaway.minLevel && giveaway.minLevel > 1) {
+      const stats = await prisma.memberStats
+        .findUnique({
+          where: { guildId_userId: { guildId, userId } },
+        })
+        .catch(() => null);
+      const level = stats?.level ?? 1;
+      if (level < giveaway.minLevel) {
+        return {
+          ok: false,
+          error: `Necesitas nivel ${giveaway.minLevel}+ para participar en este sorteo.`,
+        };
+      }
     }
     const entry = await prisma.guildGiveawayEntry.upsert({
       where: {

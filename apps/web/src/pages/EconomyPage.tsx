@@ -21,6 +21,7 @@ import { Modal } from "../components/Modal";
 import { EmptyState } from "../components/EmptyState";
 import { DiscordPicker } from "../components/DiscordPicker";
 import { DiscordUser } from "../components/DiscordUser";
+import { ExportButtons } from "../components/ExportButtons";
 import { useToast } from "../lib/toast";
 
 type PageTab =
@@ -143,13 +144,16 @@ export function EconomyPage() {
 
   return (
     <div className="app-stack">
-      <header className="app-stack" style={{ gap: 4 }}>
-        <p className="text-meta">Economia</p>
-        <h1 className="text-h1">Economia</h1>
-        <p className="text-body">
-          Moneda, daily, trabajo, shop, minijuegos, negocios y ranking del
-          servidor. Todos los cambios se registran en el ledger inmutable.
-        </p>
+      <header className="app-row" style={{ justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <div className="app-stack" style={{ gap: 4 }}>
+          <p className="text-meta">Economia</p>
+          <h1 className="text-h1">Economia</h1>
+          <p className="text-body">
+            Moneda, daily, trabajo, shop, minijuegos, negocios y ranking del
+            servidor. Todos los cambios se registran en el ledger inmutable.
+          </p>
+        </div>
+        {guildId && <ExportButtons guildId={guildId} kind="economy" label="Ledger" />}
       </header>
       <Tabs
         items={PAGE_TABS}

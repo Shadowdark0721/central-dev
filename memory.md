@@ -148,6 +148,20 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - CSP en `apps/api/src/server.ts`: script-src 'self', style-src 'self' 'unsafe-inline' https://fonts.googleapis.com (el index.html carga Google Fonts), img-src https: (CDN de Discord), font-src https://fonts.gstatic.com, frame-ancestors 'none'. El fondo usa un video same-origin y el liquid-glass data: + style inline (cubiertos).
 - Auditoria visible: `GET /api/guilds/:guildId/audit` (paginada, filtro por prefijo de accion y userId) + pagina Auditoria en el dashboard (nav Modulos).
 
+## Sistemas nuevos (ronda de mejoras 2026-08-08)
+
+- Niveles y XP: `MemberStats.xp`/`level` + `LevelRole` (rol por nivel). `XpService` da 15 XP por mensaje con cooldown (`Guild.xpCooldownSec`, default 60) y canal de anuncio `xpAnnounceChannelId`; curva `xpNeeded = 100 * nivel`. Comandos `/rank`, `/top`. Cache de config 60s.
+- AutoMod: `AutomodRule` (kind WORD/INVITE/FLOOD/CAPS, action DELETE/WARN/TIMEOUT, threshold, durationMinutes) + `Guild.automodEnabled`. `AutomodService.onMessage` exime owner/admin; staff no se exime de AUTOmod (solo de moderacion manual). Filtros: palabras por coma (substring, sin regex del admin para evitar ReDoS), regex de invites, flood 10s, CAPS con minimo 8 letras. Cache de reglas 60s; `warnedRecently` con limpieza a 1024 entradas. WARN/TIMEOUT crean `Warn` con moderatorId "system".
+- Encuestas: `Poll`/`PollVote` (unique pollId+userId, upsert permite cambiar voto). `PollService` con sweep 30s que cierra y publica resultados con %; botones `poll-vote:<pollId>:<index>` en filas de max 5. Comando `/encuesta` (admin, 2-4 opciones, duracion m/h/d).
+- Tags: `GuildTag` (name lowercase unico, content, usageCount). `/tag ver|crear|editar|borrar|listar`; crear/editar/borrar solo admins, ver cualquiera.
+- Apelaciones: `Appeal` (sanctionType WARN/BAN/MUTE/KICK, reason, status PENDING/APPROVED/REJECTED). `/apelar` valida sancion existente (BAN exento) y una sola pendiente, auto-crea razon "Apelacion" en `TicketReason` y abre ticket interno via `ticketService.open` (aplica limite de tickets abiertos). Decidir desde dashboard (`APPEAL_APPROVED`/`APPEAL_REJECTED` audit).
+- Contadores de voz: `VoiceCounter` (label, counterType MEMBERS/ONLINE/ROLE con roleId, canal de voz creado por el bot). Sync cada 60s renombra `label: N`; `memberList` tolera Collection de discord.js o Map (mocks).
+- Sorteos con requisitos: `GuildGiveaway.requiredRoleId`/`minLevel`; `join` rechaza sin rol o con nivel menor; embed muestra requisitos. Desde `/sorteo crear` (rol-requerido/nivel-minimo) y dashboard.
+- Exports del dashboard: `GET /api/guilds/:guildId/export?kind=audit|staff|tickets|economy&format=csv|json` (gate owner, CSV con escape anti-formula `=`/`+`/`-`/`@`). Botones en Auditoria/Staff/Tickets/Economia.
+- Tema claro/oscuro: `data-theme` en `:root` (tokens.css) + toggle en `DashboardLayout` (localStorage `dashboard-theme`).
+- Bridge `apps/bot/src/community.ts` (`@central-dev/bot/community`) para XP/automod/tags/polls/appeals/voice counters; rutas en `apps/api/src/routes/community.ts`.
+- Migracion `20260816000000_new_systems` (SQLite + Postgres) ya aplicada en prod via Management API (7 tablas nuevas + campos).
+
 ## Pendientes del usuario
 
 - Guild ID del servidor de Discord y rol de moderacion para ping de tickets.

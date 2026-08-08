@@ -1,8 +1,29 @@
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useParams } from "react-router-dom";
 import type { SessionUserDTO } from "@central-dev/shared";
 import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
 import { DiscordGuildIcon } from "./Avatar";
 import { DiscordUser } from "./DiscordUser";
+
+function applyTheme(theme: "dark" | "light") {
+  document.documentElement.setAttribute("data-theme", theme);
+  try {
+    localStorage.setItem("dashboard-theme", theme);
+  } catch {
+    void 0;
+  }
+}
+
+function initialTheme(): "dark" | "light" {
+  if (typeof window === "undefined") return "dark";
+  try {
+    const stored = localStorage.getItem("dashboard-theme");
+    if (stored === "light" || stored === "dark") return stored;
+  } catch {
+    void 0;
+  }
+  return "dark";
+}
 
 const TICKETS_NAV = [
   { to: "", label: "Inicio", end: true, key: "home" },
@@ -23,6 +44,12 @@ const COMMUNITY_NAV = [
   { to: "moderacion", label: "Moderacion", end: false, key: "moderacion" },
   { to: "staff", label: "Staff", end: false, key: "staff" },
   { to: "actividad", label: "Actividad", end: false, key: "actividad" },
+  { to: "niveles", label: "Niveles y XP", end: false, key: "niveles" },
+  { to: "automod", label: "AutoMod", end: false, key: "automod" },
+  { to: "tags", label: "Tags", end: false, key: "tags" },
+  { to: "encuestas", label: "Encuestas", end: false, key: "encuestas" },
+  { to: "apelaciones", label: "Apelaciones", end: false, key: "apelaciones" },
+  { to: "contadores", label: "Contadores", end: false, key: "contadores" },
 ] as const;
 
 const ECONOMY_NAV = [
@@ -40,6 +67,10 @@ const SYSTEM_NAV = [
 
 export function DashboardLayout({ user }: { user: SessionUserDTO }) {
   const { guildId } = useParams<{ guildId: string }>();
+  const [theme, setTheme] = useState<"dark" | "light">(initialTheme);
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
   const guild = user.guilds.find((g) => g.id === guildId);
   const guildReady = guild?.botReady ?? false;
   const guildCanManage = guild?.botCanManage ?? false;
@@ -114,9 +145,14 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
         </div>
 
         <div className="app-row" style={{ justifyContent: "space-between" }}>
-          <Link to="/" className="btn btn--ghost btn--sm">
-            Servidores
-          </Link>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            title="Cambiar tema claro/oscuro"
+          >
+            {theme === "dark" ? "Tema claro" : "Tema oscuro"}
+          </button>
           <a
             href="/api/auth/logout"
             className="btn btn--ghost btn--sm"

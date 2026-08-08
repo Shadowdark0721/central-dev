@@ -24,6 +24,8 @@ interface GiveawayRow {
   prizeType: "COINS" | "GEMS" | "ROLE";
   prizeValue: number | null;
   prizeRoleId: string | null;
+  requiredRoleId: string | null;
+  minLevel: number | null;
   winners: number;
   endsAt: string;
   status: "ACTIVE" | "DRAWN" | "CANCELLED";
@@ -65,6 +67,8 @@ export function GiveawaysPage() {
   const [prizeRoleId, setPrizeRoleId] = useState("");
   const [durationMs, setDurationMs] = useState(3_600_000);
   const [winners, setWinners] = useState("1");
+  const [requiredRoleId, setRequiredRoleId] = useState("");
+  const [minLevel, setMinLevel] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
 
@@ -94,10 +98,14 @@ export function GiveawaysPage() {
         prizeRoleId: prizeType === "ROLE" ? prizeRoleId : undefined,
         winners: Number(winners) || 1,
         durationMs,
+        requiredRoleId: requiredRoleId || undefined,
+        minLevel: minLevel ? Number(minLevel) : undefined,
       });
       toast.success("Sorteo creado y publicado.");
       setChannelId("");
       setPrizeRoleId("");
+      setRequiredRoleId("");
+      setMinLevel("");
       await load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo crear el sorteo.");
@@ -211,6 +219,23 @@ export function GiveawaysPage() {
               onChange={(event) => setWinners(event.target.value)}
             />
           </Field>
+          <Field label="Rol requerido" hint="Opcional: solo con ese rol pueden participar.">
+            <DiscordPicker
+              guildId={guildId}
+              kind="role"
+              value={requiredRoleId}
+              onChange={setRequiredRoleId}
+            />
+          </Field>
+          <Field label="Nivel minimo" hint="Opcional: nivel minimo de XP.">
+            <Input
+              type="number"
+              min={1}
+              value={minLevel}
+              placeholder="Sin requisito"
+              onChange={(event) => setMinLevel(event.target.value)}
+            />
+          </Field>
         </div>
         <div style={{ marginTop: 16 }}>
           <Button variant="primary" onClick={() => void create()} loading={busy}>
@@ -252,6 +277,14 @@ export function GiveawaysPage() {
                   <div className="text-meta">
                     {row.entries.length} participantes · {row.winners} ganador(es) · Termina{" "}
                     {formatDate(row.endsAt)} · Creado {formatDate(row.createdAt)}
+                    {row.requiredRoleId || row.minLevel
+                      ? ` · Requisitos: ${[
+                          row.requiredRoleId ? `rol <@&${row.requiredRoleId}>` : null,
+                          row.minLevel ? `nivel ${row.minLevel}+` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" y ")}`
+                      : ""}
                   </div>
                 </div>
                 <div className="app-row" style={{ gap: 8 }}>
