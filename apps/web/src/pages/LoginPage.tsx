@@ -1,6 +1,7 @@
 export function LoginPage() {
   const params = new URLSearchParams(window.location.search);
   const denied = params.get("error") === "denied";
+  const next = params.get("next") ?? "/";
   return (
     <div
       className="lg-shell"
@@ -49,7 +50,7 @@ export function LoginPage() {
           </p>
         </div>
         <a
-          href="/api/auth/discord"
+          href={`/api/auth/discord?next=${encodeURIComponent(next)}`}
           className="btn btn--primary btn--lg"
           style={{ marginTop: 12 }}
         >

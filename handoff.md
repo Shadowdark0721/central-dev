@@ -1,24 +1,28 @@
 # Handoff
 
 ## Objetivo
-Bug de tickets: los roles elegidos en el dashboard para atender el ticket (el "Rol a llamar" por razon, `TicketReason.roleId`) eran etiquetados en el canal pero NO recibian permisos. Al arreglarlo, el boton "Aplicar permisos" del dashboard empezo a fallar con `DataError: Supplied parameter is not a cached User or Role`. Ambas cosas quedaron resueltas y desplegadas.
+Bug de OAuth: al abrir el link publico de un ticket (`/t/<ticketId>`) sin sesion, tras autenticarse con Discord el usuario caia al dashboard en vez de volver al ticket.
 
 ## Que se hizo
-- Fase 1 (fix "Rol a llamar"): en `apps/bot/src/modules/tickets/channelPermissions.ts` nuevos helpers `ticketRoleOverwrite` y `ensureTicketRoleOverwrite`; `TicketService.open` lo aplica con `reason.roleId`; `SetupService.applyPermissions` lo aplica por ticket abierto usando el rol de su razon. Commit `f5c1d49`.
-- Fase 2 (fix "aplicar permisos"): `applyGuildPermissions` solo hacia `guilds.fetch` sin miembros; el overwrite de `ticket.openerId` sin `type` fallaba si el opener no estaba en `members.cache`. En `SetupService.applyPermissions` ahora se fetchean los openers como miembros antes del loop y cada canal se aplica en try/catch (un ticket roto no aborta el resto, `ticketsFixed` cuenta exitos). Commit `0175a61`.
+- Fase 1 (fix "Rol a llamar", previo): helpers `ticketRoleOverwrite`/`ensureTicketRoleOverwrite` en `channelPermissions.ts`; aplicados en `TicketService.open` y `SetupService.applyPermissions`. Commit `f5c1d49`.
+- Fase 2 (fix "aplicar permisos", previo): `SetupService.applyPermissions` fetchea openers como miembros antes del loop y aplica por canal en try/catch. Commit `0175a61`.
+- Fase 3 (este mensaje, fix redirect OAuth): en `apps/web/src/lib/api-client.ts`, el manejo de 401 redirige a `/login?next=<pathname+search>` (antes `/login` a secas, perdiendo el destino). En `apps/web/src/pages/LoginPage.tsx`, el boton "Iniciar sesion con Discord" enlaza a `/api/auth/discord?next=<next de la query>` (antes sin `next`). El backend ya soportaba `?next=` (`parseNext` + cookie `oauth_state` + redirect en el callback); con esto el flujo completo queda: ticket -> login -> Discord -> callback -> ticket.
 
 ## Estado actual
-- `main` = `0175a61`, pusheado a origin.
-- Render: deploy de `0175a61` **live** (finishedAt 2026-08-09 21:48 UTC); health `https://central-dev-sljc.onrender.com/api/health` responde HTTP 200.
-- `pnpm --filter @central-dev/bot build` OK; `pnpm sim -- --filter=tickets` OK (81 PASS / 0 FAIL).
-- Working tree: solo `handoff.md` tocado (este archivo).
+- Working tree: `apps/web/src/lib/api-client.ts` y `apps/web/src/pages/LoginPage.tsx` modificados, mas `handoff.md`/`memory.md`.
+- `pnpm --filter @central-dev/web build` OK (tsc + vite).
+- Sin lints en los archivos tocados.
+- Todavia SIN commit ni push de la fase 3 (git-phase-commits: se hace al llegar el siguiente mensaje).
+- Render: corre la fase 2 (`0175a61`).
 
 ## No probado
-- En vivo en Discord: el boton "Aplicar permisos" contra un server real tras el deploy del fix de la cache de miembros. El sim no cubre `applyPermissions`.
+- En vivo en prod: abrir `/t/<ticketId>` sin sesion, loguearse y confirmar que vuelve al ticket.
+- Flujo de dashboard protegido (p.ej. `g/:guildId` con sesion vencida): con el fix del 401 ahora tambien redirige a `/login?next=...` y al terminar vuelve a la URL original.
 
 ## Archivos en vuelo
-- `handoff.md` (este archivo).
+- `apps/web/src/lib/api-client.ts`
+- `apps/web/src/pages/LoginPage.tsx`
+- `memory.md`, `handoff.md`
 
 ## Siguiente paso
-- Commit + push de este handoff al llegar el siguiente mensaje del usuario (git-phase-commits).
-- Probar en Discord real: abrir un ticket con "Rol a llamar" seteado y luego tocar "Aplicar permisos" en el dashboard (deberia responder "Permisos aplicados" con `tickets: N`).
+- Al llegar el proximo mensaje: commit + push de la fase 3 (mensaje corto y con humor, sin emojis) y verificar el deploy en Render (health + redireccion real).

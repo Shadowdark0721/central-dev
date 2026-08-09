@@ -721,7 +721,8 @@ async function request<T>(
   });
 
   if (res.status === 401 && !window.location.pathname.startsWith("/login")) {
-    window.location.href = "/login";
+    const next = `${window.location.pathname}${window.location.search}`;
+    window.location.href = `/login?next=${encodeURIComponent(next)}`;
     throw new Error("No autenticado");
   }
 
