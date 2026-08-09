@@ -144,6 +144,34 @@ export function ticketOverwrites(
   return overwrites;
 }
 
+export function ticketRoleOverwrite(roleId: string): OverwriteResolvable {
+  return {
+    id: roleId,
+    allow: [
+      PermissionFlagsBits.ViewChannel,
+      PermissionFlagsBits.SendMessages,
+      PermissionFlagsBits.ReadMessageHistory,
+      PermissionFlagsBits.AttachFiles,
+      PermissionFlagsBits.EmbedLinks,
+    ],
+  };
+}
+
+export function ensureTicketRoleOverwrite(
+  overwrites: OverwriteResolvable[],
+  guild: Guild,
+  roleId: string | null | undefined,
+): void {
+  if (
+    roleId &&
+    roleId !== guild.roles.everyone.id &&
+    guild.roles.cache.has(roleId) &&
+    !overwrites.some((overwrite) => overwrite.id === roleId)
+  ) {
+    overwrites.push(ticketRoleOverwrite(roleId));
+  }
+}
+
 export function suggestionChannelOverwrites(guild: Guild): OverwriteResolvable[] {
   const overwrites: OverwriteResolvable[] = [
     {

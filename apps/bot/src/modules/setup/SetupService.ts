@@ -13,6 +13,7 @@ import {
 } from "@central-dev/shared";
 import type { PanelService } from "../tickets/PanelService.js";
 import {
+  ensureTicketRoleOverwrite,
   filterExistingRoleIds,
   loadAccessRoleIds,
   panelOverwrites,
@@ -399,6 +400,16 @@ export class SetupService {
           status: { in: ["OPEN", "CLAIMED"] },
         },
       });
+      const reasonIds = openTickets
+        .map((ticket) => ticket.reasonId)
+        .filter((reasonId): reasonId is string => Boolean(reasonId));
+      const reasonRoleByReasonId = new Map<string, string | null>(
+        (
+          await prisma.ticketReason.findMany({
+            where: { guildId: guild.id, id: { in: reasonIds } },
+          })
+        ).map((reason) => [reason.id, reason.roleId]),
+      );
       let ticketsFixed = 0;
       for (const ticket of openTickets) {
         const channel = await guild.channels
@@ -407,10 +418,17 @@ export class SetupService {
         if (!channel || channel.type !== ChannelType.GuildText) {
           continue;
         }
-        await setChannelOverwrites(
-          channel as GuildChannel,
-          ticketOverwrites(guild, ticket.openerId, accessRoleIds),
+        const overwrites = ticketOverwrites(
+          guild,
+          ticket.openerId,
+          accessRoleIds,
         );
+        ensureTicketRoleOverwrite(
+          overwrites,
+          guild,
+          reasonRoleByReasonId.get(ticket.reasonId ?? ""),
+        );
+        await setChannelOverwrites(channel as GuildChannel, overwrites);
         ticketsFixed += 1;
       }
 
