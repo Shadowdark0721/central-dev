@@ -400,6 +400,12 @@ export class SetupService {
           status: { in: ["OPEN", "CLAIMED"] },
         },
       });
+      const openerIds = [
+        ...new Set(openTickets.map((ticket) => ticket.openerId)),
+      ];
+      if (openerIds.length > 0) {
+        await guild.members.fetch({ user: openerIds }).catch(() => undefined);
+      }
       const reasonIds = openTickets
         .map((ticket) => ticket.reasonId)
         .filter((reasonId): reasonId is string => Boolean(reasonId));
@@ -428,8 +434,15 @@ export class SetupService {
           guild,
           reasonRoleByReasonId.get(ticket.reasonId ?? ""),
         );
-        await setChannelOverwrites(channel as GuildChannel, overwrites);
-        ticketsFixed += 1;
+        try {
+          await setChannelOverwrites(channel as GuildChannel, overwrites);
+          ticketsFixed += 1;
+        } catch (err) {
+          logger.warn(
+            { err, channelId: ticket.channelId },
+            "No se pudieron aplicar permisos a un ticket",
+          );
+        }
       }
 
       return {
