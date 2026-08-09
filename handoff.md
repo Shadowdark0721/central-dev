@@ -1,27 +1,24 @@
 # Handoff
 
 ## Objetivo
-Fase 2 del bug de tickets. Tras el fix del "Rol a llamar", el boton "Aplicar permisos" del dashboard (`POST /api/guilds/:guildId/permissions/apply`) fallaba con `DataError: Supplied parameter is not a cached User or Role` y el toast mostraba "No se pudieron aplicar permisos".
+Bug de tickets: los roles elegidos en el dashboard para atender el ticket (el "Rol a llamar" por razon, `TicketReason.roleId`) eran etiquetados en el canal pero NO recibian permisos. Al arreglarlo, el boton "Aplicar permisos" del dashboard empezo a fallar con `DataError: Supplied parameter is not a cached User or Role`. Ambas cosas quedaron resueltas y desplegadas.
 
 ## Que se hizo
-- Diagnostico (via grafo `user-codebase-memory-mcp`, proyecto `C-Central-Dev`): `applyGuildPermissions` (apps/bot/src/setup.ts) solo hace `guilds.fetch(guildId)`; `SetupService.applyPermissions` fetchea canales y roles pero NUNCA miembros. El loop de tickets abiertos arma overwrites con `ticket.openerId` (member id, sin `type`); si el opener no esta en `guild.members.cache`, `permissionOverwrites.set()` de discord.js no puede resolver el id a User ni Role y tira `DataError`. Bug latente que destapo el boton de aplicar permisos.
-- Fix en `apps/bot/src/modules/setup/SetupService.ts` (fase 2):
-  - Antes del loop de tickets abiertos, `guild.members.fetch({ user: openerIds })` (ids unicos de openers, con catch) para poblar la cache de miembros.
-  - `setChannelOverwrites` por ticket envuelto en try/catch con `logger.warn` (un ticket con miembro que ya no esta en el server no aborta el resto; `ticketsFixed` solo cuenta exitos).
-- Fase 1 (el fix de "Rol a llamar" con permisos) commit+push en `f5c1d49` antes de aplicar la fase 2, segun git-phase-commits.
+- Fase 1 (fix "Rol a llamar"): en `apps/bot/src/modules/tickets/channelPermissions.ts` nuevos helpers `ticketRoleOverwrite` y `ensureTicketRoleOverwrite`; `TicketService.open` lo aplica con `reason.roleId`; `SetupService.applyPermissions` lo aplica por ticket abierto usando el rol de su razon. Commit `f5c1d49`.
+- Fase 2 (fix "aplicar permisos"): `applyGuildPermissions` solo hacia `guilds.fetch` sin miembros; el overwrite de `ticket.openerId` sin `type` fallaba si el opener no estaba en `members.cache`. En `SetupService.applyPermissions` ahora se fetchean los openers como miembros antes del loop y cada canal se aplica en try/catch (un ticket roto no aborta el resto, `ticketsFixed` cuenta exitos). Commit `0175a61`.
 
 ## Estado actual
-- `pnpm --filter @central-dev/bot build` OK.
-- `pnpm sim -- --filter=tickets` OK (81 PASS / 0 FAIL).
-- Fase 2 (SetupService.ts + handoff/memory) SIN commitear en el working tree.
+- `main` = `0175a61`, pusheado a origin.
+- Render: deploy de `0175a61` **live** (finishedAt 2026-08-09 21:48 UTC); health `https://central-dev-sljc.onrender.com/api/health` responde HTTP 200.
+- `pnpm --filter @central-dev/bot build` OK; `pnpm sim -- --filter=tickets` OK (81 PASS / 0 FAIL).
+- Working tree: solo `handoff.md` tocado (este archivo).
 
 ## No probado
-- En vivo en Discord: no se probo el boton "Aplicar permisos" contra un server real con el fix del fetch de miembros. El sim no cubre `applyPermissions`.
+- En vivo en Discord: el boton "Aplicar permisos" contra un server real tras el deploy del fix de la cache de miembros. El sim no cubre `applyPermissions`.
 
 ## Archivos en vuelo
-- `apps/bot/src/modules/setup/SetupService.ts`
-- `handoff.md`, `memory.md`
+- `handoff.md` (este archivo).
 
 ## Siguiente paso
-- Commit + push de la fase 2 al llegar el siguiente mensaje del usuario.
-- Probar en Discord real: abrir un ticket con "Rol a llamar" seteado, y despues tocar "Aplicar permisos" en el dashboard (deberia responder ok y listar tickets: N).
+- Commit + push de este handoff al llegar el siguiente mensaje del usuario (git-phase-commits).
+- Probar en Discord real: abrir un ticket con "Rol a llamar" seteado y luego tocar "Aplicar permisos" en el dashboard (deberia responder "Permisos aplicados" con `tickets: N`).
