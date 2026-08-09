@@ -1,27 +1,29 @@
 # Handoff
 
 ## Objetivo
-Ronda de 8 sistemas nuevos pedidos por el usuario (AutoMod, Niveles y XP, Apelaciones, Encuestas, Tags, Contadores de voz, Exports+tema del dashboard, Sorteos con requisitos). Fase implementada, validada y lista para commit+push+deploy.
+Sesion de privacidad + Live Share. Instalar y configurar Live Share en Cursor, y auditar que no se revele informacion personal (nombre, correo) del usuario en el repo, en git ni en GitHub. Cierre: reescritura del historial de git para eliminar datos personales de commits viejos.
 
 ## Que se hizo
-- Schema: migracion `20260816000000_new_systems` (SQLite + Postgres) con `LevelRole`, `AutomodRule`, `Poll`/`PollVote`, `GuildTag`, `Appeal`, `VoiceCounter` y campos en `Guild` (xpEnabled/xpCooldownSec/xpAnnounceChannelId/automodEnabled), `MemberStats` (xp/level) y `GuildGiveaway` (requiredRoleId/minLevel). ALTERs aplicados en prod via Management API (7 tablas verificadas).
-- Bot: `XpService` (+ /rank /top), `AutomodService` (palabras/invites/flood/CAPS con DELETE/WARN/TIMEOUT), `PollService` (sweep + botones), `TagService` (/tag), `AppealService` (/apelar con ticket interno y razon auto-creada "Apelacion"), `VoiceCounterService` (sync 60s), requisitos en GiveawayService. Bridge `community.ts` + package.json export.
-- API: `apps/api/src/routes/community.ts` (xp/automod/tags/polls/appeals/voice-counters + exports CSV/JSON con escape anti-formula). Registrada en index.ts.
-- Web: paginas `niveles`/`automod`/`tags`/`encuestas`/`apelaciones`/`contadores`, exports en Auditoria/Staff/Tickets/Economia, requisitos en GiveawaysPage, tema claro/oscuro (data-theme + toggle localStorage).
-- simulateFlow: seccion `sistemas` con 34 checks (xp+rol, automod, tags, encuesta+voto+sweep, apelacion+ticket, contadores, sorteo con requisitos).
+- Live Share instalado en Cursor: `ms-vsliveshare.vsliveshare` 1.1.122, desde VSIX descargado del marketplace oficial de Microsoft (Open VSX no lo tiene; `cursor --install-extension` no lo encontraba). Requiere reiniciar Cursor para activarse.
+- Config en `settings.json` de Cursor (privacidad): `guestApprovalRequired: true`, `anonymousGuestApproval: "prompt"`, `allowGuestCheckout: false`, `shareExternalFiles: false`, `autoShareServers: false`. El usuario pidio abrir colaboracion: `autoShareTerminals: true`, `allowGuestDebugControl: true`, `allowGuestTaskControl: true`, `allowGuestCommandControl: true`.
+- `.vsls.json` en la raiz del repo: excluye de las sesiones `.env*`, `node_modules`, `dist`, `build`, `*.db`, `memory.md`, `handoff.md`.
+- Auditoria de datos personales: git config y ~120 commits usan el noreply de GitHub (`257070193+ShadowDark696@users.noreply.github.com`), repo privado, email publico de GitHub privado, colaboradores solo `ShadowDark696` (admin) y `centraldevresurfaced` (push, la de Render). `.env` no trackeado. Sin correos en el codigo.
+- Hallazgos y fixes: `memory.md` (trackeado) tenia correos reales de cuentas de Render; se sanearon del contenido actual. El usuario pidio NO borrar `memory.md`/`handoff.md` del repo, solo quitar sus datos. `simulateFlow.ts`: mock "Emmanuel" renombrado a "Shadow".
+- REWRITE DE HISTORIAL: `git filter-repo --replace-text` (correos -> vacio, "Emmanuel" -> "Shadow") sobre `main` + force-push. Los 6 commits viejos ya no contienen el correo. Nuevo HEAD `fac05e5`. Deploy en Render automatico tras el push: **live**.
 
 ## Estado actual
-- `pnpm -r build` OK (5 paquetes).
-- Simulador: 220 PASS / 0 FAIL (antes 186; +34 de sistemas).
-- `pnpm audit`: limpio.
-- Smoke test API: xp/automod/export sin sesion 401, servidor sin errores.
-- Fixes de review aplicados: cache de reglas/config (60s), sin regex de admin en automod, botones de encuesta en filas de 5, CSV anti-inyeccion, warnedRecently con tope, dead code removido, KICK en enum de appeal.
+- `main` = `fac05e5` (historia reescrita, sin datos personales), sincronizado con `origin/main`.
+- Prod Render live con `fac05e5`; health 200 `{"status":"ok"}`.
+- Rama local `backup/history-original` conserva la historia vieja (NO pusheada; contiene los datos personales viejos en memoria local; borrar cuando el usuario confirme).
+- Working tree limpio salvo `handoff.md` (este archivo). OJO: `git filter-repo` hace hard-reset al final y descarta cambios sin commitear; no hay cambios perdidos de codigo (la fase community estaba commiteada en `b4954a7`), solo se perdio una version vieja de este handoff.
 
 ## No probado
-- En vivo contra Discord real: encuestas publicadas con botones, automod eliminando, contadores renombrando canales de voz, /apelar abriendo el ticket.
+- Live Share en vivo: requiere reiniciar Cursor, loguearse con la cuenta GitHub `ShadowDark696` (NO cuenta Microsoft, para no exponer correo personal), y abrir una sesion con alguien.
 
 ## Archivos en vuelo
-- Todo sin commitear (schema, bot, api, web, sim, memory, handoff + scripts/prod-migration-new-systems.json y verify-tables.json temporales).
+- `handoff.md` y `memory.md` (actualizados, sin commitear).
 
 ## Siguiente paso
-- Commit+push de la fase (regla git-phase-commits), verificar deploy en Render (automatico al push) y smoke test de prod. Borrar los JSON temporales de scripts/ del repo.
+- Reiniciar Cursor y probar Live Share logueado con GitHub.
+- Decidir si borrar la rama local `backup/history-original` (elimina la unica copia local de la historia vieja).
+- Recordatorio: quien haya clonado el repo antes del rewrite (Render ya re-desplego OK) necesita re-clonar; no hay otros clones conocidos.

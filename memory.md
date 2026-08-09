@@ -140,13 +140,13 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 
 ## Seguridad (decisiones estables)
 
-- `requireGuildAdmin` (plugins/auth.ts) valida `guildId` como snowflake `/^\d{17,20}$/` antes de cualquier logica; TODAS las rutas con `:guildId` pasan por el plugin.
-- PUT de config escribe `auditLog` con `action: CONFIG_UPDATED`, `actorId` SIEMPRE de la sesion (nunca del body) y `details.fields` solo con nombres de campos.
+- `requireGuildAdmin` (plugins/auth.ts) valida `guildId` como snowflake `/^\d{17,20}$/` antes de cualquier logica; TODAS las rutas con `:guildId` pasan por el plugin.- PUT de config escribe `auditLog` con `action: CONFIG_UPDATED`, `actorId` SIEMPRE de la sesion (nunca del body) y `details.fields` solo con nombres de campos.
 - El PUT de roles de actividad valida con zod (`activityRoleUpdateSchema`) y `request.body ?? {}` (no crashea con body vacio). Rate limits de moderacion con `moderationRateLimitsSchema` (1-120 por minuto y accion).
 - Anti-spam en el bot: cooldown 2s por `userId:suggestionId` en votos y 2s por canal en logs de mensajes. Maps en memoria con limpieza lazy (`apps/bot/src/util/expiry.ts`, umbral 256 entradas). El sweep del RateLimiterService corre SOLO al insertar clave nueva.
 - Defense in depth: el user-app `Moderar` filtra las acciones por rol, y los handlers de botones/modales/selects re-verifican permisos al ejecutar (no confian en el customId).
 - CSP en `apps/api/src/server.ts`: script-src 'self', style-src 'self' 'unsafe-inline' https://fonts.googleapis.com (el index.html carga Google Fonts), img-src https: (CDN de Discord), font-src https://fonts.gstatic.com, frame-ancestors 'none'. El fondo usa un video same-origin y el liquid-glass data: + style inline (cubiertos).
 - Auditoria visible: `GET /api/guilds/:guildId/audit` (paginada, filtro por prefijo de accion y userId) + pagina Auditoria en el dashboard (nav Modulos).
+- El 2026-08-08 el historial de git de central-dev se reescribio (`git filter-repo --replace-text` + force-push a main) para eliminar datos personales (correos de cuentas de Render) que habian quedado en commits viejos via `memory.md`. Un rewrite hace que cualquier clon previo sea incompatible: Render ya re-desplego OK y nadie mas tiene clones conocidos. La rama local `backup/history-original` conserva la historia vieja (no pusheada; borrarla al confirmar). Cuidado: `git filter-repo` hace hard-reset del working tree al terminar (descarta cambios sin commitear).
 
 ## Sistemas nuevos (ronda de mejoras 2026-08-08)
 
