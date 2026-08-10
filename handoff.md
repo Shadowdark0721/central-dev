@@ -17,8 +17,8 @@ Categoria del dashboard visible SOLO para el dueno donde se gestiona el acceso d
 
 ## Estado actual
 - `pnpm exec tsc` OK en api y web; `packages/shared` recompilado (exporta DTOs nuevos); `prisma generate` + `db:push` OK (SQLite dev sync).
-- Working tree con la fase actual SIN commit ni push (git-phase-commits: al llegar el proximo mensaje).
-- Render corre hasta `73f4f26`.
+- Migracion de prod RESUELTA: el deploy tenia el codigo pero faltaba la tabla en Supabase porque Render NO corre `migrate deploy` (solo `prisma generate` en build) y yo solo habia aplicado `db:push` a SQLite. Aplicado via Management API de Supabase (`POST /v1/projects/lljiyafofhjqlwkssbdt/database/query`): tabla `DashboardAccess` + enum `DashboardAccessLevel` (VIEW/FULL) + indices (pkey, unique guildId_userId, guildId_idx) creados y verificados. Tambien quedo la migracion `20260817000000_dashboard_access` en `prisma/migrations-postgres` por si alguna vez se usa.
+- Working tree con la fase actual SIN commit ni push (git-phase-commits: al llegar el proximo mensaje). Render corre hasta `73f4f26` + deploy automatico pendiente del commit `5e3f10d`.
 
 ## No probado
 - En vivo: login de un usuario VIEW/FULL concedido (OAuth, sesion con guilds y accessLevel).
