@@ -39,6 +39,7 @@ const {
 const { isCronDue } = await import("../src/modules/backups/BackupService.js");
 const { registerEvents } = await import("../src/events/index.js");
 const { setClient } = await import("../src/clientStore.js");
+const { sendPreview } = await import("../src/messages.js");
 const { buildTranscriptHtml, buildTranscriptTxt } = await import(
   "@central-dev/shared"
 );
@@ -100,6 +101,7 @@ const SIM_AREAS: Record<string, string[]> = {
   minijuegos: ["minijuegos"],
   retencion: ["retencion"],
   backups: ["backups"],
+  bienvenidas: ["bienvenida", "despedida", "boost", "preview"],
 };
 
 const filterArg = process.argv.find((arg) => arg.startsWith("--filter="));
@@ -205,8 +207,14 @@ const members = new Map<string, any>();
 function makeMember(id: string, displayName: string, opts: any = {}) {
   const member: any = {
     id,
-    user: { id, bot: opts.bot ?? false },
+    user: {
+      id,
+      bot: opts.bot ?? false,
+      username: opts.username ?? displayName,
+      displayAvatarURL: () => `https://cdn.example/av_${id}.png`,
+    },
     displayName,
+    premiumSince: opts.premiumSince ?? null,
     guild: null as any,
     roles: {
       cache: (() => {
@@ -427,6 +435,9 @@ adminMember.roles.cache.set(ADMIN_ROLE_ID, adminRole);
 guildRef = {
   id: GUILD_ID,
   name: "Sim Guild",
+  memberCount: 42,
+  premiumSubscriptionCount: 3,
+  premiumTier: 2,
   roles: {
     everyone: roles.get("role-everyone"),
     cache: roles,
@@ -2392,6 +2403,211 @@ async function secSistemas() {
   });
 }
 
+async function secBienvenida() {
+  console.log("=== BIENVENIDA (CARD) ===");
+  const welcomeChannel = makeTextChannel(nextId("ch"), "bienvenidas");
+  const welcomeFields = {
+    welcomeEnabled: true,
+    welcomeChannelId: welcomeChannel.id,
+    welcomeIgnoreBots: true,
+    welcomeStyle: "CARD",
+    welcomeServerMessage: "Bienvenido {{userMention}} a {{server}}! Ya somos {{members}}.",
+    welcomeCardJson: {
+      showAvatar: true,
+      avatarBorderColor: "#5865F2",
+      avatarBorderWidth: 3,
+      avatarSize: 96,
+      font: "POPPINS",
+      textColor: "#ffffff",
+      backgroundColor: "#1e1f29",
+      backgroundImageUrl: "",
+      overlayColor: "#000000",
+      overlayOpacity: 35,
+      title: "WELCOME",
+      subtitle: "Gracias por unirte a {{server}}",
+      showUsernameLine: true,
+      width: 800,
+      height: 450,
+    } as any,
+  };
+  await prisma.guild.upsert({
+    where: { id: GUILD_ID },
+    update: welcomeFields as any,
+    create: { id: GUILD_ID, ...(welcomeFields as any) },
+  });
+  const newbie = makeMember(nextId("u"), "Nuevo Miembro");
+  newbie.user.username = "nuevo_miembro";
+  mockClient.emit(Events.GuildMemberAdd, newbie);
+  await wait(400);
+  const sentWelcome = welcomeChannel.sent;
+  check("bienvenida enviada al canal", sentWelcome.length === 1, `got ${sentWelcome.length}`);
+  const welcomePayload = sentWelcome[0]?.payload;
+  const welcomeFile = (welcomePayload?.files ?? [])[0];
+  check(
+    "bienvenida con tarjeta PNG",
+    Boolean(welcomeFile) && String(welcomeFile?.name).endsWith(".png"),
+    JSON.stringify((welcomePayload?.files ?? []).map((f: any) => f.name)),
+  );
+  check(
+    "content con placeholders resueltos",
+    String(welcomePayload?.content ?? "").includes("@nuevo_miembro") === false &&
+      String(welcomePayload?.content ?? "").includes("<@") &&
+      String(welcomePayload?.content ?? "").includes("Sim Guild"),
+    String(welcomePayload?.content),
+  );
+  await prisma.guild.update({
+    where: { id: GUILD_ID },
+    data: { welcomeEnabled: false },
+  });
+}
+
+async function secDespedida() {
+  console.log("=== DESPEDIDA (EMBED) ===");
+  const goodbyeChannel = makeTextChannel(nextId("ch"), "despedidas");
+  const goodbyeFields = {
+    goodbyeEnabled: true,
+    goodbyeChannelId: goodbyeChannel.id,
+    goodbyeIgnoreBots: true,
+    goodbyeStyle: "EMBED",
+    goodbyeMessage: "{{user}} abandono {{server}}. Quedan {{members}} miembros.",
+    goodbyeEmbedJson: {
+      color: "#f47fff",
+      authorName: "Central Dev",
+      title: "Adios, {{username}}",
+      description: "Esperamos que vuelvas pronto a {{server}}.",
+      footerText: "{{server}}",
+      timestamp: true,
+      fields: [],
+    } as any,
+  };
+  await prisma.guild.upsert({
+    where: { id: GUILD_ID },
+    update: goodbyeFields as any,
+    create: { id: GUILD_ID, ...(goodbyeFields as any) },
+  });
+  const leaver = makeMember(nextId("u"), "Marco");
+  leaver.user.username = "marco_dev";
+  mockClient.emit(Events.GuildMemberRemove, leaver);
+  await wait(400);
+  const sentGoodbye = goodbyeChannel.sent;
+  check("despedida enviada al canal", sentGoodbye.length === 1, `got ${sentGoodbye.length}`);
+  const goodbyePayload = sentGoodbye[0]?.payload;
+  const goodbyeEmbeds = goodbyePayload?.embeds ?? [];
+  check("despedida con embed", goodbyeEmbeds.length === 1, `embeds ${goodbyeEmbeds.length}`);
+  const embedData = goodbyeEmbeds[0]?.data ?? goodbyeEmbeds[0];
+  const embedText = JSON.stringify(embedData);
+  check(
+    "embed con username y server",
+    embedText.includes("marco_dev") && embedText.includes("Sim Guild"),
+    embedText.slice(0, 200),
+  );
+  await prisma.guild.update({
+    where: { id: GUILD_ID },
+    data: { goodbyeEnabled: false },
+  });
+}
+
+async function secBoost() {
+  console.log("=== BOOST (TEXT) ===");
+  const boostChannel = makeTextChannel(nextId("ch"), "boosts");
+  const boostFields = {
+    boostEnabled: true,
+    boostChannelId: boostChannel.id,
+    boostIgnoreBots: true,
+    boostStyle: "TEXT",
+    boostMessage: "{{userMention}} hizo boost a {{server}}! Ya son {{boost}} boosts.",
+  } as any;
+  await prisma.guild.upsert({
+    where: { id: GUILD_ID },
+    update: boostFields,
+    create: { id: GUILD_ID, ...boostFields },
+  });
+  const boosterOld = makeMember(nextId("u"), "Patrocinador", {
+    premiumSince: null,
+  });
+  const boosterNew = makeMember(boosterOld.id, "Patrocinador", {
+    premiumSince: new Date(),
+  });
+  boosterNew.user.username = boosterOld.user.username;
+  boosterNew.roles.cache = boosterOld.roles.cache;
+  boosterNew.guild = guildRef;
+  boosterOld.guild = guildRef;
+  mockClient.emit(Events.GuildMemberUpdate, boosterOld, boosterNew);
+  await wait(400);
+  const sentBoost = boostChannel.sent;
+  check("boost enviado al canal", sentBoost.length === 1, `got ${sentBoost.length}`);
+  const boostContent = String(sentBoost[0]?.payload?.content ?? "");
+  check(
+    "boost con mention y conteo",
+    boostContent.includes("<@") && boostContent.includes("Sim Guild") && boostContent.includes("3"),
+    boostContent,
+  );
+  const sameOld = makeMember(nextId("u"), "YaBooster", {
+    premiumSince: new Date(),
+  });
+  const sameNew = makeMember(sameOld.id, "YaBooster", {
+    premiumSince: new Date(),
+  });
+  sameNew.user.username = sameOld.user.username;
+  sameNew.guild = guildRef;
+  sameOld.guild = guildRef;
+  boostChannel.sent.length = 0;
+  mockClient.emit(Events.GuildMemberUpdate, sameOld, sameNew);
+  await wait(300);
+  check(
+    "sin reenvio si ya era booster",
+    boostChannel.sent.length === 0,
+    `got ${boostChannel.sent.length}`,
+  );
+  await prisma.guild.upsert({
+    where: { id: GUILD_ID },
+    update: { boostEnabled: false },
+    create: { id: GUILD_ID },
+  });
+}
+
+async function secPreview() {
+  console.log("=== PREVIEW (sendPreview por la API) ===");
+  const previewChannel = makeTextChannel(nextId("ch"), "pruebas");
+  const previewFields = {
+    welcomeEnabled: true,
+    welcomeChannelId: previewChannel.id,
+    welcomeStyle: "TEXT",
+    welcomeServerMessage: "Preview de {{username}} en {{server}}.",
+  } as any;
+  await prisma.guild.upsert({
+    where: { id: GUILD_ID },
+    update: previewFields,
+    create: { id: GUILD_ID, ...previewFields },
+  });
+  previewChannel.sent.length = 0;
+  const result = await sendPreview(
+    GUILD_ID,
+    "welcome",
+    previewChannel.id,
+    OPENER_ID,
+  );
+  check("preview ok", result.ok === true, JSON.stringify(result));
+  const previewSent = previewChannel.sent;
+  check("preview enviado al canal", previewSent.length === 1, `got ${previewSent.length}`);
+  const previewContent = String(previewSent[0]?.payload?.content ?? "");
+  check(
+    "preview con prefijo [PRUEBA] y username",
+    previewContent.includes("[PRUEBA]") && previewContent.includes("Shadow"),
+    previewContent,
+  );
+  const fallback = await sendPreview(GUILD_ID, "boost", previewChannel.id);
+  check(
+    "preview de boost desactivado devuelve error",
+    fallback.ok === false && Boolean(fallback.error),
+    JSON.stringify(fallback),
+  );
+  await prisma.guild.update({
+    where: { id: GUILD_ID },
+    data: { welcomeEnabled: false },
+  });
+}
+
 async function main() {
   const startedAt = Date.now();
   const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -2441,6 +2657,10 @@ async function main() {
   if (section("retencion")) await secRetencion();
   if (section("backups")) await secBackups();
   if (section("sistemas")) await secSistemas();
+  if (section("bienvenida")) await secBienvenida();
+  if (section("despedida")) await secDespedida();
+  if (section("boost")) await secBoost();
+  if (section("preview")) await secPreview();
 
   const totalPass = Object.values(sections).reduce(
     (acc, current) => acc + current.pass,

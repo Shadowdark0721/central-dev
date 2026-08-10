@@ -1,4 +1,5 @@
 import type { GuildChannelStyle } from "./channelStyle.js";
+import type { CardStyleDTO, EmbedStyleDTO, MessageStyle } from "./messageStyle.js";
 import type {
   TranscriptEmbedInput,
   TranscriptStickerInput,
@@ -87,9 +88,24 @@ export interface GuildConfigDTO {
   welcomeEnabled: boolean;
   welcomeChannelId: string | null;
   welcomeServerMessage: string | null;
+  welcomeIgnoreBots: boolean;
+  welcomeStyle: MessageStyle;
+  welcomeEmbed: EmbedStyleDTO;
+  welcomeCard: CardStyleDTO;
   goodbyeEnabled: boolean;
   goodbyeChannelId: string | null;
   goodbyeMessage: string | null;
+  goodbyeIgnoreBots: boolean;
+  goodbyeStyle: MessageStyle;
+  goodbyeEmbed: EmbedStyleDTO;
+  goodbyeCard: CardStyleDTO;
+  boostEnabled: boolean;
+  boostChannelId: string | null;
+  boostMessage: string | null;
+  boostIgnoreBots: boolean;
+  boostStyle: MessageStyle;
+  boostEmbed: EmbedStyleDTO;
+  boostCard: CardStyleDTO;
   messageLogEnabled: boolean;
   messageLogChannelId: string | null;
   messageLogIgnoreChannels: string[] | null;

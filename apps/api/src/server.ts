@@ -7,6 +7,7 @@ import fastifyCors from "@fastify/cors";
 import fastifyHelmet from "@fastify/helmet";
 import fastifyRateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
+import fastifyMultipart from "@fastify/multipart";
 import { prisma } from "@central-dev/db";
 import { attachSessionHook } from "./plugins/auth.js";
 import { registerRoutes } from "./routes/index.js";
@@ -58,6 +59,12 @@ export async function buildServer() {
   await app.register(fastifyRateLimit, {
     max: 120,
     timeWindow: "1 minute",
+  });
+  await app.register(fastifyMultipart, {
+    limits: {
+      fileSize: 5 * 1024 * 1024,
+      files: 1,
+    },
   });
   attachSessionHook(app);
   await registerRoutes(app);

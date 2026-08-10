@@ -61,9 +61,24 @@ model Guild {
   welcomeEnabled         Boolean  @default(false)
   welcomeChannelId       String?
   welcomeServerMessage   String?
+  welcomeIgnoreBots      Boolean  @default(true)
+  welcomeStyle           String   @default("TEXT")
+  welcomeEmbedJson       Json?
+  welcomeCardJson        Json?
   goodbyeEnabled         Boolean  @default(false)
   goodbyeChannelId       String?
   goodbyeMessage         String?
+  goodbyeIgnoreBots      Boolean  @default(true)
+  goodbyeStyle           String   @default("TEXT")
+  goodbyeEmbedJson       Json?
+  goodbyeCardJson        Json?
+  boostEnabled           Boolean  @default(false)
+  boostChannelId         String?
+  boostMessage           String?
+  boostIgnoreBots        Boolean  @default(true)
+  boostStyle             String   @default("TEXT")
+  boostEmbedJson         Json?
+  boostCardJson          Json?
   messageLogEnabled         Boolean  @default(false)
   messageLogChannelId       String?
   messageLogIgnoreChannels  Json?

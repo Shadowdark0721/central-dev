@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { MAX_BET, MIN_BET, RARITIES } from "./constants.js";
+import {
+  cardStyleSchema,
+  embedStyleSchema,
+  MESSAGE_STYLE_VALUES,
+} from "./messageStyle.js";
 
 export const moderationRateLimitsSchema = z.object({
   ban: z.number().int().min(1).max(120).optional(),
@@ -62,9 +67,24 @@ export const configUpdateSchema = z.object({
   welcomeEnabled: z.boolean().optional(),
   welcomeChannelId: z.string().nullable().optional(),
   welcomeServerMessage: z.string().max(2000).nullable().optional(),
+  welcomeIgnoreBots: z.boolean().optional(),
+  welcomeStyle: z.enum(MESSAGE_STYLE_VALUES).optional(),
+  welcomeEmbed: embedStyleSchema.partial().optional(),
+  welcomeCard: cardStyleSchema.partial().optional(),
   goodbyeEnabled: z.boolean().optional(),
   goodbyeChannelId: z.string().nullable().optional(),
   goodbyeMessage: z.string().max(2000).nullable().optional(),
+  goodbyeIgnoreBots: z.boolean().optional(),
+  goodbyeStyle: z.enum(MESSAGE_STYLE_VALUES).optional(),
+  goodbyeEmbed: embedStyleSchema.partial().optional(),
+  goodbyeCard: cardStyleSchema.partial().optional(),
+  boostEnabled: z.boolean().optional(),
+  boostChannelId: z.string().nullable().optional(),
+  boostMessage: z.string().max(2000).nullable().optional(),
+  boostIgnoreBots: z.boolean().optional(),
+  boostStyle: z.enum(MESSAGE_STYLE_VALUES).optional(),
+  boostEmbed: embedStyleSchema.partial().optional(),
+  boostCard: cardStyleSchema.partial().optional(),
   messageLogEnabled: z.boolean().optional(),
   messageLogChannelId: z.string().nullable().optional(),
   messageLogIgnoreChannels: z.array(z.string()).nullable().optional(),

@@ -26,6 +26,7 @@ import {
   moderationService,
   reviewService,
   welcomeService,
+  boostService,
   messageLogService,
   activityService,
   gameManager,
@@ -450,6 +451,12 @@ export function registerEvents(client: Client): void {
     welcomeService
       .onMemberRemove(member as GuildMember)
       .catch((err) => logger.error(err, "Fallo la despedida"));
+  });
+
+  client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
+    boostService
+      .onMemberUpdate(oldMember as GuildMember, newMember as GuildMember)
+      .catch((err) => logger.error(err, "Fallo el mensaje de boost"));
   });
 
   client.on(Events.MessageCreate, (message) => {

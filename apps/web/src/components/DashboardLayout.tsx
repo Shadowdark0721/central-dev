@@ -50,6 +50,8 @@ const COMMUNITY_NAV = [
   { to: "encuestas", label: "Encuestas", end: false, key: "encuestas" },
   { to: "apelaciones", label: "Apelaciones", end: false, key: "apelaciones" },
   { to: "contadores", label: "Contadores", end: false, key: "contadores" },
+  { to: "bienvenidas", label: "Bienvenidas", end: false, key: "bienvenidas" },
+  { to: "boost", label: "Boosts", end: false, key: "boost" },
 ] as const;
 
 const ECONOMY_NAV = [

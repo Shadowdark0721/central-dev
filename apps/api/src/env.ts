@@ -20,6 +20,8 @@ export const apiConfig = {
       isTestProfile ? "TEST_DISCORD_CLIENT_SECRET" : "DISCORD_CLIENT_SECRET"
     ] ?? "",
   adminRoleIds: (process.env.ADMIN_ROLE_IDS ?? "").split(",").filter(Boolean),
+  supabaseUrl: process.env.SUPABASE_URL ?? "",
+  supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
   startBot: process.env.START_BOT === "true",
   devEnabled:
     !isProd || process.env.DEV_COMMAND_CENTER === "true",

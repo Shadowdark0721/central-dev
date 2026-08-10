@@ -30,6 +30,8 @@ import { TagsPage } from "./pages/TagsPage";
 import { PollsPage } from "./pages/PollsPage";
 import { AppealsPage } from "./pages/AppealsPage";
 import { VoiceCountersPage } from "./pages/VoiceCountersPage";
+import { BienvenidasPage } from "./pages/BienvenidasPage";
+import { BoostPage } from "./pages/BoostPage";
 import { DevPage } from "./pages/DevPage";
 import { AccessPage } from "./pages/AccessPage";
 
@@ -125,6 +127,8 @@ export default function App() {
           <Route path="encuestas" element={<PollsPage />} />
           <Route path="apelaciones" element={<AppealsPage />} />
           <Route path="contadores" element={<VoiceCountersPage />} />
+          <Route path="bienvenidas" element={<BienvenidasPage />} />
+          <Route path="boost" element={<BoostPage />} />
           <Route path="dev" element={<DevPage />} />
           <Route path="acceso" element={<AccessPage />} />
         </Route>

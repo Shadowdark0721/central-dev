@@ -3,6 +3,8 @@ import { prisma, Prisma } from "@central-dev/db";
 import {
   configUpdateSchema,
   resolveApplicationImageUrls,
+  resolveCardStyle,
+  resolveEmbedStyle,
   resolveModerationRateLimits,
   type GuildChannelStyle,
   type ModerationRateLimits,
@@ -52,8 +54,17 @@ async function loadConfig(guildId: string) {
     Array.isArray(guild.activityIgnoreChannels)
       ? (guild.activityIgnoreChannels as string[])
       : null;
+  const {
+    welcomeEmbedJson,
+    welcomeCardJson,
+    goodbyeEmbedJson,
+    goodbyeCardJson,
+    boostEmbedJson,
+    boostCardJson,
+    ...baseGuild
+  } = guild;
   return {
-    ...guild,
+    ...baseGuild,
     applicationAcceptImageUrl: images.accept,
     applicationRejectImageUrl: images.reject,
     applicationReceivedImageUrl: images.received,
@@ -62,6 +73,12 @@ async function loadConfig(guildId: string) {
       guild.channelStyle && typeof guild.channelStyle === "object"
         ? (guild.channelStyle as unknown as GuildChannelStyle)
         : null,
+    welcomeEmbed: resolveEmbedStyle(welcomeEmbedJson),
+    welcomeCard: resolveCardStyle(welcomeCardJson),
+    goodbyeEmbed: resolveEmbedStyle(goodbyeEmbedJson),
+    goodbyeCard: resolveCardStyle(goodbyeCardJson),
+    boostEmbed: resolveEmbedStyle(boostEmbedJson),
+    boostCard: resolveCardStyle(boostCardJson),
     adminRoleIds: adminRoles.map((role) => role.roleId),
     staffRoleIds: staffRoles.map((role) => role.roleId),
     closeRoleIds: closeRoles.map((role) => role.roleId),
@@ -217,6 +234,30 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
             updateData.moderationRateLimits === null
               ? Prisma.DbNull
               : updateData.moderationRateLimits;
+        }
+        if ("welcomeEmbed" in updateData) {
+          updateData.welcomeEmbedJson = updateData.welcomeEmbed;
+          delete updateData.welcomeEmbed;
+        }
+        if ("welcomeCard" in updateData) {
+          updateData.welcomeCardJson = updateData.welcomeCard;
+          delete updateData.welcomeCard;
+        }
+        if ("goodbyeEmbed" in updateData) {
+          updateData.goodbyeEmbedJson = updateData.goodbyeEmbed;
+          delete updateData.goodbyeEmbed;
+        }
+        if ("goodbyeCard" in updateData) {
+          updateData.goodbyeCardJson = updateData.goodbyeCard;
+          delete updateData.goodbyeCard;
+        }
+        if ("boostEmbed" in updateData) {
+          updateData.boostEmbedJson = updateData.boostEmbed;
+          delete updateData.boostEmbed;
+        }
+        if ("boostCard" in updateData) {
+          updateData.boostCardJson = updateData.boostCard;
+          delete updateData.boostCard;
         }
         await prisma.guild.update({
           where: { id: guildId },

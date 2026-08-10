@@ -86,7 +86,6 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
       applicationAnnounceRoleIds: ["r-admin"],
       applicationsOpen: true,
       welcomeMessage: "Bienvenido, un staff te atendera pronto.",
-      welcomeServerMessage: "Bienvenido {userMention} a {server}!",
       closeMessage: "Tu ticket fue cerrado.",
       suggestionChannelId: "1111112",
       suggestionPanelChannelId: "1111117",
@@ -108,9 +107,115 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
       reviewEnabled: true,
       welcomeEnabled: true,
       welcomeChannelId: "1111112",
+      welcomeServerMessage: "Bienvenido {userMention} a {server}!",
+      welcomeIgnoreBots: true,
+      welcomeStyle: "EMBED",
+      welcomeEmbed: {
+        color: "#5865F2",
+        authorName: "",
+        authorIconUrl: "",
+        authorUrl: "",
+        title: "Bienvenido, {{username}}!",
+        titleUrl: "",
+        description: "Disfruta tu estadia en {{server}}. Ya somos {{members}} miembros.",
+        thumbnailUrl: "",
+        imageUrl: "",
+        fields: [],
+        footerText: "",
+        footerIconUrl: "",
+        timestamp: true,
+      },
+      welcomeCard: {
+        showAvatar: true,
+        avatarBorderColor: "#5865F2",
+        avatarBorderWidth: 3,
+        avatarSize: 128,
+        font: "POPPINS",
+        textColor: "#ffffff",
+        backgroundColor: "#000000",
+        backgroundImageUrl: "",
+        overlayColor: "#000000",
+        overlayOpacity: 40,
+        title: "WELCOME",
+        subtitle: "Gracias por unirte a {{server}}",
+        showUsernameLine: true,
+        width: 800,
+        height: 450,
+      },
       goodbyeEnabled: false,
       goodbyeChannelId: null,
       goodbyeMessage: null,
+      goodbyeIgnoreBots: true,
+      goodbyeStyle: "TEXT",
+      goodbyeEmbed: {
+        color: "#5865F2",
+        authorName: "",
+        authorIconUrl: "",
+        authorUrl: "",
+        title: "",
+        titleUrl: "",
+        description: "",
+        thumbnailUrl: "",
+        imageUrl: "",
+        fields: [],
+        footerText: "",
+        footerIconUrl: "",
+        timestamp: false,
+      },
+      goodbyeCard: {
+        showAvatar: true,
+        avatarBorderColor: "#5865F2",
+        avatarBorderWidth: 3,
+        avatarSize: 128,
+        font: "POPPINS",
+        textColor: "#ffffff",
+        backgroundColor: "#000000",
+        backgroundImageUrl: "",
+        overlayColor: "#000000",
+        overlayOpacity: 40,
+        title: "ADIOS",
+        subtitle: "",
+        showUsernameLine: true,
+        width: 800,
+        height: 450,
+      },
+      boostEnabled: true,
+      boostChannelId: "1111113",
+      boostMessage: null,
+      boostIgnoreBots: true,
+      boostStyle: "CARD",
+      boostEmbed: {
+        color: "#f47fff",
+        authorName: "",
+        authorIconUrl: "",
+        authorUrl: "",
+        title: "",
+        titleUrl: "",
+        description: "",
+        thumbnailUrl: "",
+        imageUrl: "",
+        fields: [],
+        footerText: "",
+        footerIconUrl: "",
+        timestamp: false,
+      },
+      boostCard: {
+        showAvatar: true,
+        avatarBorderColor: "#f47fff",
+        avatarBorderWidth: 3,
+        avatarSize: 128,
+        font: "IMPACT",
+        textColor: "#ffffff",
+        backgroundColor: "#000000",
+        backgroundImageUrl: "",
+        overlayColor: "#000000",
+        overlayOpacity: 50,
+        title: "BOOST",
+        subtitle: "Gracias por apoyar a {{server}}",
+        showUsernameLine: true,
+        width: 800,
+        height: 450,
+      },
       messageLogEnabled: true,
       messageLogChannelId: "3000000",
       messageLogIgnoreChannels: null,
@@ -710,6 +815,12 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
       ],
     };
   }
+  if (path.match(/^\/api\/guilds\/[^/]+\/messages\/preview$/)) {
+    return { ok: true };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/assets$/)) {
+    return { url: "https://example.com/guilds/" + guildId + "/asset.png" };
+  }
   return undefined;
 }
 
@@ -764,4 +875,31 @@ export const api = {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     }),
   del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  upload: async <T>(
+    path: string,
+    file: Blob | File,
+    filename: string,
+  ): Promise<T> => {
+    const mocked = previewJson(path, "POST");
+    if (mocked !== undefined) {
+      return mocked as T;
+    }
+    const form = new FormData();
+    form.append("file", file, filename);
+    const res = await fetch(path, {
+      method: "POST",
+      credentials: "include",
+      body: form,
+    });
+    if (res.status === 401 && !window.location.pathname.startsWith("/login")) {
+      const next = `${window.location.pathname}${window.location.search}`;
+      window.location.href = `/login?next=${encodeURIComponent(next)}`;
+      throw new Error("No autenticado");
+    }
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as ApiErrorBody;
+      throw new Error(body.error ?? `Error ${res.status}`);
+    }
+    return (await res.json()) as T;
+  },
 };

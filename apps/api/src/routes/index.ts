@@ -18,6 +18,8 @@ import { economyRoutes } from "./economy.js";
 import { retentionRoutes } from "./retention.js";
 import { backupRoutes } from "./backups.js";
 import { communityRoutes } from "./community.js";
+import { assetRoutes } from "./assets.js";
+import { messagePreviewRoutes } from "./messagePreview.js";
 import { devRoutes } from "./dev.js";
 import { accessRoutes } from "./access.js";
 
@@ -45,6 +47,8 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       await retentionRoutes(instance);
       await backupRoutes(instance);
       await communityRoutes(instance);
+      await assetRoutes(instance);
+      await messagePreviewRoutes(instance);
       await devRoutes(instance);
       await accessRoutes(instance);
     },

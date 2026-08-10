@@ -10,6 +10,7 @@ import { SuggestionSetupService } from "./modules/suggestions/SuggestionSetupSer
 import { ModerationService } from "./modules/moderation/ModerationService.js";
 import { ReviewService } from "./modules/reviews/ReviewService.js";
 import { WelcomeService } from "./modules/welcome/WelcomeService.js";
+import { BoostService } from "./modules/boost/BoostService.js";
 import { MessageLogService } from "./modules/messageLog/MessageLogService.js";
 import { ActivityService } from "./modules/activity/ActivityService.js";
 import { EconomyService } from "./modules/economy/EconomyService.js";
@@ -56,6 +57,8 @@ export const moderationService = new ModerationService();
 export const reviewService = new ReviewService();
 
 export const welcomeService = new WelcomeService();
+
+export const boostService = new BoostService();
 
 export const messageLogService = new MessageLogService();
 
