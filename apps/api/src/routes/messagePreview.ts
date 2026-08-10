@@ -25,7 +25,13 @@ export async function messagePreviewRoutes(app: FastifyInstance): Promise<void> 
         parsed.data.userId ?? (request.session?.sub ? String(request.session.sub) : undefined);
       try {
         const { sendPreview } = await import("@central-dev/bot/messages");
-        return await sendPreview(guildId, kind, channelId, userId);
+        const result = await sendPreview(guildId, kind, channelId, userId);
+        if (!result.ok) {
+          return reply
+            .code(400)
+            .send({ error: result.error ?? "No se pudo enviar la prueba" });
+        }
+        return result;
       } catch (err) {
         const reason =
           err instanceof Error ? err.message : "El bot no esta disponible";

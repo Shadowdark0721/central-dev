@@ -34,12 +34,25 @@ export function MessageTestPanel({
     }
     setBusy(true);
     try {
-      await api.post<{ ok: boolean }>(`/api/guilds/${guildId}/messages/preview`, {
-        kind,
-        channelId: target,
-        userId: userId.trim() || undefined,
-      });
-      toast.success("Prueba enviada", `Mensaje de prueba de ${title} enviado al canal.`);
+      const result = await api.post<{ ok: boolean; error?: string }>(
+        `/api/guilds/${guildId}/messages/preview`,
+        {
+          kind,
+          channelId: target,
+          userId: userId.trim() || undefined,
+        },
+      );
+      if (!result.ok) {
+        toast.error(
+          "No se pudo enviar la prueba",
+          result.error ?? "El bot rechazo el envio.",
+        );
+        return;
+      }
+      toast.success(
+        "Prueba enviada",
+        `Mensaje de prueba de ${title} enviado al canal. Busca el prefijo [PRUEBA].`,
+      );
     } catch (err) {
       toast.error("No se pudo enviar la prueba", String((err as Error).message));
     } finally {

@@ -816,7 +816,11 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
     };
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/messages\/preview$/)) {
-    return { ok: true };
+    return {
+      ok: false,
+      error:
+        "Estas en modo ?preview del dashboard: no hay Discord real, no se envia nada.",
+    };
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/assets$/)) {
     return { url: "https://example.com/guilds/" + guildId + "/asset.png" };

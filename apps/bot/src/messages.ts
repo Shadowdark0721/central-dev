@@ -49,7 +49,7 @@ function pickConfig(
     style === "TEXT" || style === "EMBED" || style === "CARD" ? style : "TEXT";
 
   if (kind === "welcome") {
-    if (!raw.welcomeEnabled || !raw.welcomeChannelId) {
+    if (!raw.welcomeEnabled) {
       return null;
     }
     return {
@@ -60,7 +60,7 @@ function pickConfig(
     };
   }
   if (kind === "goodbye") {
-    if (!raw.goodbyeEnabled || !raw.goodbyeChannelId) {
+    if (!raw.goodbyeEnabled) {
       return null;
     }
     return {
@@ -70,7 +70,7 @@ function pickConfig(
       card: resolveCardStyle(raw.goodbyeCardJson),
     };
   }
-  if (!raw.boostEnabled || !raw.boostChannelId) {
+  if (!raw.boostEnabled) {
     return null;
   }
   return {
@@ -108,7 +108,11 @@ export async function sendPreview(
 
   const config = pickConfig(raw, kind);
   if (!config) {
-    return { ok: false, error: "Ese mensaje esta desactivado o sin canal configurado" };
+    return {
+      ok: false,
+      error:
+        "Ese mensaje esta desactivado. Activalo, Guarda, y vuelve a probar.",
+    };
   }
 
   const channel = await guild.channels.fetch(channelId).catch(() => null);
