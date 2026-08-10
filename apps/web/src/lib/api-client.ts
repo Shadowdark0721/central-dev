@@ -426,15 +426,16 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
   if (path.match(/^\/api\/guilds\/[^/]+\/audit$/)) {
     return {
       items: [
-        { id: "a-1", guildId, actorId: "111111111111111111", action: "CONFIG_UPDATED", targetType: "GUILD", targetId: guildId, details: { fields: ["suggestionChannelId", "suggestionReviewEnabled", "moderationEnabled", "activityWeeklyEnabled"] }, createdAt: new Date().toISOString() },
-        { id: "a-2", guildId, actorId: "999999999999999999", action: "MOD_WARN", targetType: "USER", targetId: "222222222222222222", details: { reason: "Spam de invitaciones" }, createdAt: new Date(Date.now() - 3600_000).toISOString() },
-        { id: "a-3", guildId, actorId: "999999999999999999", action: "SUGGESTION_APPROVED", targetType: "SUGGESTION", targetId: "s-1", details: { title: "Mas canales de voz", authorId: "111111111111111111", authorName: "Alice" }, createdAt: new Date(Date.now() - 7200_000).toISOString() },
-        { id: "a-7", guildId, actorId: "999999999999999999", action: "SUGGESTION_REJECTED", targetType: "SUGGESTION", targetId: "s-2", details: { title: "Bot de actividad", authorId: "222222222222222222", authorName: "Bob" }, createdAt: new Date(Date.now() - 5400_000).toISOString() },
-        { id: "a-4", guildId, actorId: null, action: "ACTIVITY_ROLE_ASSIGNED", targetType: "USER", targetId: "555555555555555555", details: { roleId: "r-junior", type: "MESSAGES", threshold: 50 }, createdAt: new Date(Date.now() - 86400_000).toISOString() },
-        { id: "a-5", guildId, actorId: "111111111111111111", action: "ACTIVITY_WEEKLY_ANNOUNCED", targetType: "GUILD", targetId: guildId, details: null, createdAt: new Date(Date.now() - 172800_000).toISOString() },
-        { id: "a-6", guildId, actorId: null, action: "ROLE_AUTO_ASSIGN_ALL", targetType: "GUILD", targetId: guildId, details: { assigned: 12, bots: 3 }, createdAt: new Date(Date.now() - 259200_000).toISOString() },
+        { id: "a-1", guildId, actorId: "111111111111111111", actorName: "Alice", actorAvatarUrl: null, action: "CONFIG_UPDATED", targetType: "GUILD", targetId: guildId, targetLabel: null, targetName: null, targetAvatarUrl: null, details: { fields: ["suggestionChannelId", "suggestionReviewEnabled", "moderationEnabled", "activityWeeklyEnabled"] }, createdAt: new Date().toISOString() },
+        { id: "a-2", guildId, actorId: "999999999999999999", actorName: "Mod Bot", actorAvatarUrl: null, action: "MOD_WARN", targetType: "USER", targetId: "222222222222222222", targetLabel: "Bob", targetName: "Bob", targetAvatarUrl: null, details: { reason: "Spam de invitaciones" }, createdAt: new Date(Date.now() - 3600_000).toISOString() },
+        { id: "a-3", guildId, actorId: "999999999999999999", actorName: "Mod Bot", actorAvatarUrl: null, action: "SUGGESTION_APPROVED", targetType: "SUGGESTION", targetId: "s-1", targetLabel: "Mas canales de voz", targetName: null, targetAvatarUrl: null, details: { title: "Mas canales de voz", authorId: "111111111111111111", authorName: "Alice" }, createdAt: new Date(Date.now() - 7200_000).toISOString() },
+        { id: "a-7", guildId, actorId: "999999999999999999", actorName: "Mod Bot", actorAvatarUrl: null, action: "SUGGESTION_REJECTED", targetType: "SUGGESTION", targetId: "s-2", targetLabel: "Bot de actividad", targetName: null, targetAvatarUrl: null, details: { title: "Bot de actividad", authorId: "222222222222222222", authorName: "Bob" }, createdAt: new Date(Date.now() - 5400_000).toISOString() },
+        { id: "a-4", guildId, actorId: null, actorName: null, actorAvatarUrl: null, action: "ACTIVITY_ROLE_ASSIGNED", targetType: "USER", targetId: "555555555555555555", targetLabel: "Carol", targetName: "Carol", targetAvatarUrl: null, details: { roleId: "r-junior", type: "MESSAGES", threshold: 50 }, createdAt: new Date(Date.now() - 86400_000).toISOString() },
+        { id: "a-5", guildId, actorId: "111111111111111111", actorName: "Alice", actorAvatarUrl: null, action: "ACTIVITY_WEEKLY_ANNOUNCED", targetType: "GUILD", targetId: guildId, targetLabel: null, targetName: null, targetAvatarUrl: null, details: null, createdAt: new Date(Date.now() - 172800_000).toISOString() },
+        { id: "a-6", guildId, actorId: null, actorName: null, actorAvatarUrl: null, action: "ROLE_AUTO_ASSIGN_ALL", targetType: "GUILD", targetId: guildId, targetLabel: null, targetName: null, targetAvatarUrl: null, details: { assigned: 12, bots: 3 }, createdAt: new Date(Date.now() - 259200_000).toISOString() },
+        { id: "a-8", guildId, actorId: "111111111111111111", actorName: "Alice", actorAvatarUrl: null, action: "TICKET_CLOSED", targetType: "TICKET", targetId: "t-1", targetLabel: "Soporte #12", targetName: null, targetAvatarUrl: null, details: null, createdAt: new Date(Date.now() - 300_000).toISOString() },
       ],
-      total: 7,
+      total: 8,
       page: 1,
       pageSize: 20,
     };

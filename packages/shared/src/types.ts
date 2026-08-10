@@ -413,9 +413,14 @@ export interface AuditEntryDTO {
   id: string;
   guildId: string | null;
   actorId: string | null;
+  actorName: string | null;
+  actorAvatarUrl: string | null;
   action: string;
   targetType: string | null;
   targetId: string | null;
+  targetLabel: string | null;
+  targetName: string | null;
+  targetAvatarUrl: string | null;
   details: Record<string, unknown> | null;
   createdAt: string;
 }

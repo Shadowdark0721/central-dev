@@ -222,6 +222,7 @@ function describeDetails(action: string, details: Record<string, unknown> | null
 }
 
 function suggestionTarget(entry: AuditEntryDTO): string {
+  if (entry.targetLabel) return entry.targetLabel;
   if (entry.targetType === "SUGGESTION" && entry.details?.title) {
     return String(entry.details.title);
   }
@@ -438,8 +439,8 @@ function AuditRow({ entry }: { entry: AuditEntryDTO }) {
             {entry.actorId ? (
               <DiscordUser
                 userId={entry.actorId}
-                name={null}
-                avatarUrl={null}
+                name={entry.actorName}
+                avatarUrl={entry.actorAvatarUrl}
                 size="sm"
                 monoId={false}
               />
@@ -448,20 +449,31 @@ function AuditRow({ entry }: { entry: AuditEntryDTO }) {
                 El bot
               </span>
             )}
-            {targetLabel &&
+            {entry.targetType === "USER" && entry.targetId ? (
+              <DiscordUser
+                userId={entry.targetId}
+                name={entry.targetName ?? entry.targetLabel}
+                avatarUrl={entry.targetAvatarUrl}
+                size="sm"
+                monoId={false}
+              />
+            ) : (
+              targetLabel &&
               entry.targetId &&
               !(entry.targetType === "SUGGESTION" && entry.details?.title) && (
                 <span
-                  className="text-meta"
+                  className="text-body"
                   style={{
                     fontSize: 12,
                     overflowWrap: "anywhere",
                     wordBreak: "break-word",
+                    color: "var(--text-muted)",
                   }}
                 >
                   {targetLabel}: {suggestionTarget(entry)}
                 </span>
-              )}
+              )
+            )}
           </div>
         </div>
       </div>

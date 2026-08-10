@@ -61,9 +61,92 @@ function formatDate(value: string | null): string {
   });
 }
 
-function componentLabels(components: string[] | null): string {
-  if (!components || components.length === 0) return "Vacio";
-  return components.map((id) => COMPONENT_LABEL.get(id) ?? id).join(", ");
+function describeCron(cron: string): string {
+  const parts = cron.trim().split(/\s+/);
+  if (parts.length !== 5) return cron;
+  const [minute, hour, dayOfMonth, month, dayOfWeek] = parts;
+  const pad = (value: string) => value.padStart(2, "0");
+  if (
+    dayOfMonth === "*" &&
+    month === "*" &&
+    dayOfWeek === "*" &&
+    /^\d+$/.test(minute) &&
+    /^\d+$/.test(hour)
+  ) {
+    return `Todos los dias a las ${pad(hour)}:${pad(minute)}`;
+  }
+  if (
+    dayOfMonth === "*" &&
+    month === "*" &&
+    dayOfWeek === "1-5" &&
+    /^\d+$/.test(minute) &&
+    /^\d+$/.test(hour)
+  ) {
+    return `Lunes a viernes a las ${pad(hour)}:${pad(minute)}`;
+  }
+  if (
+    dayOfMonth === "*" &&
+    month === "*" &&
+    /^\d+$/.test(dayOfWeek) &&
+    /^\d+$/.test(minute) &&
+    /^\d+$/.test(hour)
+  ) {
+    const days = [
+      "domingo",
+      "lunes",
+      "martes",
+      "miercoles",
+      "jueves",
+      "viernes",
+      "sabado",
+    ];
+    const day = days[Number(dayOfWeek)] ?? `dia ${dayOfWeek}`;
+    return `Cada ${day} a las ${pad(hour)}:${pad(minute)}`;
+  }
+  return cron;
+}
+
+function ComponentToggles({
+  selected,
+  onToggle,
+}: {
+  selected: string[];
+  onToggle: (id: string) => void;
+}) {
+  return (
+    <div className="check-toggle-grid">
+      {BACKUP_COMPONENTS.map((item) => {
+        const active = selected.includes(item.id);
+        return (
+          <button
+            key={item.id}
+            type="button"
+            className={`check-toggle${active ? " check-toggle--on" : ""}`}
+            aria-pressed={active}
+            onClick={() => onToggle(item.id)}
+          >
+            <span className="check-toggle__mark" aria-hidden="true" />
+            <span>{item.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function ComponentChips({ components }: { components: string[] | null }) {
+  if (!components || components.length === 0) {
+    return <span className="text-body" style={{ fontSize: 12 }}>Sin componentes</span>;
+  }
+  return (
+    <div className="app-row" style={{ gap: 6, flexWrap: "wrap" }}>
+      {components.map((id) => (
+        <span key={id} className="chip">
+          {COMPONENT_LABEL.get(id) ?? id}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 export function BackupsPage() {
@@ -239,23 +322,12 @@ export function BackupsPage() {
         subtitle="Snapshot completo del servidor: estructura, assets y opcionalmente el historial de mensajes."
       >
         <Field label="Componentes" hint="Los mensajes se capturan solo si incluis canales o foros.">
-          <div
-            className="grid"
-            style={{ gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 8 }}
-          >
-            {BACKUP_COMPONENTS.map((item) => (
-              <label key={item.id} className="check-row">
-                <input
-                  type="checkbox"
-                  checked={selected.includes(item.id)}
-                  onChange={() => toggle(item.id, selected, setSelected)}
-                />
-                <span>{item.label}</span>
-              </label>
-            ))}
-          </div>
+          <ComponentToggles
+            selected={selected}
+            onToggle={(id) => toggle(id, selected, setSelected)}
+          />
         </Field>
-        <div className="grid" style={{ gridTemplateColumns: "repeat(2, 1fr)", gap: 14 }}>
+        <div className="app-stack" style={{ gap: 14 }}>
           <Field label="Etiqueta">
             <Input
               placeholder="Ej: Antes del evento"
@@ -264,14 +336,15 @@ export function BackupsPage() {
             />
           </Field>
           <Field label="Historial de mensajes">
-            <label className="check-row">
-              <input
-                type="checkbox"
-                checked={includeMessages}
-                onChange={(event) => setIncludeMessages(event.target.checked)}
-              />
+            <button
+              type="button"
+              className={`check-toggle check-toggle--block${includeMessages ? " check-toggle--on" : ""}`}
+              aria-pressed={includeMessages}
+              onClick={() => setIncludeMessages((current) => !current)}
+            >
+              <span className="check-toggle__mark" aria-hidden="true" />
               <span>Incluir mensajes de canales y posts de foros (webhooks)</span>
-            </label>
+            </button>
           </Field>
         </div>
         <div style={{ marginTop: 16 }}>
@@ -308,12 +381,12 @@ export function BackupsPage() {
                       <span className="chip chip--accent">Con mensajes</span>
                     )}
                   </div>
-                  <div className="text-meta">
-                    {formatDate(row.createdAt)} · {formatBytes(row.sizeBytes)} ·{" "}
-                    {componentLabels(row.components)}
-                    {row.assets.length > 0
-                      ? ` · ${row.assets.length} assets`
-                      : ""}
+                  <div className="app-stack" style={{ gap: 6 }}>
+                    <div className="text-body" style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                      {formatDate(row.createdAt)} · {formatBytes(row.sizeBytes)}
+                      {row.assets.length > 0 ? ` · ${row.assets.length} assets` : ""}
+                    </div>
+                    <ComponentChips components={row.components} />
                   </div>
                 </div>
                 <div className="app-row" style={{ gap: 8 }}>
@@ -350,43 +423,49 @@ export function BackupsPage() {
 
       <Card
         title="Backups automaticos"
-        subtitle="Un cron define cada cuanto se hace una copia. La rotacion decide cuantas copias se conservan antes de borrar las viejas."
+        subtitle="Elegi cada cuanto se hace una copia y cuantas se conservan antes de borrar las viejas."
       >
-        <div className="grid" style={{ gridTemplateColumns: "repeat(3, 1fr)", gap: 14 }}>
-          <Field label="Cron" required hint="Ej: 0 6 * * * = todos los dias a las 06:00">
-            <Input
-              value={cron}
-              onChange={(event) => setCron(event.target.value)}
-              className="text-mono"
-            />
-          </Field>
-          <Field
-            label="Conservar ultimas copias"
-            hint="Cada ejecucion crea una copia nueva. Con 5, las copias mas viejas se borran solas hasta quedar solo las ultimas 5."
+        <div className="app-stack" style={{ gap: 14 }}>
+          <div
+            className="grid"
+            style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}
           >
-            <Input
-              type="number"
-              min={1}
-              max={30}
-              value={keepLast}
-              onChange={(event) => setKeepLast(event.target.value)}
-            />
-          </Field>
+            <Field
+              label="Horario"
+              required
+              hint={
+                describeCron(cron) === cron
+                  ? "Formato cron: minuto hora dia mes dia-semana. Ej: 0 6 * * *"
+                  : describeCron(cron)
+              }
+            >
+              <Input
+                value={cron}
+                onChange={(event) => setCron(event.target.value)}
+                className="text-mono"
+                placeholder="0 6 * * *"
+              />
+            </Field>
+            <Field
+              label="Conservar ultimas copias"
+              hint="Al superar este numero se borran las mas viejas."
+            >
+              <Input
+                type="number"
+                min={1}
+                max={30}
+                value={keepLast}
+                onChange={(event) => setKeepLast(event.target.value)}
+              />
+            </Field>
+          </div>
           <Field label="Componentes">
-            <div className="app-stack" style={{ gap: 4 }}>
-              {BACKUP_COMPONENTS.map((item) => (
-                <label key={item.id} className="check-row">
-                  <input
-                    type="checkbox"
-                    checked={scheduleComponents.includes(item.id)}
-                    onChange={() =>
-                      toggle(item.id, scheduleComponents, setScheduleComponents)
-                    }
-                  />
-                  <span>{item.label}</span>
-                </label>
-              ))}
-            </div>
+            <ComponentToggles
+              selected={scheduleComponents}
+              onToggle={(id) =>
+                toggle(id, scheduleComponents, setScheduleComponents)
+              }
+            />
           </Field>
         </div>
         <div style={{ marginTop: 16 }}>
@@ -403,10 +482,10 @@ export function BackupsPage() {
           <div className="app-stack" style={{ gap: 10, marginTop: 16 }}>
             {schedules.map((schedule) => (
               <div key={schedule.id} className="card-row">
-                <div className="app-stack" style={{ gap: 2, flex: 1, minWidth: 0 }}>
-                  <div className="app-row" style={{ gap: 8 }}>
-                    <span className="card-title text-mono" style={{ fontSize: 14 }}>
-                      {schedule.cron}
+                <div className="app-stack" style={{ gap: 8, flex: 1, minWidth: 0 }}>
+                  <div className="app-row" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <span className="card-title" style={{ fontSize: 14 }}>
+                      {describeCron(schedule.cron)}
                     </span>
                     <span
                       className={`chip ${schedule.enabled ? "chip--success" : "chip--danger"}`}
@@ -414,9 +493,15 @@ export function BackupsPage() {
                       {schedule.enabled ? "Activo" : "Apagado"}
                     </span>
                   </div>
-                  <div className="text-meta">
-                    {componentLabels(schedule.components)} · conserva las ultimas {schedule.keepLast} · Ultima
-                    ejecucion: {formatDate(schedule.lastRunAt)}
+                  {describeCron(schedule.cron) !== schedule.cron && (
+                    <span className="text-mono" style={{ fontSize: 11, color: "var(--text-faint)" }}>
+                      {schedule.cron}
+                    </span>
+                  )}
+                  <ComponentChips components={schedule.components} />
+                  <div className="text-body" style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                    Conserva las ultimas {schedule.keepLast} · Ultima ejecucion:{" "}
+                    {formatDate(schedule.lastRunAt)}
                   </div>
                 </div>
                 <div className="app-row" style={{ gap: 8 }}>
