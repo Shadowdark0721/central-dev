@@ -170,23 +170,31 @@ function describeDetails(action: string, details: Record<string, unknown> | null
         : "Se borraron mensajes en el canal.";
     case "ROLE_AUTO_ASSIGNED":
     case "ROLE_AUTO_ASSIGNED_BOT":
-      return value("roleId")
-        ? `Rol asignado: <@&${value("roleId")}>`
-        : null;
+      return value("roleName")
+        ? `Rol asignado: ${value("roleName")}.`
+        : value("roleId")
+          ? `Rol asignado (id ${value("roleId")}).`
+          : null;
     case "ROLE_AUTO_ASSIGN_ALL":
       return `Miembros: ${value("assigned") ?? "0"}, bots: ${value("bots") ?? "0"}.`;
     case "ACTIVITY_ROLE_ASSIGNED":
-      return value("roleId")
-        ? `Rol de actividad (${value("type") ?? ""}, umbral ${value("threshold") ?? ""}) asignado.`
-        : null;
+      return value("roleName")
+        ? `Rol de actividad "${value("roleName")}" (${value("type") ?? ""}, umbral ${value("threshold") ?? ""}) asignado.`
+        : value("roleId")
+          ? `Rol de actividad (${value("type") ?? ""}, umbral ${value("threshold") ?? ""}) asignado.`
+          : null;
     case "ACTIVITY_ROLE_REMOVED":
-      return value("roleId")
-        ? `Rol de racha (umbral ${value("threshold") ?? ""}) quitado por racha caida.`
-        : null;
+      return value("roleName")
+        ? `Rol de racha "${value("roleName")}" (umbral ${value("threshold") ?? ""}) quitado por racha caida.`
+        : value("roleId")
+          ? `Rol de racha (umbral ${value("threshold") ?? ""}) quitado por racha caida.`
+          : null;
     case "MESSAGE_DELETED":
-      return value("authorId")
-        ? `Mensaje de <@${value("authorId")}> borrado.`
-        : "Mensaje borrado.";
+      return value("authorName")
+        ? `Mensaje de ${value("authorName")} borrado.`
+        : value("authorId")
+          ? `Mensaje de un usuario borrado.`
+          : "Mensaje borrado.";
     case "MESSAGE_BULK_DELETED":
       return "Se borraron varios mensajes de golpe en el canal.";
     case "MESSAGE_EDITED":
