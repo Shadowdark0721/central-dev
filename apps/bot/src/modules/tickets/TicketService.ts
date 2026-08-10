@@ -15,6 +15,7 @@ import {
   EMBED_COLOR,
   SUCCESS_COLOR,
   TICKET_OPEN_LIMIT_PER_USER,
+  resolveApplicationImageUrls,
   ticketChannelName,
 } from "@central-dev/shared";
 import type { TranscriptService } from "./TranscriptService.js";
@@ -36,7 +37,14 @@ import {
 } from "./channelStyle.js";
 import { logger } from "../../logger.js";
 
-export type ReplyFn = (content: string) => Promise<unknown>;
+export interface ReplyPayload {
+  content?: string;
+  embeds?: EmbedBuilder[];
+}
+
+export type ReplyFn = (
+  payload: string | ReplyPayload,
+) => Promise<unknown>;
 
 export class TicketService {
   constructor(
@@ -74,9 +82,7 @@ export class TicketService {
     const isAppReason = reason.isApplication || /postulaci/i.test(reason.label);
     const guildRow = await this.ensureGuild(guild.id);
     if (isAppReason && !guildRow.applicationsOpen) {
-      await reply(
-        "En este momento no hay postulaciones activas. Intenta mas tarde.",
-      );
+      await this.replyApplicationsClosed(reply, guildRow.applicationReceivedImageUrl);
       return;
     }
 
@@ -260,6 +266,27 @@ export class TicketService {
     await reply(
       `Tu ticket se abrio en <#${channel.id}> (${reason.label} #${number}).`,
     );
+  }
+
+  private async replyApplicationsClosed(
+    reply: ReplyFn,
+    receivedImageUrl: string | null,
+  ): Promise<void> {
+    const images = resolveApplicationImageUrls({
+      applicationReceivedImageUrl: receivedImageUrl,
+    });
+    const embed = new EmbedBuilder()
+      .setColor(EMBED_COLOR)
+      .setTitle("Postulaciones cerradas")
+      .setDescription(
+        "En este momento las postulaciones a staff no estan abiertas. Quedan pendientes hasta que se anuncien; cuando pase, volve a intentarlo desde el panel.",
+      )
+      .setImage(images.received);
+    await reply({
+      content:
+        "En este momento no hay postulaciones activas. Queda pendiente hasta que se anuncien.",
+      embeds: [embed],
+    });
   }
 
   async addParticipant(

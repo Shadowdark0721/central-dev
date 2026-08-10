@@ -101,8 +101,15 @@ export function registerEvents(client: Client): void {
               interaction.guild!,
               interaction.member as GuildMember,
               reasonId,
-              async (content) => {
-                await interaction.editReply({ content });
+              async (payload) => {
+                if (typeof payload === "string") {
+                  await interaction.editReply({ content: payload });
+                } else {
+                  await interaction.editReply({
+                    content: payload.content,
+                    embeds: payload.embeds,
+                  });
+                }
               },
             );
           } finally {
