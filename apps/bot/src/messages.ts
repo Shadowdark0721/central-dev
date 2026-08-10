@@ -3,10 +3,13 @@ import {
   DEFAULT_BOOST_MESSAGE,
   DEFAULT_GOODBYE_MESSAGE,
   DEFAULT_WELCOME_SERVER_MESSAGE,
+  renderTemplate,
   resolveCardStyle,
   resolveEmbedStyle,
+  type CardStyleDTO,
 } from "@central-dev/shared";
 import { getClient } from "./clientStore.js";
+import { CardRenderer } from "./modules/welcome/CardRenderer.js";
 import {
   messageStyleBuilder,
   contextFromGuild,
@@ -18,6 +21,41 @@ export type PreviewKind = "welcome" | "goodbye" | "boost";
 interface PreviewResult {
   ok: boolean;
   error?: string;
+}
+
+const cardRenderer = new CardRenderer();
+
+export async function renderCardPreview(input: {
+  card: unknown;
+  username?: string;
+  server?: string;
+  memberCount?: number;
+  boost?: number;
+  avatarUrl?: string | null;
+}): Promise<{ ok: true; png: Buffer } | { ok: false; error: string }> {
+  const style: CardStyleDTO = resolveCardStyle(input.card);
+  const username = input.username?.trim() || "tu-usuario";
+  const server = input.server?.trim() || "Servidor";
+  const memberCount = input.memberCount ?? 100;
+  const boost = input.boost ?? 0;
+  const vars = {
+    user: username,
+    userMention: `@${username}`,
+    username,
+    server,
+    memberCount,
+    boost,
+  };
+  const png = await cardRenderer.renderWithFallback(style, {
+    avatarUrl: input.avatarUrl ?? null,
+    username,
+    title: renderTemplate(style.title || "WELCOME", vars),
+    subtitle: renderTemplate(style.subtitle || "", vars),
+  });
+  if (!png) {
+    return { ok: false, error: "No se pudo renderizar la tarjeta" };
+  }
+  return { ok: true, png };
 }
 
 function pickConfig(

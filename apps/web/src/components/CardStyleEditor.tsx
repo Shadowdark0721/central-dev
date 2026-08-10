@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { CARD_FONT_VALUES, type CardFont, type CardStyleDTO } from "@central-dev/shared";
+import { api } from "../lib/api-client";
 import { Field, Input } from "./Field";
 import { Button } from "./Button";
 import { VariableToolbar } from "./VariableToolbar";
@@ -146,7 +148,7 @@ export function CardStyleEditor({
       <div className="app-stack" style={{ gap: 8 }}>
         <div className="app-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
           <span className="text-body" style={{ fontWeight: 600 }}>
-            Preview aproximado (CSS, no es el PNG real)
+            Preview PNG (mismo motor que Discord)
           </span>
           <Button
             size="sm"
@@ -174,15 +176,65 @@ export function CardStyleEditor({
             Restaurar defaults
           </Button>
         </div>
-        <CardCssPreview value={value} />
+        <CardPngPreview guildId={guildId} value={value} />
       </div>
     </div>
   );
 }
 
-export function CardCssPreview({ value }: { value: CardStyleDTO }) {
+function CardPngPreview({
+  guildId,
+  value,
+}: {
+  guildId: string;
+  value: CardStyleDTO;
+}) {
+  const [dataUrl, setDataUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const { width, height } = value;
-  const font = value.font.toLowerCase().replace("_", " ");
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      api
+        .post<{ dataUrl?: string | null; error?: string }>(
+          `/api/guilds/${guildId}/messages/card-preview`,
+          {
+            card: value,
+            username: "tu-usuario",
+            server: "Servidor",
+            memberCount: 100,
+            boost: 1,
+          },
+        )
+        .then((result) => {
+          if (cancelled) return;
+          if (!result.dataUrl) {
+            setDataUrl(null);
+            setError(result.error ?? "Sin imagen");
+            return;
+          }
+          setDataUrl(result.dataUrl);
+          setError(null);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setDataUrl(null);
+          setError(String((err as Error).message));
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [guildId, value]);
+
   return (
     <div
       className="card liquid-glass"
@@ -192,76 +244,27 @@ export function CardCssPreview({ value }: { value: CardStyleDTO }) {
         position: "relative",
         aspectRatio: `${width} / ${height}`,
         maxHeight: 320,
-        backgroundImage: value.backgroundImageUrl
-          ? `url(${value.backgroundImageUrl})`
-          : undefined,
-        backgroundColor: value.backgroundColor,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
+        display: "grid",
+        placeItems: "center",
+        background: "#0b0b0f",
       }}
     >
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background: value.overlayColor,
-          opacity: value.overlayOpacity / 100,
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 10,
-          textAlign: "center",
-          padding: 24,
-          color: value.textColor,
-          fontFamily: `'${font.replace("_", " ")}', Inter, sans-serif`,
-        }}
-      >
-        {value.showAvatar ? (
-          <div
-            style={{
-              width: value.avatarSize,
-              height: value.avatarSize,
-              borderRadius: "50%",
-              border: `${value.avatarBorderWidth}px solid ${value.avatarBorderColor}`,
-              background:
-                "linear-gradient(135deg, #5865F2 0%, #eb459e 100%)",
-              display: "grid",
-              placeItems: "center",
-              fontSize: Math.round(value.avatarSize / 2),
-              fontWeight: 800,
-              lineHeight: 1,
-            }}
-          >
-            ?
-          </div>
-        ) : null}
-        <div style={{ fontSize: Math.max(18, Math.round(width / 14)), fontWeight: 800, lineHeight: 1.1 }}>
-          {value.title || "TITULO"}
-        </div>
-        {value.showUsernameLine ? (
-          <div
-            style={{
-              fontSize: Math.max(13, Math.round(width / 32)),
-              opacity: 0.85,
-              fontWeight: 600,
-            }}
-          >
-            @tu-usuario
-          </div>
-        ) : null}
-        {value.subtitle ? (
-          <div style={{ fontSize: Math.max(13, Math.round(width / 36)), opacity: 0.7 }}>
-            {value.subtitle}
-          </div>
-        ) : null}
-      </div>
+      {dataUrl ? (
+        <img
+          src={dataUrl}
+          alt="Preview de tarjeta"
+          style={{
+            width: "100%",
+            height: "100%",
+            objectFit: "contain",
+            display: "block",
+          }}
+        />
+      ) : (
+        <p className="text-body" style={{ fontSize: 13, opacity: 0.75, padding: 16, textAlign: "center" }}>
+          {loading ? "Renderizando PNG..." : error ?? "Sin preview"}
+        </p>
+      )}
     </div>
   );
 }

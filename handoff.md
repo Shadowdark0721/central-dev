@@ -1,29 +1,28 @@
 # Handoff
 
 ## Objetivo
-Tarjeta CARD de bienvenida salia negra solo con avatar; el panel CSS mentia; Discord mandaba texto plano aparte.
+Reemplazar el Preview CSS maqueta por PNG real del mismo CardRenderer que Discord.
 
 ## Que se hizo
-- Root cause: `CardRenderer` hacia `clip()` del avatar y `restore()` SIN `save()` → el clip circular se quedaba y el texto (fuera del circulo) no se veia.
-- `MessageStyleBuilder` estilo CARD ya no adjunta `welcomeServerMessage` como content (solo PNG).
-- `sendPreview`: si hay files/embeds y no content, solo manda `[PRUEBA]`.
-- Fuentes: `loadSystemFonts` + registro Arial/DejaVu para Linux/Windows.
-- Label del editor: "Preview aproximado (CSS, no es el PNG real)".
-- Sim bienvenidas 13/13; PNG local de prueba mostro WELCOME + @user.
+- `renderCardPreview` en `apps/bot/src/messages.ts`
+- `POST /api/guilds/:guildId/messages/card-preview` → `{ dataUrl }`
+- `CardStyleEditor` usa `CardPngPreview` (debounce 350ms, mismo motor canvas)
+- Typecheck bot/api/web OK
 
 ## Estado actual
-- Fix en working tree, pendiente commit+push.
+- Listo para commit+push. Usuario aun no confirmo en UI/Discord.
 
 ## No probado
-- Enviar prueba real en Discord prod tras deploy (usuario debe confirmar).
+- Preview en dashboard prod tras deploy
+- Que el PNG del panel coincida pixel a pixel con el de Enviar prueba (deberia: mismo renderer)
 
 ## Archivos en vuelo
-- `apps/bot/src/modules/welcome/CardRenderer.ts`
-- `apps/bot/src/modules/welcome/MessageStyleBuilder.ts`
 - `apps/bot/src/messages.ts`
-- `apps/bot/scripts/simulateFlow.ts`
+- `apps/bot/src/modules/welcome/CardRenderer.ts` (cast loadSystemFonts)
+- `apps/api/src/routes/messagePreview.ts`
 - `apps/web/src/components/CardStyleEditor.tsx`
+- `apps/web/src/lib/api-client.ts`
+- `handoff.md`
 
 ## Siguiente paso
-- Commit+push con mensaje de intento (sin declarar victoria).
-- Usuario reintenta Enviar prueba y confirma si la PNG trae WELCOME/@user y si ya no va el texto plano largo.
+- Commit+push con mensaje de intento. Usuario hard-refresh y mira si el preview del panel es PNG real.

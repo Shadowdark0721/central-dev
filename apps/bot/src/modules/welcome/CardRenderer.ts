@@ -38,8 +38,11 @@ let fontsReady = false;
 function ensureFonts(): void {
   if (fontsReady) return;
   fontsReady = true;
+  const fonts = GlobalFonts as typeof GlobalFonts & {
+    loadSystemFonts?: () => void;
+  };
   try {
-    GlobalFonts.loadSystemFonts();
+    fonts.loadSystemFonts?.();
   } catch {
   }
   for (const file of FONT_FILES) {
