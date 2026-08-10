@@ -10,6 +10,7 @@ import { DiscordUser } from "../components/DiscordUser";
 import { EmptyState } from "../components/EmptyState";
 import { ExportButtons } from "../components/ExportButtons";
 import { useToast } from "../lib/toast";
+import { Select } from "../components/Select";
 
 const CATEGORIES = [
   { value: "", label: "Todas las acciones" },
@@ -317,7 +318,7 @@ export function AuditoriaPage() {
         subtitle="Busca por categoria de accion o por ID del usuario que la ejecuto."
       >
         <div className="app-row" style={{ gap: 12, flexWrap: "wrap" }}>
-          <select
+          <Select
             className="select"
             style={{ maxWidth: 220 }}
             value={category}
@@ -332,7 +333,7 @@ export function AuditoriaPage() {
                 {item.label}
               </option>
             ))}
-          </select>
+          </Select>
           <Input
             value={userId}
             onChange={(event) => setUserId(event.target.value)}

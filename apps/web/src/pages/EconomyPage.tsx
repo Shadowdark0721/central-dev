@@ -23,6 +23,7 @@ import { DiscordPicker } from "../components/DiscordPicker";
 import { DiscordUser } from "../components/DiscordUser";
 import { ExportButtons } from "../components/ExportButtons";
 import { useToast } from "../lib/toast";
+import { Select } from "../components/Select";
 
 type PageTab =
   | "config"
@@ -298,7 +299,7 @@ function ConfigTab({ guildId }: { guildId: string }) {
             />
           </Field>
           <Field label="Cooldown de trabajo">
-            <select
+            <Select
               className="select"
               value={String(config.workCooldownMs)}
               onChange={(event) => patch("workCooldownMs", Number(event.target.value))}
@@ -309,7 +310,7 @@ function ConfigTab({ guildId }: { guildId: string }) {
               <option value="21600000">6 horas</option>
               <option value="43200000">12 horas</option>
               <option value="86400000">24 horas</option>
-            </select>
+            </Select>
           </Field>
           <Field label="Pago del trabajo">
             <div className="app-row" style={{ gap: 8 }}>
@@ -547,7 +548,7 @@ function ItemModal({
             />
           </Field>
           <Field label="Categoria">
-            <select
+            <Select
               className="select"
               value={form.category}
               onChange={(event) => {
@@ -563,7 +564,7 @@ function ItemModal({
                   {category}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         </div>
         <Field label="Descripcion">
@@ -600,7 +601,7 @@ function ItemModal({
             />
           </Field>
           <Field label="Rareza">
-            <select
+            <Select
               className="select"
               value={form.rarity}
               onChange={(event) => patch("rarity", event.target.value)}
@@ -611,7 +612,7 @@ function ItemModal({
                   {rarity}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         </div>
         <div className="app-grid app-grid--2">
@@ -1194,7 +1195,7 @@ function PlayersTab({ guildId }: { guildId: string }) {
         <div className="app-stack">
           <div className="app-grid app-grid--2">
             <Field label="Moneda">
-              <select
+              <Select
                 className="select"
                 value={adjustCurrency}
                 onChange={(event) =>
@@ -1204,7 +1205,7 @@ function PlayersTab({ guildId }: { guildId: string }) {
               >
                 <option value="COINS">Monedas</option>
                 <option value="GEMS">Gemas</option>
-              </select>
+              </Select>
             </Field>
             <Field label="Monto" hint="Usa signo negativo para debitar.">
               <Input
@@ -1332,7 +1333,7 @@ function TransactionsTab({ guildId }: { guildId: string }) {
               }
             }}
           />
-          <select
+          <Select
             className="select"
             style={{ maxWidth: 220 }}
             value={type}
@@ -1348,7 +1349,7 @@ function TransactionsTab({ guildId }: { guildId: string }) {
                 {value}
               </option>
             ))}
-          </select>
+          </Select>
           <Button
             variant="ghost"
             onClick={() => {
@@ -1451,7 +1452,7 @@ function RankingTab({ guildId }: { guildId: string }) {
         subtitle="Los 10 mejores jugadores por el criterio elegido."
       >
         <div className="app-row" style={{ gap: 12, flexWrap: "wrap" }}>
-          <select
+          <Select
             className="select"
             value={by}
             onChange={(event) =>
@@ -1462,8 +1463,8 @@ function RankingTab({ guildId }: { guildId: string }) {
             <option value="wallet">Monedas</option>
             <option value="gems">Gemas</option>
             <option value="netWorth">Patrimonio</option>
-          </select>
-          <select
+          </Select>
+          <Select
             className="select"
             value={period}
             onChange={(event) => setPeriod(event.target.value)}
@@ -1472,7 +1473,7 @@ function RankingTab({ guildId }: { guildId: string }) {
             <option value="">Todo el historial</option>
             <option value="WEEKLY">Ultima semana</option>
             <option value="MONTHLY">Ultimo mes</option>
-          </select>
+          </Select>
         </div>
       </Card>
 
@@ -1696,7 +1697,7 @@ function JobsTab({ guildId }: { guildId: string }) {
               />
             </Field>
             <Field label="Cooldown">
-              <select
+              <Select
                 className="select"
                 value={form.cooldownMs}
                 onChange={(event) => setForm({ ...form, cooldownMs: event.target.value })}
@@ -1707,7 +1708,7 @@ function JobsTab({ guildId }: { guildId: string }) {
                 <option value="21600000">6 horas</option>
                 <option value="43200000">12 horas</option>
                 <option value="86400000">24 horas</option>
-              </select>
+              </Select>
             </Field>
           </div>
         </div>
@@ -2085,7 +2086,7 @@ function TriviaTab({ guildId }: { guildId: string }) {
           </div>
           <div className="app-grid app-grid--4">
             <Field label="Respuesta correcta">
-              <select
+              <Select
                 className="select"
                 value={form.answerIndex}
                 onChange={(event) => setForm({ ...form, answerIndex: event.target.value })}
@@ -2096,7 +2097,7 @@ function TriviaTab({ guildId }: { guildId: string }) {
                     Opcion {index + 1}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             <Field label="Categoria">
               <Input
@@ -2106,7 +2107,7 @@ function TriviaTab({ guildId }: { guildId: string }) {
               />
             </Field>
             <Field label="Dificultad">
-              <select
+              <Select
                 className="select"
                 value={form.difficulty}
                 onChange={(event) => setForm({ ...form, difficulty: event.target.value })}
@@ -2117,7 +2118,7 @@ function TriviaTab({ guildId }: { guildId: string }) {
                     {difficulty}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             <Field label="Premio">
               <Input
@@ -2369,7 +2370,7 @@ function FishTab({ guildId }: { guildId: string }) {
               />
             </Field>
             <Field label="Rareza">
-              <select
+              <Select
                 className="select"
                 value={form.rarity}
                 onChange={(event) => setForm({ ...form, rarity: event.target.value })}
@@ -2380,7 +2381,7 @@ function FishTab({ guildId }: { guildId: string }) {
                     {rarity}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
           </div>
           <div className="app-grid app-grid--4">

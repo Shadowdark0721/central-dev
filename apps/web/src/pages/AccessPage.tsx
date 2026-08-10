@@ -14,6 +14,7 @@ import { Input } from "../components/Field";
 import { DiscordUser } from "../components/DiscordUser";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../lib/toast";
+import { Select } from "../components/Select";
 
 const LEVEL_LABELS: Record<DashboardAccessLevelValue, string> = {
   VIEW: "Ver",
@@ -119,7 +120,7 @@ export function AccessPage() {
               }
             }}
           />
-          <select
+          <Select
             className="select"
             style={{ maxWidth: 160 }}
             value={newLevel}
@@ -130,7 +131,7 @@ export function AccessPage() {
           >
             <option value="VIEW">Ver</option>
             <option value="FULL">Usar</option>
-          </select>
+          </Select>
           <Button variant="ghost" onClick={() => void addUser()} disabled={busy}>
             Agregar
           </Button>
@@ -183,7 +184,7 @@ function AccessRow({
         <div className="app-row" style={{ gap: 12, flexWrap: "wrap" }}>
           <label className="app-row" style={{ gap: 8, alignItems: "center" }}>
             <span className="text-meta">Nivel</span>
-            <select
+            <Select
               className="select"
               value={item.level}
               onChange={(event) =>
@@ -193,7 +194,7 @@ function AccessRow({
             >
               <option value="VIEW">Ver</option>
               <option value="FULL">Usar</option>
-            </select>
+            </Select>
           </label>
           <Button variant="danger" size="sm" onClick={onRemove}>
             Quitar

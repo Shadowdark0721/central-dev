@@ -7,6 +7,7 @@ import { Button } from "../components/Button";
 import { Field, Input } from "../components/Field";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../lib/toast";
+import { Select } from "../components/Select";
 
 interface AutomodRuleRow {
   id: string;
@@ -140,7 +141,7 @@ export function AutoModPage() {
       >
         <div className="grid" style={{ gridTemplateColumns: "repeat(3, 1fr)", gap: 14 }}>
           <Field label="Tipo de regla" required>
-            <select
+            <Select
               className="input"
               value={kind}
               onChange={(event) => setKind(event.target.value as AutomodRuleRow["kind"])}
@@ -149,10 +150,10 @@ export function AutoModPage() {
               <option value="INVITE">Invitaciones</option>
               <option value="FLOOD">Flood</option>
               <option value="CAPS">Mayusculas</option>
-            </select>
+            </Select>
           </Field>
           <Field label="Accion" required>
-            <select
+            <Select
               className="input"
               value={action}
               onChange={(event) => setAction(event.target.value as AutomodRuleRow["action"])}
@@ -160,7 +161,7 @@ export function AutoModPage() {
               <option value="DELETE">Eliminar mensaje</option>
               <option value="WARN">Eliminar + advertir</option>
               <option value="TIMEOUT">Eliminar + timeout</option>
-            </select>
+            </Select>
           </Field>
           {kind === "WORD" && (
             <Field label="Palabras (separadas por coma)" required>

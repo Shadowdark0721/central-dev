@@ -8,6 +8,7 @@ import { Field, Input } from "../components/Field";
 import { EmptyState } from "../components/EmptyState";
 import { DiscordPicker } from "../components/DiscordPicker";
 import { useToast } from "../lib/toast";
+import { Select } from "../components/Select";
 
 interface VoiceCounterRow {
   id: string;
@@ -105,7 +106,7 @@ export function VoiceCountersPage() {
             <Input value={label} onChange={(event) => setLabel(event.target.value)} />
           </Field>
           <Field label="Que contar" required>
-            <select
+            <Select
               className="input"
               value={counterType}
               onChange={(event) =>
@@ -115,7 +116,7 @@ export function VoiceCountersPage() {
               <option value="MEMBERS">Miembros (sin bots)</option>
               <option value="ONLINE">Miembros en linea</option>
               <option value="ROLE">Miembros con un rol</option>
-            </select>
+            </Select>
           </Field>
           {counterType === "ROLE" && (
             <Field label="Rol a contar" required>

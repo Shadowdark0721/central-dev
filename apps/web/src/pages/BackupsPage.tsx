@@ -9,6 +9,7 @@ import { Field, Input } from "../components/Field";
 import { Modal } from "../components/Modal";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../lib/toast";
+import { Select } from "../components/Select";
 
 interface BackupAssetRow {
   kind: string;
@@ -458,7 +459,7 @@ export function BackupsPage() {
             }}
           >
             <Field label="Frecuencia" required>
-              <select
+              <Select
                 className="select"
                 value={scheduleFreq}
                 onChange={(event) =>
@@ -469,11 +470,11 @@ export function BackupsPage() {
                 <option value="daily">Todos los dias</option>
                 <option value="weekdays">Lunes a viernes</option>
                 <option value="weekly">Un dia de la semana</option>
-              </select>
+              </Select>
             </Field>
             {scheduleFreq === "weekly" && (
               <Field label="Dia">
-                <select
+                <Select
                   className="select"
                   value={scheduleWeekday}
                   onChange={(event) => setScheduleWeekday(event.target.value)}
@@ -484,11 +485,11 @@ export function BackupsPage() {
                       {day.label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </Field>
             )}
             <Field label="Hora" required hint="Hora del servidor (UTC del bot).">
-              <select
+              <Select
                 className="select"
                 value={scheduleHour}
                 onChange={(event) => setScheduleHour(event.target.value)}
@@ -499,7 +500,7 @@ export function BackupsPage() {
                     {hour.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             <Field
               label="Conservar ultimas copias"

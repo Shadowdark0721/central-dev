@@ -9,6 +9,7 @@ import { Field, Input } from "../components/Field";
 import { EmptyState } from "../components/EmptyState";
 import { DiscordPicker } from "../components/DiscordPicker";
 import { useToast } from "../lib/toast";
+import { Select } from "../components/Select";
 
 interface GiveawayEntryRow {
   id: string;
@@ -165,7 +166,7 @@ export function GiveawaysPage() {
             />
           </Field>
           <Field label="Premio" required>
-            <select
+            <Select
               className="input"
               value={prizeType}
               onChange={(event) => setPrizeType(event.target.value as PrizeType)}
@@ -173,7 +174,7 @@ export function GiveawaysPage() {
               <option value="COINS">Monedas</option>
               <option value="GEMS">Gemas</option>
               <option value="ROLE">Rol</option>
-            </select>
+            </Select>
           </Field>
           {prizeType === "ROLE" ? (
             <Field label="Rol de premio" required>
@@ -198,7 +199,7 @@ export function GiveawaysPage() {
             </Field>
           )}
           <Field label="Duracion" required>
-            <select
+            <Select
               className="input"
               value={durationMs}
               onChange={(event) => setDurationMs(Number(event.target.value))}
@@ -208,7 +209,7 @@ export function GiveawaysPage() {
                   {preset.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="Ganadores">
             <Input

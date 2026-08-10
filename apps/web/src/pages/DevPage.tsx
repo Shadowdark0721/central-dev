@@ -5,6 +5,7 @@ import { Button } from "../components/Button";
 import { Spinner } from "../components/Spinner";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../lib/toast";
+import { Select } from "../components/Select";
 
 interface DevLogEntry {
   level: number;
@@ -227,7 +228,7 @@ export function DevPage() {
         subtitle={`${filtered.length} entrada(s) visibles de ${logs.length} en el buffer`}
         actions={
           <div className="app-row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <select
+            <Select
               className="select"
               style={{ maxWidth: 170, height: 30, padding: "2px 8px" }}
               value={levelFilter}
@@ -239,8 +240,8 @@ export function DevPage() {
                   {level.label}
                 </option>
               ))}
-            </select>
-            <select
+            </Select>
+            <Select
               className="select"
               style={{ maxWidth: 170, height: 30, padding: "2px 8px" }}
               value={pkgFilter}
@@ -252,7 +253,7 @@ export function DevPage() {
                   {pkg.label}
                 </option>
               ))}
-            </select>
+            </Select>
             <label className="app-row" style={{ gap: 6, cursor: "pointer" }}>
               <input
                 type="checkbox"
@@ -302,7 +303,7 @@ export function DevPage() {
         }
       >
         <div className="app-row" style={{ gap: 12, flexWrap: "wrap" }}>
-          <select
+          <Select
             className="select"
             style={{ maxWidth: 220 }}
             value={area}
@@ -314,7 +315,7 @@ export function DevPage() {
                 {item.label}
               </option>
             ))}
-          </select>
+          </Select>
           <span className="text-body" style={{ fontSize: 12 }}>
             El filtro por area evita correr el flujo completo cuando solo
             tocas una parte.
