@@ -61,11 +61,39 @@ function formatDate(value: string | null): string {
   });
 }
 
+function pad2(value: number | string): string {
+  return String(value).padStart(2, "0");
+}
+
+type ScheduleFreq = "daily" | "weekdays" | "weekly";
+
+const WEEKDAY_OPTIONS = [
+  { value: "0", label: "Domingo" },
+  { value: "1", label: "Lunes" },
+  { value: "2", label: "Martes" },
+  { value: "3", label: "Miercoles" },
+  { value: "4", label: "Jueves" },
+  { value: "5", label: "Viernes" },
+  { value: "6", label: "Sabado" },
+] as const;
+
+const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => ({
+  value: String(hour),
+  label: `${pad2(hour)}:00`,
+}));
+
+function buildCron(freq: ScheduleFreq, hour: string, weekday: string): string {
+  const h = Number(hour);
+  const safeHour = Number.isFinite(h) ? Math.min(23, Math.max(0, h)) : 6;
+  if (freq === "weekdays") return `0 ${safeHour} * * 1-5`;
+  if (freq === "weekly") return `0 ${safeHour} * * ${weekday}`;
+  return `0 ${safeHour} * * *`;
+}
+
 function describeCron(cron: string): string {
   const parts = cron.trim().split(/\s+/);
-  if (parts.length !== 5) return cron;
+  if (parts.length !== 5) return "Horario personalizado";
   const [minute, hour, dayOfMonth, month, dayOfWeek] = parts;
-  const pad = (value: string) => value.padStart(2, "0");
   if (
     dayOfMonth === "*" &&
     month === "*" &&
@@ -73,7 +101,7 @@ function describeCron(cron: string): string {
     /^\d+$/.test(minute) &&
     /^\d+$/.test(hour)
   ) {
-    return `Todos los dias a las ${pad(hour)}:${pad(minute)}`;
+    return `Todos los dias a las ${pad2(hour)}:${pad2(minute)}`;
   }
   if (
     dayOfMonth === "*" &&
@@ -82,7 +110,7 @@ function describeCron(cron: string): string {
     /^\d+$/.test(minute) &&
     /^\d+$/.test(hour)
   ) {
-    return `Lunes a viernes a las ${pad(hour)}:${pad(minute)}`;
+    return `Lunes a viernes a las ${pad2(hour)}:${pad2(minute)}`;
   }
   if (
     dayOfMonth === "*" &&
@@ -91,19 +119,12 @@ function describeCron(cron: string): string {
     /^\d+$/.test(minute) &&
     /^\d+$/.test(hour)
   ) {
-    const days = [
-      "domingo",
-      "lunes",
-      "martes",
-      "miercoles",
-      "jueves",
-      "viernes",
-      "sabado",
-    ];
-    const day = days[Number(dayOfWeek)] ?? `dia ${dayOfWeek}`;
-    return `Cada ${day} a las ${pad(hour)}:${pad(minute)}`;
+    const day =
+      WEEKDAY_OPTIONS.find((item) => item.value === dayOfWeek)?.label.toLowerCase() ??
+      `dia ${dayOfWeek}`;
+    return `Cada ${day} a las ${pad2(hour)}:${pad2(minute)}`;
   }
-  return cron;
+  return "Horario personalizado";
 }
 
 function ComponentToggles({
@@ -167,7 +188,9 @@ export function BackupsPage() {
   const [cloneTarget, setCloneTarget] = useState<BackupRow | null>(null);
   const [cloneGuildId, setCloneGuildId] = useState("");
   const [cloning, setCloning] = useState(false);
-  const [cron, setCron] = useState("0 6 * * *");
+  const [scheduleFreq, setScheduleFreq] = useState<ScheduleFreq>("daily");
+  const [scheduleHour, setScheduleHour] = useState("6");
+  const [scheduleWeekday, setScheduleWeekday] = useState("1");
   const [keepLast, setKeepLast] = useState("5");
   const [scheduleComponents, setScheduleComponents] = useState<string[]>([
     "roles",
@@ -268,7 +291,7 @@ export function BackupsPage() {
     setCreatingSchedule(true);
     try {
       await api.post(`/api/guilds/${guildId}/backups/schedules`, {
-        cron: cron.trim(),
+        cron: buildCron(scheduleFreq, scheduleHour, scheduleWeekday),
         components: scheduleComponents,
         keepLast: Number(keepLast) || 5,
       });
@@ -427,24 +450,56 @@ export function BackupsPage() {
       >
         <div className="app-stack" style={{ gap: 14 }}>
           <div
-            className="grid"
-            style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+              gap: 16,
+              alignItems: "start",
+            }}
           >
-            <Field
-              label="Horario"
-              required
-              hint={
-                describeCron(cron) === cron
-                  ? "Formato cron: minuto hora dia mes dia-semana. Ej: 0 6 * * *"
-                  : describeCron(cron)
-              }
-            >
-              <Input
-                value={cron}
-                onChange={(event) => setCron(event.target.value)}
-                className="text-mono"
-                placeholder="0 6 * * *"
-              />
+            <Field label="Frecuencia" required>
+              <select
+                className="select"
+                value={scheduleFreq}
+                onChange={(event) =>
+                  setScheduleFreq(event.target.value as ScheduleFreq)
+                }
+                aria-label="Frecuencia del backup"
+              >
+                <option value="daily">Todos los dias</option>
+                <option value="weekdays">Lunes a viernes</option>
+                <option value="weekly">Un dia de la semana</option>
+              </select>
+            </Field>
+            {scheduleFreq === "weekly" && (
+              <Field label="Dia">
+                <select
+                  className="select"
+                  value={scheduleWeekday}
+                  onChange={(event) => setScheduleWeekday(event.target.value)}
+                  aria-label="Dia de la semana"
+                >
+                  {WEEKDAY_OPTIONS.map((day) => (
+                    <option key={day.value} value={day.value}>
+                      {day.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            <Field label="Hora" required hint="Hora del servidor (UTC del bot).">
+              <select
+                className="select"
+                value={scheduleHour}
+                onChange={(event) => setScheduleHour(event.target.value)}
+                aria-label="Hora del backup"
+              >
+                {HOUR_OPTIONS.map((hour) => (
+                  <option key={hour.value} value={hour.value}>
+                    {hour.label}
+                  </option>
+                ))}
+              </select>
             </Field>
             <Field
               label="Conservar ultimas copias"
@@ -459,6 +514,14 @@ export function BackupsPage() {
               />
             </Field>
           </div>
+          <p className="text-body" style={{ margin: 0, fontSize: 13 }}>
+            Se ejecutara:{" "}
+            <strong style={{ color: "var(--text-primary)", fontWeight: 600 }}>
+              {describeCron(
+                buildCron(scheduleFreq, scheduleHour, scheduleWeekday),
+              )}
+            </strong>
+          </p>
           <Field label="Componentes">
             <ComponentToggles
               selected={scheduleComponents}
@@ -493,11 +556,6 @@ export function BackupsPage() {
                       {schedule.enabled ? "Activo" : "Apagado"}
                     </span>
                   </div>
-                  {describeCron(schedule.cron) !== schedule.cron && (
-                    <span className="text-mono" style={{ fontSize: 11, color: "var(--text-faint)" }}>
-                      {schedule.cron}
-                    </span>
-                  )}
                   <ComponentChips components={schedule.components} />
                   <div className="text-body" style={{ fontSize: 12, color: "var(--text-muted)" }}>
                     Conserva las ultimas {schedule.keepLast} · Ultima ejecucion:{" "}
