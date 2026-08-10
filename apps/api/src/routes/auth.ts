@@ -10,7 +10,7 @@ import { signSession } from "../auth/session.js";
 import { apiConfig } from "../env.js";
 import { discordApi } from "../services/discord.js";
 import { setDiscordAccessToken } from "../services/discordTokenStore.js";
-import { requireAuth } from "../plugins/auth.js";
+import { requireSession } from "../plugins/auth.js";
 import {
   getGuildAdminRoleIds,
   memberHasAnyRole,
@@ -161,7 +161,15 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       }));
 
     const isOwner = OWNER_DISCORD_USER_IDS.includes(me.id);
-    if (!isOwner && manageable.length === 0) {
+    const grants = await prisma.dashboardAccess.findMany({
+      where: { userId: me.id },
+    });
+    const grantedGuildIds = new Set(
+      grants
+        .filter((guild) => botGuildIds.size === 0 || botGuildIds.has(guild.guildId))
+        .map((guild) => guild.guildId),
+    );
+    if (!isOwner && grantedGuildIds.size === 0) {
       const roleAdminGuilds = await findRoleAdminGuilds(
         me.id,
         guilds,
@@ -170,7 +178,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (roleAdminGuilds.length === 0) {
         request.log.warn(
           { userId: me.id, username: me.username },
-          "Login denegado: no es dueno ni admin de ningun servidor",
+          "Login denegado: no es dueno ni tiene acceso concedido",
         );
         reply.clearCookie("oauth_state", { path: "/" });
         return reply.redirect(`${apiConfig.publicUrl}/login?error=denied`);
@@ -195,11 +203,33 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       },
     });
 
+    const botById = new Map(botGuilds.map((guild) => [guild.id, guild]));
+    let sessionGuilds: ManageableGuildDTO[];
+    if (isOwner) {
+      sessionGuilds = manageable;
+    } else {
+      sessionGuilds = grants
+        .filter((guild) => grantedGuildIds.has(guild.guildId))
+        .sort((a, b) => a.guildId.localeCompare(b.guildId))
+        .map((guild) => {
+          const botGuild = botById.get(guild.guildId);
+          return {
+            id: guild.guildId,
+            name: botGuild?.name ?? guild.guildId,
+            icon: botGuild?.icon ?? null,
+            botReady: botGuildIds.size > 0 && botGuildIds.has(guild.guildId),
+            botCanManage:
+              botGuildIds.size > 0 && botCanManage.has(guild.guildId),
+            accessLevel: guild.level,
+          };
+        });
+    }
+
     const token = await signSession({
       sub: me.id,
       username: me.username,
       avatar: me.avatar,
-      guilds: manageable,
+      guilds: sessionGuilds,
     });
 
     reply.clearCookie("oauth_state", { path: "/" });
@@ -215,7 +245,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
   app.get(
     "/me",
-    { preHandler: [requireAuth] },
+    { preHandler: [requireSession] },
     async (request) => request.session,
   );
 

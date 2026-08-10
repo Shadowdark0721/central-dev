@@ -19,6 +19,7 @@ import { retentionRoutes } from "./retention.js";
 import { backupRoutes } from "./backups.js";
 import { communityRoutes } from "./community.js";
 import { devRoutes } from "./dev.js";
+import { accessRoutes } from "./access.js";
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/health", async () => ({ status: "ok" }));
@@ -45,6 +46,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       await backupRoutes(instance);
       await communityRoutes(instance);
       await devRoutes(instance);
+      await accessRoutes(instance);
     },
     { prefix: "/api" },
   );

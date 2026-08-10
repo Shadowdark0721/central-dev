@@ -12,6 +12,7 @@ export interface ManageableGuildDTO {
   icon: string | null;
   botReady: boolean;
   botCanManage: boolean;
+  accessLevel?: "VIEW" | "FULL";
 }
 
 export interface SessionUserDTO {
@@ -19,6 +20,20 @@ export interface SessionUserDTO {
   username: string;
   avatar: string | null;
   guilds: ManageableGuildDTO[];
+}
+
+export type DashboardAccessLevelValue = "VIEW" | "FULL";
+
+export interface GuildAccessEntryDTO {
+  userId: string;
+  username: string | null;
+  avatar: string | null;
+  level: DashboardAccessLevelValue;
+  createdAt: string;
+}
+
+export interface GuildAccessListDTO {
+  items: GuildAccessEntryDTO[];
 }
 
 export interface ApplicationQuestionDTO {

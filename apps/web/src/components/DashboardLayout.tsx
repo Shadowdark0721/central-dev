@@ -65,6 +65,10 @@ const SYSTEM_NAV = [
   { to: "dev", label: "Dev", end: false, key: "dev" },
 ] as const;
 
+const CONTROL_NAV = [
+  { to: "acceso", label: "Acceso", end: false, key: "acceso" },
+] as const;
+
 export function DashboardLayout({ user }: { user: SessionUserDTO }) {
   const { guildId } = useParams<{ guildId: string }>();
   const [theme, setTheme] = useState<"dark" | "light">(initialTheme);
@@ -133,7 +137,12 @@ export function DashboardLayout({ user }: { user: SessionUserDTO }) {
           <NavSection label="Comunidad" items={COMMUNITY_NAV} />
           <NavSection label="Economia" items={ECONOMY_NAV} />
           <NavSection label="Retencion" items={RETENTION_NAV} />
-          {isOwner && <NavSection label="Sistema" items={SYSTEM_NAV} />}
+          {isOwner && (
+            <>
+              <NavSection label="Control" items={CONTROL_NAV} />
+              <NavSection label="Sistema" items={SYSTEM_NAV} />
+            </>
+          )}
         </nav>
 
         <div className="discord-user-panel">

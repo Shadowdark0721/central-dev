@@ -307,6 +307,23 @@ model DashboardUser {
   createdAt   DateTime  @default(now())
 }
 
+enum DashboardAccessLevel {
+  VIEW
+  FULL
+}
+
+model DashboardAccess {
+  id        String               @id @default(cuid())
+  guildId   String
+  userId    String
+  level     DashboardAccessLevel @default(VIEW)
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+
+  @@unique([guildId, userId])
+  @@index([guildId])
+}
+
 model AuditLog {
   id         String   @id @default(cuid())
   guildId    String?

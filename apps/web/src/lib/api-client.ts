@@ -686,6 +686,18 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
   if (backupItem && method === "DELETE") {
     return {};
   }
+  const accessList = path.match(/^\/api\/guilds\/[^/]+\/access$/);
+  if (accessList && method === "GET") {
+    return {
+      items: [
+        { userId: "111111111111111111", username: "Alice", avatar: null, level: "VIEW", createdAt: new Date().toISOString() },
+        { userId: "222222222222222222", username: "Bob", avatar: null, level: "FULL", createdAt: new Date().toISOString() },
+      ],
+    };
+  }
+  if ((accessList && method === "PUT") || path.match(/^\/api\/guilds\/[^/]+\/access\/[^/]+$/)) {
+    return { ok: true };
+  }
   if (path.match(/^\/api\/guilds\/[^/]+\/backups$/)) {
     if (method === "POST") {
       return { ok: true, backupId: "b-new" };

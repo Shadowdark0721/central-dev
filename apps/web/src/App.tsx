@@ -31,6 +31,7 @@ import { PollsPage } from "./pages/PollsPage";
 import { AppealsPage } from "./pages/AppealsPage";
 import { VoiceCountersPage } from "./pages/VoiceCountersPage";
 import { DevPage } from "./pages/DevPage";
+import { AccessPage } from "./pages/AccessPage";
 
 const PREVIEW_USER: SessionUserDTO = {
   sub: "000000000000000000",
@@ -125,6 +126,7 @@ export default function App() {
           <Route path="apelaciones" element={<AppealsPage />} />
           <Route path="contadores" element={<VoiceCountersPage />} />
           <Route path="dev" element={<DevPage />} />
+          <Route path="acceso" element={<AccessPage />} />
         </Route>
       </Routes>
     </ToastProvider>

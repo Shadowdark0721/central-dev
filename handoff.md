@@ -1,28 +1,36 @@
 # Handoff
 
 ## Objetivo
-Bug de OAuth: al abrir el link publico de un ticket (`/t/<ticketId>`) sin sesion, tras autenticarse con Discord el usuario caia al dashboard en vez de volver al ticket.
+Categoria del dashboard visible SOLO para el dueno donde se gestiona el acceso de otros usuarios: por servidor (guild), con 2 niveles — Ver (VIEW, solo lectura) y Usar (FULL, lectura + escritura). El backend bloquea cualquier POST/PUT/DELETE para usuarios VIEW.
 
 ## Que se hizo
-- Fase 1 (fix "Rol a llamar", previo): helpers `ticketRoleOverwrite`/`ensureTicketRoleOverwrite` en `channelPermissions.ts`; aplicados en `TicketService.open` y `SetupService.applyPermissions`. Commit `f5c1d49`.
-- Fase 2 (fix "aplicar permisos", previo): `SetupService.applyPermissions` fetchea openers como miembros antes del loop y aplica por canal en try/catch. Commit `0175a61`.
-- Fase 3 (este mensaje, fix redirect OAuth): en `apps/web/src/lib/api-client.ts`, el manejo de 401 redirige a `/login?next=<pathname+search>` (antes `/login` a secas, perdiendo el destino). En `apps/web/src/pages/LoginPage.tsx`, el boton "Iniciar sesion con Discord" enlaza a `/api/auth/discord?next=<next de la query>` (antes sin `next`). El backend ya soportaba `?next=` (`parseNext` + cookie `oauth_state` + redirect en el callback); con esto el flujo completo queda: ticket -> login -> Discord -> callback -> ticket.
+- Fase previa (ya commit + push): fix OAuth redirect, commit `73f4f26`.
+- Fase actual (acceso al dashboard):
+  - `packages/db/prisma/schema.prisma` y `schema.postgres.prisma`: modelo `DashboardAccess` (+ enum `DashboardAccessLevel { VIEW FULL }`) con `@@unique([guildId, userId])` e `@@index([guildId])`.
+  - `packages/shared/src/types.ts`: `accessLevel?` en `ManageableGuildDTO`, y DTOs `DashboardAccessLevelValue`, `GuildAccessEntryDTO`, `GuildAccessListDTO`.
+  - `apps/api/src/plugins/auth.ts`: nuevo guard `requireSession` (solo sesion, para `/me`); `requireAuth` queda owner-only; `requireGuildAdmin` ahora permite owner (siempre) o usuario con `DashboardAccess` en esa guild (VIEW: solo GET/HEAD/OPTIONS; FULL: todo). Se removio el chequeo de `apiConfig.adminRoleIds`.
+  - `apps/api/src/routes/auth.ts`: el gate de login permite owner o quien tenga grants; la sesion lista como `guilds` los manageable (owner) o los guilds concedidos con su `accessLevel` (no-owner); upsert de `dashboardUser` igual. `/me` paso de `requireAuth` a `requireSession`.
+  - `apps/api/src/routes/access.ts` (nuevo, registrado en `routes/index.ts`): GET/PUT `guilds/:guildId/access` y DELETE `guilds/:guildId/access/:userId`, todos owner-only (`requireAuth`). PUT hace upsert por `{ userId, level }`.
+  - `apps/web/src/pages/AccessPage.tsx` (nuevo): lista de accesos, agregar por ID de Discord + nivel, cambiar nivel y quitar acceso. Con preview mock en `lib/api-client.ts`.
+  - `apps/web/src/components/DashboardLayout.tsx`: nueva NavSection "Control" con item "Acceso", renderizada solo cuando `isOwner`.
+  - `apps/web/src/App.tsx`: ruta `acceso` dentro de `/:guildId`.
 
 ## Estado actual
-- Working tree: `apps/web/src/lib/api-client.ts` y `apps/web/src/pages/LoginPage.tsx` modificados, mas `handoff.md`/`memory.md`.
-- `pnpm --filter @central-dev/web build` OK (tsc + vite).
-- Sin lints en los archivos tocados.
-- Todavia SIN commit ni push de la fase 3 (git-phase-commits: se hace al llegar el siguiente mensaje).
-- Render: corre la fase 2 (`0175a61`).
+- `pnpm exec tsc` OK en api y web; `packages/shared` recompilado (exporta DTOs nuevos); `prisma generate` + `db:push` OK (SQLite dev sync).
+- Working tree con la fase actual SIN commit ni push (git-phase-commits: al llegar el proximo mensaje).
+- Render corre hasta `73f4f26`.
 
 ## No probado
-- En vivo en prod: abrir `/t/<ticketId>` sin sesion, loguearse y confirmar que vuelve al ticket.
-- Flujo de dashboard protegido (p.ej. `g/:guildId` con sesion vencida): con el fix del 401 ahora tambien redirige a `/login?next=...` y al terminar vuelve a la URL original.
+- En vivo: login de un usuario VIEW/FULL concedido (OAuth, sesion con guilds y accessLevel).
+- Bloqueo real de escritura para VIEW en certifica una sola ruta mutante (p.ej. `PUT config`) y ver el 403.
+- Confirmar que exports (`community.ts`, `requireGuildAdmin`) siguen funcionando para owner.
 
 ## Archivos en vuelo
-- `apps/web/src/lib/api-client.ts`
-- `apps/web/src/pages/LoginPage.tsx`
+- `apps/api/src/plugins/auth.ts`, `apps/api/src/routes/auth.ts`, `apps/api/src/routes/access.ts`, `apps/api/src/routes/index.ts`
+- `packages/shared/src/types.ts` (+ dist), `packages/db/prisma/schema.prisma`, `schema.postgres.prisma`, `dev.db`
+- `apps/web/src/pages/AccessPage.tsx`, `apps/web/src/App.tsx`, `apps/web/src/components/DashboardLayout.tsx`, `apps/web/src/lib/api-client.ts`
 - `memory.md`, `handoff.md`
 
 ## Siguiente paso
-- Al llegar el proximo mensaje: commit + push de la fase 3 (mensaje corto y con humor, sin emojis) y verificar el deploy en Render (health + redireccion real).
+- Probar el flujo completo en dev (login como owner, conceder VIEW/FULL, login del usuario concedido, verificar 403 en mutaciones).
+- Objetivo 2 opcional: aviso de "solo lectura" en la UI para usuarios VIEW (los POST devuelven error claro del backend).
