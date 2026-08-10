@@ -340,6 +340,38 @@
   color: var(--text-faint);
 }
 
+.select {
+  color-scheme: dark;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 16px) calc(50% - 2px),
+    calc(100% - 11px) calc(50% - 2px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 30px;
+  cursor: pointer;
+}
+
+.select option {
+  color: var(--text-primary);
+  background: #1a1919;
+}
+
+.select option[disabled] {
+  color: var(--text-faint);
+}
+
+:root[data-theme="light"] .select {
+  color-scheme: light;
+}
+
+:root[data-theme="light"] .select option {
+  background: #ffffff;
+}
+
 .input:hover,
 .textarea:hover,
 .select:hover {

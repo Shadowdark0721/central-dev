@@ -87,6 +87,7 @@
 }
 
 :root[data-theme="light"] {
+  color-scheme: light;
   --bg-base: #f4f4f5;
   --bg-elev-1: rgba(17, 24, 39, 0.05);
   --bg-elev-2: rgba(17, 24, 39, 0.09);
