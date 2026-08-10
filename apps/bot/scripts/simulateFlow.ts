@@ -2449,10 +2449,10 @@ async function secBienvenida() {
     JSON.stringify((welcomePayload?.files ?? []).map((f: any) => f.name)),
   );
   check(
-    "content con placeholders resueltos",
-    String(welcomePayload?.content ?? "").includes("@nuevo_miembro") === false &&
-      String(welcomePayload?.content ?? "").includes("<@") &&
-      String(welcomePayload?.content ?? "").includes("Sim Guild"),
+    "CARD no manda texto plano del mensaje",
+    welcomePayload?.content === undefined ||
+      welcomePayload?.content === null ||
+      String(welcomePayload?.content ?? "").trim() === "",
     String(welcomePayload?.content),
   );
   await prisma.guild.update({

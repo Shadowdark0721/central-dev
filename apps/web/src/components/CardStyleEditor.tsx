@@ -145,7 +145,9 @@ export function CardStyleEditor({
 
       <div className="app-stack" style={{ gap: 8 }}>
         <div className="app-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-          <span className="text-body" style={{ fontWeight: 600 }}>Preview CSS</span>
+          <span className="text-body" style={{ fontWeight: 600 }}>
+            Preview aproximado (CSS, no es el PNG real)
+          </span>
           <Button
             size="sm"
             variant="ghost"

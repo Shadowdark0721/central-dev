@@ -1,20 +1,29 @@
 # Handoff
 
 ## Objetivo
-1) Verificar deploys Render. 2) Reescribir regla `git-commit-naming.mdc` (sin asumir exito; humor tipo racha de intentos).
+Tarjeta CARD de bienvenida salia negra solo con avatar; el panel CSS mentia; Discord mandaba texto plano aparte.
 
 ## Que se hizo
-- Render `srv-d9qj8a142hec73eeg64g`: ultimos 8 deploys OK (live/deactivated). Ninguno failed. Live actual = `ea7d44e`.
-- Reescrita `C:\Users\Usuario\.cursor\rules\git-commit-naming.mdc`: prohibido declarar victoria sin confirmacion del usuario; ejemplos tipo `Ok might now?` / `Nope not yet` / `ok I ACTUALLY TESTED THIS TIME`.
+- Root cause: `CardRenderer` hacia `clip()` del avatar y `restore()` SIN `save()` → el clip circular se quedaba y el texto (fuera del circulo) no se veia.
+- `MessageStyleBuilder` estilo CARD ya no adjunta `welcomeServerMessage` como content (solo PNG).
+- `sendPreview`: si hay files/embeds y no content, solo manda `[PRUEBA]`.
+- Fuentes: `loadSystemFonts` + registro Arial/DejaVu para Linux/Windows.
+- Label del editor: "Preview aproximado (CSS, no es el PNG real)".
+- Sim bienvenidas 13/13; PNG local de prueba mostro WELCOME + @user.
 
 ## Estado actual
-- Deploys sanos. Regla global actualizada (fuera del repo; no va en git del monorepo).
-- El commit `ea7d44e` sigue con mensaje de "ya no celebra" — malo segun la regla nueva; no se reescribe historia.
+- Fix en working tree, pendiente commit+push.
+
+## No probado
+- Enviar prueba real en Discord prod tras deploy (usuario debe confirmar).
 
 ## Archivos en vuelo
-- Regla global `git-commit-naming.mdc` (Cursor rules, no el repo).
-- `scripts/replace-selects.mjs` untracked ajeno.
+- `apps/bot/src/modules/welcome/CardRenderer.ts`
+- `apps/bot/src/modules/welcome/MessageStyleBuilder.ts`
+- `apps/bot/src/messages.ts`
+- `apps/bot/scripts/simulateFlow.ts`
+- `apps/web/src/components/CardStyleEditor.tsx`
 
 ## Siguiente paso
-- Usuario prueba Enviar prueba tras deploy live y confirma si manda a Discord o que error sale.
-- Proximos commits: sospecha/intento, nunca victoria inventada.
+- Commit+push con mensaje de intento (sin declarar victoria).
+- Usuario reintenta Enviar prueba y confirma si la PNG trae WELCOME/@user y si ya no va el texto plano largo.

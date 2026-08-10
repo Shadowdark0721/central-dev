@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import {
   createCanvas,
   type SKRSContext2D,
@@ -14,18 +15,66 @@ export interface CardRenderContext {
   subtitle: string;
 }
 
-const FONT_FAMILY: Record<CardFont, string[]> = {
-  POPPINS: ["Poppins", "Segoe UI", "sans-serif"],
-  MONTSERRAT: ["Montserrat", "Segoe UI", "sans-serif"],
-  SPACE_GROTESK: ["Space Grotesk", "Segoe UI", "sans-serif"],
-  IMPACT: ["Impact", "Arial Black", "Segoe UI", "sans-serif"],
-};
+const FONT_FILES: Array<{ path: string; family: string }> = [
+  { path: "C:/Windows/Fonts/arialbd.ttf", family: "CardSans" },
+  { path: "C:/Windows/Fonts/arial.ttf", family: "CardSans" },
+  { path: "C:/Windows/Fonts/impact.ttf", family: "CardImpact" },
+  {
+    path: "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    family: "CardSans",
+  },
+  {
+    path: "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    family: "CardSans",
+  },
+  {
+    path: "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    family: "CardSans",
+  },
+];
+
+let fontsReady = false;
+
+function ensureFonts(): void {
+  if (fontsReady) return;
+  fontsReady = true;
+  try {
+    GlobalFonts.loadSystemFonts();
+  } catch {
+  }
+  for (const file of FONT_FILES) {
+    try {
+      if (!existsSync(file.path)) continue;
+      if (GlobalFonts.has(file.family)) continue;
+      GlobalFonts.registerFromPath(file.path, file.family);
+    } catch {
+    }
+  }
+}
 
 function resolveFamily(font: CardFont): string {
-  const candidates = FONT_FAMILY[font];
+  ensureFonts();
+  if (font === "IMPACT" && GlobalFonts.has("CardImpact")) {
+    return "CardImpact";
+  }
+  if (GlobalFonts.has("CardSans")) {
+    return "CardSans";
+  }
+  const preferred: Record<CardFont, string[]> = {
+    POPPINS: ["Poppins", "Segoe UI", "Arial", "DejaVu Sans", "sans-serif"],
+    MONTSERRAT: ["Montserrat", "Segoe UI", "Arial", "DejaVu Sans", "sans-serif"],
+    SPACE_GROTESK: [
+      "Space Grotesk",
+      "Segoe UI",
+      "Arial",
+      "DejaVu Sans",
+      "sans-serif",
+    ],
+    IMPACT: ["Impact", "Arial Black", "Arial", "DejaVu Sans", "sans-serif"],
+  };
   try {
-    const available = GlobalFonts.families.map((f) => f.family);
-    const found = candidates.find((name) => available.includes(name));
+    const available = new Set(GlobalFonts.families.map((entry) => entry.family));
+    const found = preferred[font].find((name) => available.has(name));
     return found ?? "sans-serif";
   } catch {
     return "sans-serif";
@@ -61,6 +110,7 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
 
 export class CardRenderer {
   async render(style: CardStyleDTO, ctx: CardRenderContext): Promise<Buffer> {
+    ensureFonts();
     const width = style.width;
     const height = style.height;
     const canvas = createCanvas(width, height);
@@ -84,83 +134,106 @@ export class CardRenderer {
     )})`;
     g.fillRect(0, 0, width, height);
 
-    const textRgb = hexToRgb(style.textColor);
-    const textColor = `rgb(${textRgb.r}, ${textRgb.g}, ${textRgb.b})`;
-    g.textAlign = "center";
-    g.fillStyle = textColor;
-
     const family = resolveFamily(style.font);
-    const centerY = height / 2;
-    const avatarSize = style.avatarSize;
-    const gap = 16;
+    const titleSize = Math.max(22, Math.round(width / 13));
+    const usernameSize = Math.max(15, Math.round(width / 30));
+    const subtitleSize = Math.max(13, Math.round(width / 34));
+    const gap = 10;
+    const avatarSize = style.showAvatar ? Math.max(0, style.avatarSize) : 0;
 
-    let cursor = centerY - (avatarSize + gap) / 2;
+    let stackHeight = 0;
+    if (avatarSize > 0) stackHeight += avatarSize;
+    if (ctx.title) {
+      if (stackHeight > 0) stackHeight += gap;
+      stackHeight += titleSize;
+    }
+    if (style.showUsernameLine) {
+      if (stackHeight > 0) stackHeight += gap;
+      stackHeight += usernameSize;
+    }
+    if (ctx.subtitle) {
+      if (stackHeight > 0) stackHeight += gap;
+      stackHeight += subtitleSize;
+    }
 
-    if (style.showAvatar && avatarSize > 0) {
+    let cursor = Math.max(24, (height - stackHeight) / 2);
+    const centerX = width / 2;
+    const maxTextWidth = Math.max(0, width - 48);
+
+    if (avatarSize > 0) {
       const radius = avatarSize / 2;
-      const avatarX = width / 2;
       const avatarY = cursor + radius;
       const borderRgb = hexToRgb(style.avatarBorderColor);
       g.beginPath();
-      g.arc(avatarX, avatarY, radius, 0, Math.PI * 2);
+      g.arc(centerX, avatarY, radius, 0, Math.PI * 2);
       g.fillStyle = `rgb(${borderRgb.r}, ${borderRgb.g}, ${borderRgb.b})`;
       g.fill();
+
       const inner = Math.max(0, radius - Math.max(0, style.avatarBorderWidth));
+      g.save();
       g.beginPath();
-      g.arc(avatarX, avatarY, inner, 0, Math.PI * 2);
+      g.arc(centerX, avatarY, inner, 0, Math.PI * 2);
       g.clip();
       const avatarImg = ctx.avatarUrl
         ? await loadImage(ctx.avatarUrl).catch(() => null)
         : null;
       if (avatarImg) {
-        coverDraw(g, avatarImg, avatarX - inner, avatarY - inner, inner * 2, inner * 2);
+        coverDraw(
+          g,
+          avatarImg,
+          centerX - inner,
+          avatarY - inner,
+          inner * 2,
+          inner * 2,
+        );
       } else {
         const placeholder = g.createLinearGradient(
-          avatarX - inner,
+          centerX - inner,
           avatarY - inner,
-          avatarX + inner,
+          centerX + inner,
           avatarY + inner,
         );
         placeholder.addColorStop(0, "#5865F2");
         placeholder.addColorStop(1, "#eb459e");
         g.fillStyle = placeholder;
-        g.fillRect(avatarX - inner, avatarY - inner, inner * 2, inner * 2);
+        g.fillRect(centerX - inner, avatarY - inner, inner * 2, inner * 2);
         g.fillStyle = "rgba(255,255,255,0.9)";
-        g.font = `800 ${Math.max(16, Math.round(inner))}px sans-serif`;
+        g.font = `800 ${Math.max(16, Math.round(inner))}px ${family}`;
         g.textAlign = "center";
         g.textBaseline = "middle";
-        g.fillText(ctx.username.charAt(0).toUpperCase(), avatarX, avatarY + 1);
+        g.fillText(
+          (ctx.username || "?").charAt(0).toUpperCase(),
+          centerX,
+          avatarY + 1,
+        );
       }
       g.restore();
       cursor += avatarSize + gap;
     }
 
+    const textRgb = hexToRgb(style.textColor);
+    const textColor = `rgb(${textRgb.r}, ${textRgb.g}, ${textRgb.b})`;
+    g.textAlign = "center";
     g.textBaseline = "top";
-    const titleSize = Math.max(22, Math.round(width / 13));
+    g.fillStyle = textColor;
+
+    const title = (ctx.title || "").trim() || "Bienvenido";
     g.font = `900 ${titleSize}px ${family}`;
-    g.fillText(
-      ctx.title || "Bienvenido",
-      width / 2,
-      cursor,
-      Math.max(0, width - 48),
-    );
-    cursor += titleSize;
+    g.fillText(title, centerX, cursor, maxTextWidth);
+    cursor += titleSize + gap;
 
     if (style.showUsernameLine) {
-      cursor += Math.round(titleSize * 0.35);
-      const usernameSize = Math.max(15, Math.round(width / 30));
       g.globalAlpha = 0.9;
       g.font = `600 ${usernameSize}px ${family}`;
-      g.fillText(`@${ctx.username}`.trim(), width / 2, cursor, Math.max(0, width - 48));
+      g.fillText(`@${ctx.username || "usuario"}`, centerX, cursor, maxTextWidth);
       g.globalAlpha = 1;
-      cursor += usernameSize + Math.round(usernameSize * 0.5);
+      cursor += usernameSize + gap;
     }
 
-    if (ctx.subtitle) {
-      const subtitleSize = Math.max(13, Math.round(width / 34));
+    if (ctx.subtitle?.trim()) {
       g.globalAlpha = 0.75;
       g.font = `500 ${subtitleSize}px ${family}`;
-      g.fillText(ctx.subtitle, width / 2, cursor, Math.max(0, width - 64));
+      g.fillText(ctx.subtitle.trim(), centerX, cursor, Math.max(0, width - 64));
       g.globalAlpha = 1;
     }
 
@@ -173,7 +246,7 @@ export class CardRenderer {
   ): Promise<Buffer | null> {
     try {
       return await this.render(style, ctx);
-    } catch (err) {
+    } catch {
       return null;
     }
   }

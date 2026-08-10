@@ -85,13 +85,13 @@ export class MessageStyleBuilder {
         const attachment = new AttachmentBuilder(png, {
           name: "cartel.png",
         });
-        return { content, embeds: [], files: [attachment] };
+        return { embeds: [], files: [attachment] };
       }
       const embed = new EmbedBuilder()
         .setColor(hexToInt(config.embed.color || "#5865F2"))
         .setTitle(render(config.card.title) || "Bienvenido")
         .setDescription(render(config.card.subtitle) || render(config.content));
-      return { content, embeds: [embed], files: [] };
+      return { embeds: [embed], files: [] };
     }
 
     const { embed } = config;

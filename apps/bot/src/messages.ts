@@ -138,9 +138,17 @@ export async function sendPreview(
     avatarUrl,
   });
 
-  const prefix = "[PRUEBA] ";
-  const content = built.content ? `${prefix}${built.content}` : `${prefix}Ver este mensaje en el canal configurado`;
-  await channel.send({ content, embeds: built.embeds, files: built.files });
+  const prefix = "[PRUEBA]";
+  const content = built.content
+    ? `${prefix} ${built.content}`
+    : built.files.length > 0 || built.embeds.length > 0
+      ? prefix
+      : `${prefix} Ver este mensaje en el canal configurado`;
+  await channel.send({
+    content,
+    embeds: built.embeds,
+    files: built.files,
+  });
 
   return { ok: true };
 }
