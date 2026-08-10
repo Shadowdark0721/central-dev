@@ -1,20 +1,20 @@
 # Handoff
 
 ## Objetivo
-Fix del falso "Prueba enviada" en Bienvenidas (panel OK, Discord vacio).
+1) Verificar deploys Render. 2) Reescribir regla `git-commit-naming.mdc` (sin asumir exito; humor tipo racha de intentos).
 
 ## Que se hizo
-- API 400 si `!ok`; panel chequea `result.ok`; preview no exige canal en DB; mock `?preview` deja de fingir exito.
+- Render `srv-d9qj8a142hec73eeg64g`: ultimos 8 deploys OK (live/deactivated). Ninguno failed. Live actual = `ea7d44e`.
+- Reescrita `C:\Users\Usuario\.cursor\rules\git-commit-naming.mdc`: prohibido declarar victoria sin confirmacion del usuario; ejemplos tipo `Ok might now?` / `Nope not yet` / `ok I ACTUALLY TESTED THIS TIME`.
 
 ## Estado actual
-- Commit+push pendiente en este turno (usuario pregunto si ya se pusheo).
+- Deploys sanos. Regla global actualizada (fuera del repo; no va en git del monorepo).
+- El commit `ea7d44e` sigue con mensaje de "ya no celebra" — malo segun la regla nueva; no se reescribe historia.
 
 ## Archivos en vuelo
-- `apps/bot/src/messages.ts`
-- `apps/api/src/routes/messagePreview.ts`
-- `apps/web/src/components/MessageTestPanel.tsx`
-- `apps/web/src/lib/api-client.ts`
-- `handoff.md`, `memory.md`
+- Regla global `git-commit-naming.mdc` (Cursor rules, no el repo).
+- `scripts/replace-selects.mjs` untracked ajeno.
 
 ## Siguiente paso
-- Tras push: esperar deploy Render y reintentar Enviar prueba (sin `?preview`, Guardar, buscar `[PRUEBA]`).
+- Usuario prueba Enviar prueba tras deploy live y confirma si manda a Discord o que error sale.
+- Proximos commits: sospecha/intento, nunca victoria inventada.

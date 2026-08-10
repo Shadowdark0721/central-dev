@@ -14,7 +14,7 @@ Lee TODOS los `.mdc` de esas carpetas al iniciar una sesion o bloque de trabajo.
 - `no-comments-no-emoji.mdc` — PROHIBIDO comentarios en codigo (`//`, `/* */`, `<!-- -->`, `#` en scripts) y PROHIBIDO emojis en codigo, UI, commits y respuestas del agente.
 - `pnpm-only.mdc` — NUNCA npm ni yarn. Solo pnpm. Hardening tipo fendo: `ignore-scripts`, `save-exact`, `minimum-release-age=1440`, `minimum-release-age-strict`, `block-exotic-subdeps`, `trust-policy=no-downgrade`, `engine-strict` (global + `.npmrc`). Arrancar con `pnpm exec`. El CLI `fendo` de midudev aun no esta publicado.
 - `git-phase-commits.mdc` — commits por fase, push a `main`. Al recibir el siguiente mensaje del usuario: primero commit+push de la fase anterior, despues aplicar lo nuevo. Sin force-push.
-- `git-commit-naming.mdc` — commits con humor, cortos, sin emojis, sin frases corporativas.
+- `git-commit-naming.mdc` — commits con humor de intentos (`Ok might now?` / `Nope not yet`); PROHIBIDO declarar que ya funciona si el usuario no lo confirmo.
 - `project-memory.mdc` — `memory.md` en la raiz guarda decisiones estables (stack, IDs, convenciones). Leer al inicio; actualizar solo con cambios estables. Sin secretos.
 - `session-handoff.mdc` — `handoff.md` en la raiz se REESCRIBE COMPLETO al cerrar cada tarea (objetivo, estado, archivos en vuelo, intentos fallidos, siguiente paso).
 - `mcp-health-alert.mdc` — OBLIGATORIO llamar `GetMcpTools` sin filtros como primer paso de cada sesion. Si algun MCP esta `error`/`needsAuth`, ALERTAR al usuario de inmediato en la primera linea. Nunca silenciar.
