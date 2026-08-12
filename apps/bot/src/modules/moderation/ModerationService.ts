@@ -313,7 +313,7 @@ export class ModerationService {
     actor: GuildMember,
     targetId: string,
     reason: string,
-  ): Promise<{ ok: boolean; message: string }> {
+  ): Promise<{ ok: boolean; message: string; warnId?: string; warnCount?: number }> {
     const validation = await this.validateTarget(guild, targetId);
     if (!validation.ok || !validation.target) {
       return { ok: false, message: validation.message ?? "No se pudo advertir." };
@@ -338,6 +338,13 @@ export class ModerationService {
         reason: cleanReason,
       },
     });
+    const warnCount = await prisma.warn.count({
+      where: {
+        guildId: guild.id,
+        userId: validation.target.id,
+        revokedAt: null,
+      },
+    });
     await this.maybeDm(
       guild,
       validation.target,
@@ -349,7 +356,36 @@ export class ModerationService {
     return {
       ok: true,
       message: `<@${validation.target.id}> fue advertido (id ${warn.id}).`,
+      warnId: warn.id,
+      warnCount,
     };
+  }
+
+  buildWarnEmbed(opts: {
+    guildName: string;
+    targetId: string;
+    actorId: string;
+    reason: string;
+    warnId: string;
+    warnCount: number;
+  }): EmbedBuilder {
+    return new EmbedBuilder()
+      .setColor(EMBED_COLOR)
+      .setTitle("Advertencia aplicada")
+      .setDescription(
+        `<@${opts.targetId}> recibio una advertencia en **${opts.guildName}**.`,
+      )
+      .addFields(
+        { name: "Sancionado", value: `<@${opts.targetId}>`, inline: true },
+        { name: "Moderador", value: `<@${opts.actorId}>`, inline: true },
+        { name: "Razon", value: opts.reason || "(sin razon)" },
+        {
+          name: "Advertencias totales",
+          value: `${opts.warnCount}`,
+          inline: true,
+        },
+        { name: "ID de sancion", value: opts.warnId, inline: true },
+      );
   }
 
   private async checkAutoActions(
@@ -528,9 +564,15 @@ export class ModerationService {
       return;
     }
     const reason = interaction.fields.getTextInputValue("mod-reason-text");
-    await interaction.deferReply({ flags: "Ephemeral" });
+    const isWarn = action === "warn";
+    await interaction.deferReply(isWarn ? undefined : { flags: "Ephemeral" });
     const guild = interaction.guild!;
-    let result: { ok: boolean; message: string };
+    let result: {
+      ok: boolean;
+      message: string;
+      warnId?: string;
+      warnCount?: number;
+    };
     if (action === "ban") {
       result = await this.ban(guild, member, targetId, reason);
     } else if (action === "kick") {
@@ -546,7 +588,22 @@ export class ModerationService {
     } else {
       result = await this.warn(guild, member, targetId, reason);
     }
-    await interaction.editReply({ content: result.message });
+    if (isWarn && result.ok) {
+      await interaction.editReply({
+        embeds: [
+          this.buildWarnEmbed({
+            guildName: guild.name,
+            targetId,
+            actorId: member.id,
+            reason,
+            warnId: result.warnId ?? "",
+            warnCount: result.warnCount ?? 0,
+          }),
+        ],
+      });
+    } else {
+      await interaction.editReply({ content: result.message });
+    }
   }
 
   buildActionMenu(

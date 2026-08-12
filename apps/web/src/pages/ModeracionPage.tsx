@@ -358,8 +358,8 @@ function WarningsTab({ guildId }: { guildId: string }) {
                 <div className="app-row" style={{ gap: 12, minWidth: 0, flex: 1 }}>
                   <DiscordUser
                     userId={warn.userId}
-                    name={null}
-                    avatarUrl={null}
+                    name={warn.user?.username}
+                    avatarHash={warn.user?.avatar}
                     size="md"
                     monoId={false}
                   />
@@ -367,11 +367,28 @@ function WarningsTab({ guildId }: { guildId: string }) {
                     <p className="card-title" style={{ fontSize: 14 }}>
                       {warn.reason}
                     </p>
-                    <p className="text-body" style={{ color: "var(--text-faint)", fontSize: 12 }}>
-                      Por <span className="text-mono">{warn.moderatorId}</span>
-                      {" · "}
-                      {new Date(warn.createdAt).toLocaleString("es")}
-                    </p>
+                    <div
+                      className="text-body"
+                      style={{
+                        color: "var(--text-faint)",
+                        fontSize: 12,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span>Por</span>
+                      <DiscordUser
+                        userId={warn.moderatorId}
+                        name={warn.moderator?.username}
+                        avatarHash={warn.moderator?.avatar}
+                        size="sm"
+                        monoId={false}
+                      />
+                      <span>{"·"}</span>
+                      <span>{new Date(warn.createdAt).toLocaleString("es")}</span>
+                    </div>
                   </div>
                 </div>
                 {warn.revokedAt ? (

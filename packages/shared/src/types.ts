@@ -151,6 +151,11 @@ export interface SuggestionListDTO {
   total: number;
 }
 
+export interface WarnUserDTO {
+  username: string | null;
+  avatar: string | null;
+}
+
 export interface WarnDTO {
   id: string;
   guildId: string;
@@ -160,6 +165,8 @@ export interface WarnDTO {
   revokedAt: string | null;
   revokedById: string | null;
   createdAt: string;
+  user?: WarnUserDTO | null;
+  moderator?: WarnUserDTO | null;
 }
 
 export interface WarnListDTO {

@@ -46,8 +46,9 @@ async function runAction(
   }
   const target = interaction.options.getUser("usuario", true);
   const reason = interaction.options.getString("razon") ?? "";
-  await interaction.deferReply({ flags: "Ephemeral" });
-  let result: { ok: boolean; message: string };
+  const isWarn = action === "warn";
+  await interaction.deferReply(isWarn ? undefined : { flags: "Ephemeral" });
+  let result: { ok: boolean; message: string; warnId?: string; warnCount?: number };
   if (action === "ban") {
     const days = interaction.options.getInteger("dias") ?? 0;
     result = await moderationService.ban(
@@ -81,7 +82,22 @@ async function runAction(
       reason,
     );
   }
-  await interaction.editReply({ content: result.message });
+  if (isWarn && result.ok) {
+    await interaction.editReply({
+      embeds: [
+        moderationService.buildWarnEmbed({
+          guildName: interaction.guild!.name,
+          targetId: target.id,
+          actorId: member.id,
+          reason,
+          warnId: result.warnId ?? "",
+          warnCount: result.warnCount ?? 0,
+        }),
+      ],
+    });
+  } else {
+    await interaction.editReply({ content: result.message });
+  }
 }
 
 async function runWarnings(

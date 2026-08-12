@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { prisma } from "@central-dev/db";
-import type { WarnDTO, WarnListDTO } from "@central-dev/shared";
+import type { WarnDTO, WarnListDTO, WarnUserDTO } from "@central-dev/shared";
 import { requireGuildAdmin } from "../plugins/auth.js";
 
 function toWarnDTO(warn: {
@@ -13,6 +13,46 @@ function toWarnDTO(warn: {
     createdAt: warn.createdAt.toISOString(),
     revokedAt: warn.revokedAt?.toISOString() ?? null,
   } as unknown as WarnDTO;
+}
+
+async function getBotGuild(guildId: string) {
+  const { getClient } = await import("@central-dev/bot/clientStore");
+  const client = getClient();
+  const guild = await client.guilds.fetch(guildId);
+  return { client, guild };
+}
+
+async function resolveWarnProfiles(
+  guildId: string,
+  userIds: string[],
+): Promise<Map<string, WarnUserDTO>> {
+  const profiles = new Map<string, WarnUserDTO>();
+  const unique = [...new Set(userIds.filter(Boolean))];
+  if (unique.length === 0) return profiles;
+
+  let client: Awaited<ReturnType<typeof getBotGuild>>["client"] | null = null;
+  try {
+    const bot = await getBotGuild(guildId);
+    client = bot.client;
+  } catch {
+    void 0;
+  }
+  if (client) {
+    await Promise.all(
+      unique.map(async (userId) => {
+        try {
+          const user = await client!.users.fetch(userId);
+          profiles.set(userId, {
+            username: user.globalName ?? user.username,
+            avatar: user.avatar,
+          });
+        } catch {
+          void 0;
+        }
+      }),
+    );
+  }
+  return profiles;
 }
 
 export async function moderationRoutes(app: FastifyInstance): Promise<void> {
@@ -34,8 +74,16 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
         }),
         prisma.warn.count({ where }),
       ]);
+      const profiles = await resolveWarnProfiles(guildId, [
+        ...items.map((warn) => warn.userId),
+        ...items.map((warn) => warn.moderatorId),
+      ]);
       return {
-        items: items.map(toWarnDTO),
+        items: items.map((warn) => ({
+          ...toWarnDTO(warn),
+          user: profiles.get(warn.userId) ?? null,
+          moderator: profiles.get(warn.moderatorId) ?? null,
+        })),
         total,
       } as WarnListDTO;
     },
