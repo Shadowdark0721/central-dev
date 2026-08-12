@@ -7,6 +7,21 @@ export function isOwnerUser(userId: string): boolean {
   return OWNER_DISCORD_USER_IDS.includes(userId);
 }
 
+export async function canAccessDashboardWrites(
+  member: GuildMember,
+): Promise<boolean> {
+  if (isOwnerUser(member.id)) return true;
+  const grant = await prisma.dashboardAccess.findUnique({
+    where: {
+      guildId_userId: {
+        guildId: member.guild.id,
+        userId: member.id,
+      },
+    },
+  });
+  return grant?.level === "FULL";
+}
+
 export async function isGuildAdmin(member: GuildMember): Promise<boolean> {
   if (isOwnerUser(member.id)) {
     return true;

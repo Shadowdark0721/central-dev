@@ -121,6 +121,13 @@ export function registerEvents(client: Client): void {
             }
           }
         }
+        if (interaction.customId.startsWith("unwarn-pick:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await moderationService.onRemoveWarnPick(interaction);
+          return;
+        }
         return;
       }
 

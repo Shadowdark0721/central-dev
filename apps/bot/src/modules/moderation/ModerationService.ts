@@ -5,12 +5,15 @@ import {
   ButtonStyle,
   EmbedBuilder,
   ModalBuilder,
+  StringSelectMenuBuilder,
+  StringSelectMenuOptionBuilder,
   TextInputBuilder,
   TextInputStyle,
   type ButtonInteraction,
   type Guild,
   type GuildMember,
   type ModalSubmitInteraction,
+  type StringSelectMenuInteraction,
   type TextChannel,
 } from "discord.js";
 import {
@@ -21,6 +24,7 @@ import {
 } from "@central-dev/shared";
 import { RateLimiterService } from "./RateLimiterService.js";
 import {
+  canAccessDashboardWrites,
   canModerateBan,
   canModerateKick,
   canModerateMute,
@@ -470,6 +474,50 @@ export class ModerationService {
       })
       .catch(() => undefined);
     return { ok: true, message: "Advertencia removida." };
+  }
+
+  buildRemoveWarnSelect(
+    targetId: string,
+    warnings: Array<{ id: string; reason: string; createdAt: Date }>,
+  ): ActionRowBuilder<StringSelectMenuBuilder> {
+    const options = warnings
+      .slice(0, 25)
+      .map((warn) =>
+        new StringSelectMenuOptionBuilder()
+          .setLabel((warn.reason || "(sin razon)").slice(0, 100))
+          .setDescription(`Aplicada el ${warn.createdAt.toLocaleString("es")}`)
+          .setValue(warn.id),
+      );
+    return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(`unwarn-pick:${targetId}`)
+        .setPlaceholder("Selecciona la advertencia a remover")
+        .addOptions(options),
+    );
+  }
+
+  async onRemoveWarnPick(
+    interaction: StringSelectMenuInteraction,
+  ): Promise<void> {
+    if (!interaction.inGuild() || !interaction.member) {
+      return;
+    }
+    const member = interaction.member as GuildMember;
+    if (!(await canAccessDashboardWrites(member))) {
+      await interaction.reply({
+        content:
+          "Solo usuarios con acceso de edicion al dashboard pueden remover advertencias.",
+        flags: "Ephemeral",
+      });
+      return;
+    }
+    const warnId = interaction.values[0];
+    if (!warnId || !interaction.guildId) {
+      return;
+    }
+    await interaction.deferUpdate();
+    const result = await this.removeWarn(interaction.guildId, member.id, warnId);
+    await interaction.editReply({ content: result.message, components: [] });
   }
 
   async purge(

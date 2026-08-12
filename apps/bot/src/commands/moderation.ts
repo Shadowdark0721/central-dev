@@ -10,7 +10,7 @@ import {
   type UserContextMenuCommandInteraction,
 } from "discord.js";
 import { moderationService, type ModerationAction } from "../services.js";
-import { isGuildAdmin } from "../util/admin.js";
+import { isGuildAdmin, canAccessDashboardWrites } from "../util/admin.js";
 import { EMBED_COLOR } from "@central-dev/shared";
 
 type ContextInteraction =
@@ -242,11 +242,11 @@ export const moderationCommands = [
       .addSubcommand((sub) =>
         sub
           .setName("warn-remove")
-          .setDescription("Remueve una advertencia")
-          .addStringOption((option) =>
+          .setDescription("Remueve una advertencia de un usuario")
+          .addUserOption((option) =>
             option
-              .setName("id")
-              .setDescription("Id de la advertencia")
+              .setName("usuario")
+              .setDescription("Usuario a quitarle la advertencia")
               .setRequired(true),
           ),
       )
@@ -293,21 +293,33 @@ export const moderationCommands = [
         return;
       }
       if (subcommand === "warn-remove") {
-        if (!(await moderationService.canRun(member, "warn"))) {
+        if (!(await canAccessDashboardWrites(member))) {
           await interaction.reply({
-            content: "Necesitas el rol de warn (dashboard) para remover advertencias.",
+            content:
+              "Solo usuarios con acceso de edicion al dashboard pueden remover advertencias.",
             flags: "Ephemeral",
           });
           return;
         }
-        const warnId = interaction.options.getString("id", true);
+        const target = interaction.options.getUser("usuario", true);
         await interaction.deferReply({ flags: "Ephemeral" });
-        const result = await moderationService.removeWarn(
+        const warnings = await moderationService.warnings(
           interaction.guildId!,
-          member.id,
-          warnId,
+          target.id,
         );
-        await interaction.editReply({ content: result.message });
+        const active = warnings.filter((warn) => !warn.revoked);
+        if (active.length === 0) {
+          await interaction.editReply({
+            content: `<@${target.id}> no tiene advertencias activas.`,
+          });
+          return;
+        }
+        await interaction.editReply({
+          content: `Elegi que advertencia de <@${target.id}> queres remover:`,
+          components: [
+            moderationService.buildRemoveWarnSelect(target.id, active),
+          ],
+        });
         return;
       }
       if (subcommand === "purge") {
