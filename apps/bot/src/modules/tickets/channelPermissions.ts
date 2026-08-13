@@ -157,18 +157,40 @@ export function ticketRoleOverwrite(roleId: string): OverwriteResolvable {
   };
 }
 
+function upsertTicketRoleOverwrite(
+  overwrites: OverwriteResolvable[],
+  guild: Guild,
+  roleId: string,
+): void {
+  if (roleId === guild.roles.everyone.id || !guild.roles.cache.has(roleId)) {
+    return;
+  }
+  const desired = ticketRoleOverwrite(roleId);
+  const index = overwrites.findIndex((overwrite) => overwrite.id === roleId);
+  if (index === -1) {
+    overwrites.push(desired);
+  } else {
+    overwrites[index] = desired;
+  }
+}
+
+export function ensureAccessRoleOverwrites(
+  overwrites: OverwriteResolvable[],
+  guild: Guild,
+  accessRoleIds: string[],
+): void {
+  for (const roleId of accessRoleIds) {
+    upsertTicketRoleOverwrite(overwrites, guild, roleId);
+  }
+}
+
 export function ensureTicketRoleOverwrite(
   overwrites: OverwriteResolvable[],
   guild: Guild,
   roleId: string | null | undefined,
 ): void {
-  if (
-    roleId &&
-    roleId !== guild.roles.everyone.id &&
-    guild.roles.cache.has(roleId) &&
-    !overwrites.some((overwrite) => overwrite.id === roleId)
-  ) {
-    overwrites.push(ticketRoleOverwrite(roleId));
+  if (roleId) {
+    upsertTicketRoleOverwrite(overwrites, guild, roleId);
   }
 }
 

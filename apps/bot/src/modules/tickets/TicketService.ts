@@ -22,6 +22,7 @@ import type { TranscriptService } from "./TranscriptService.js";
 import type { ApplicationService } from "../applications/ApplicationService.js";
 import type { ReviewService } from "../reviews/ReviewService.js";
 import {
+  ensureAccessRoleOverwrites,
   ensureTicketRoleOverwrite,
   filterExistingRoleIds,
   loadAccessRoleIds,
@@ -134,6 +135,7 @@ export class TicketService {
       style?.ticketOverwrites && style.ticketOverwrites.length > 0
         ? materializeTicketOverwrites(style.ticketOverwrites, guild, opener.id)
         : ticketOverwrites(guild, opener.id, accessRoleIds);
+    ensureAccessRoleOverwrites(overwrites, guild, accessRoleIds);
     ensureTicketRoleOverwrite(overwrites, guild, reason.roleId);
 
     const resolved = await resolveTicketCategoryId(

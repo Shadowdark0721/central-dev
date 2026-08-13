@@ -1,28 +1,22 @@
 # Handoff
 
 ## Objetivo
-Reemplazar el Preview CSS maqueta por PNG real del mismo CardRenderer que Discord.
+Los roles de staff (ej. Soporte) deben tener acceso al canal apenas se abre un ticket, sin depender de "Aplicar permisos".
 
 ## Que se hizo
-- `renderCardPreview` en `apps/bot/src/messages.ts`
-- `POST /api/guilds/:guildId/messages/card-preview` → `{ dataUrl }`
-- `CardStyleEditor` usa `CardPngPreview` (debounce 350ms, mismo motor canvas)
-- Typecheck bot/api/web OK
+- Bug: si el guild tenia `channelStyle.ticketOverwrites` guardado, `TicketService.open` usaba ese snapshot congelado y no inyectaba los roles admin/staff/close actuales de la DB.
+- Fix: `ensureAccessRoleOverwrites` en `channelPermissions.ts` (upsert de permisos de ticket por rol) y llamada en `open` despues de materializar el estilo.
+- `ensureTicketRoleOverwrite` ahora hace upsert (mismo helper) para el rol a llamar de la razon.
+
+## Archivos tocados
+- `apps/bot/src/modules/tickets/channelPermissions.ts`
+- `apps/bot/src/modules/tickets/TicketService.ts`
 
 ## Estado actual
-- Listo para commit+push. Usuario aun no confirmo en UI/Discord.
+- Cambio local sin commit. Pendiente deploy + prueba abriendo ticket nuevo con rol Soporte configurado.
 
 ## No probado
-- Preview en dashboard prod tras deploy
-- Que el PNG del panel coincida pixel a pixel con el de Enviar prueba (deberia: mismo renderer)
-
-## Archivos en vuelo
-- `apps/bot/src/messages.ts`
-- `apps/bot/src/modules/welcome/CardRenderer.ts` (cast loadSystemFonts)
-- `apps/api/src/routes/messagePreview.ts`
-- `apps/web/src/components/CardStyleEditor.tsx`
-- `apps/web/src/lib/api-client.ts`
-- `handoff.md`
+- Ticket real en Discord post-fix.
 
 ## Siguiente paso
-- Commit+push con mensaje de intento. Usuario hard-refresh y mira si el preview del panel es PNG real.
+- Deploy; abrir ticket de prueba y confirmar que Soporte ve/escribe sin pulsar "Aplicar permisos".
