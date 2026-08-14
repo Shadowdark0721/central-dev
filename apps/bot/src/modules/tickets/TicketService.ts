@@ -176,6 +176,23 @@ export class TicketService {
     });
     await setChannelOverwrites(channel, overwrites);
 
+    const pingRoleIds = filterExistingRoleIds(guild, [
+      ...new Set([
+        ...(reason.roleId ? [reason.roleId] : []),
+        ...staffRoles.map((staffRole) => staffRole.roleId),
+      ]),
+    ]);
+
+    await channel.send({
+      content: [
+        `<@${opener.id}>`,
+        ...pingRoleIds.map((roleId) => `<@&${roleId}>`),
+      ].join(" "),
+      allowedMentions: {
+        parse: ["users", "roles"],
+      },
+    });
+
     const embed = new EmbedBuilder()
       .setColor(EMBED_COLOR)
       .setTitle(`${reason.label} #${number}`)
@@ -185,25 +202,12 @@ export class TicketService {
       )
       .addFields(
         { name: "Razon", value: reason.label, inline: true },
-        { name: "Abierto por", value: `<@${opener.id}>`, inline: true },
+        { name: "Abierto por", value: opener.displayName, inline: true },
       );
 
-    const pingRoles = [
-      reason.roleId,
-      ...staffRoles.map((staffRole) => staffRole.roleId),
-    ].filter((roleId): roleId is string => Boolean(roleId));
-
-    const contentParts = [
-      `<@${opener.id}>`,
-      ...pingRoles.map((roleId) => `<@&${roleId}>`),
-    ];
     await channel.send({
-      content: contentParts.join(" "),
       embeds: [embed],
-      allowedMentions: {
-        users: [opener.id],
-        roles: pingRoles,
-      },
+      allowedMentions: { parse: [] },
     });
 
     const ticket = await prisma.ticket.create({

@@ -1,22 +1,20 @@
 # Handoff
 
 ## Objetivo
-Los roles de staff (ej. Soporte) deben tener acceso al canal apenas se abre un ticket, sin depender de "Aplicar permisos".
+Staff (Soporte) con acceso y notificacion al abrir ticket, sin depender de "Aplicar permisos".
 
 ## Que se hizo
-- Bug: si el guild tenia `channelStyle.ticketOverwrites` guardado, `TicketService.open` usaba ese snapshot congelado y no inyectaba los roles admin/staff/close actuales de la DB.
-- Fix: `ensureAccessRoleOverwrites` en `channelPermissions.ts` (upsert de permisos de ticket por rol) y llamada en `open` despues de materializar el estilo.
-- `ensureTicketRoleOverwrite` ahora hace upsert (mismo helper) para el rol a llamar de la razon.
+- Fix permisos al abrir: `ensureAccessRoleOverwrites` (commit `059e546`, pusheado).
+- Fix pings: mensaje 1 solo con `@usuario` + `@roles staff` (content, notifica); mensaje 2 embed de bienvenida sin menciones (Discord no notifica dentro de embeds). Campo "Abierto por" ahora muestra nombre, no `<@id>` falso en embed.
 
-## Archivos tocados
-- `apps/bot/src/modules/tickets/channelPermissions.ts`
-- `apps/bot/src/modules/tickets/TicketService.ts`
+## Archivos en vuelo
+- `apps/bot/src/modules/tickets/TicketService.ts` (ping split, sin commit)
 
 ## Estado actual
-- Cambio local sin commit. Pendiente deploy + prueba abriendo ticket nuevo con rol Soporte configurado.
+- Permisos: en prod tras `059e546`. Pings: cambio local pendiente commit/push.
 
 ## No probado
-- Ticket real en Discord post-fix.
+- Notificacion real de @Soporte en Discord post-fix de pings.
 
 ## Siguiente paso
-- Deploy; abrir ticket de prueba y confirmar que Soporte ve/escribe sin pulsar "Aplicar permisos".
+- Commit+push del split de ping; deploy; abrir ticket y confirmar que Soporte recibe notificacion roja.
