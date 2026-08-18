@@ -87,6 +87,8 @@ export async function start(): Promise<void> {
   await prisma.$connect();
   const app = await buildServer();
 
+  const listening = app.listen({ port: apiConfig.port, host: "0.0.0.0" });
+
   if (apiConfig.startBot) {
     try {
       const { startBot } = await import("@central-dev/bot/boot");
@@ -96,7 +98,7 @@ export async function start(): Promise<void> {
     }
   }
 
-  await app.listen({ port: apiConfig.port, host: "0.0.0.0" });
+  await listening;
 }
 
 start().catch((err) => {
