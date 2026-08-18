@@ -1,5 +1,4 @@
 import { Events, type Client } from "discord.js";
-import { prisma } from "@central-dev/db";
 import { registerEvents } from "./events/index.js";
 import { createClient } from "./client.js";
 import { setClient } from "./clientStore.js";
@@ -22,11 +21,19 @@ export async function startBot(): Promise<void> {
   const client = createClient();
   setClient(client);
   registerEvents(client);
-  logger.info("Arrancando bot: client listo, conectando DB");
-  await prisma.$connect();
-  logger.info("Arrancando bot: DB conectada, logueando en Discord");
-  await client.login(config.token);
-  logger.info("Arrancando bot: login completado, esperando ready");
+  logger.info("Arrancando bot: logueando en Discord");
+  try {
+    await Promise.race([
+      client.login(config.token),
+      new Promise((_resolve, reject) =>
+        setTimeout(() => reject(new Error("Timeout en client.login (30s)")), 30000),
+      ),
+    ]);
+    logger.info("Arrancando bot: login completado");
+  } catch (err) {
+    logger.error(err, "Fallo el login en Discord");
+    throw err;
+  }
 
   const ready = await new Promise<boolean>((resolve) => {
     const timeout = setTimeout(() => resolve(false), 15000);
