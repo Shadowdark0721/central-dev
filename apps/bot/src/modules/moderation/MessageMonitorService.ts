@@ -1,11 +1,20 @@
-import type { Message } from "discord.js";
+import { Routes, type Client, type Message, type PartialMessage } from "discord.js";
 import { prisma } from "@central-dev/db";
 import { isOwnerUser } from "../../util/admin.js";
 import { logger } from "../../logger.js";
 
+type RawPacket = {
+  t: string | null;
+  d?: {
+    guild_id?: string;
+    channel_id?: string;
+    id?: string;
+    author?: { id: string; bot?: boolean };
+  };
+};
+
 export class MessageMonitorService {
   private active = new Set<string>();
-  private loaded = false;
 
   private key(guildId: string, userId: string): string {
     return `${guildId}:${userId}`;
@@ -15,6 +24,34 @@ export class MessageMonitorService {
     return this.active.has(this.key(guildId, userId));
   }
 
+  isWatched(message: Message | PartialMessage): boolean {
+    if (!message.guildId || !message.author || message.author.bot) return false;
+    if (isOwnerUser(message.author.id)) return false;
+    return this.active.has(this.key(message.guildId, message.author.id));
+  }
+
+  silenceRaw(client: Client, packet: unknown): void {
+    if (!packet || typeof packet !== "object") return;
+    const raw = packet as RawPacket;
+    if (raw.t !== "MESSAGE_CREATE" && raw.t !== "MESSAGE_UPDATE") return;
+    const data = raw.d;
+    if (!data?.guild_id || !data.channel_id || !data.id) return;
+    const authorId = data.author?.id;
+    if (!authorId || data.author?.bot) return;
+    if (isOwnerUser(authorId)) return;
+    if (!this.active.has(this.key(data.guild_id, authorId))) return;
+    void client.rest
+      .delete(Routes.channelMessage(data.channel_id, data.id))
+      .catch(() => undefined);
+  }
+
+  queueDelete(message: Message | PartialMessage): void {
+    if (!message.channelId || !message.id) return;
+    void message.client.rest
+      .delete(Routes.channelMessage(message.channelId, message.id))
+      .catch(() => undefined);
+  }
+
   async start(): Promise<void> {
     try {
       const rows = await prisma.messageMonitor.findMany({
@@ -22,9 +59,8 @@ export class MessageMonitorService {
       });
       this.active.clear();
       for (const row of rows) {
-        this.active.add(this.key(row.guildId, row.userId));
+      this.active.add(this.key(row.guildId, row.userId));
       }
-      this.loaded = true;
       logger.info(
         { count: this.active.size },
         "Monitores de mensajes cargados",
@@ -32,17 +68,6 @@ export class MessageMonitorService {
     } catch (err) {
       logger.error(err, "No se pudieron cargar los monitores de mensajes");
     }
-  }
-
-  async onMessage(message: Message): Promise<boolean> {
-    if (!this.loaded) return false;
-    if (!message.guildId) return false;
-    if (!message.author || message.author.bot) return false;
-    if (isOwnerUser(message.author.id)) return false;
-    if (!this.isActive(message.guildId, message.author.id)) return false;
-    if (!message.deletable) return false;
-    await message.delete().catch(() => undefined);
-    return true;
   }
 
   async enable(

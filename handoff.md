@@ -1,28 +1,29 @@
 # Handoff
 
 ## Objetivo
-Soft mute / monitor: borrar automaticamente todos los mensajes de un usuario elegido, con activar/desactivar/listar.
+Acelerar el monitor: detectaba y borraba lento.
 
 ## Estado actual
 ### Funciona
-- Push `4fb3118` en `main`.
-- Render deploy `dep-da2edeoae00c73bt2u3g` live (commit 4fb3118).
-- Logs: "Conectado como Central Dev Resurfaced#5520", "Comandos Discord sincronizados (37) en 2 servidor(es)", "Bot listo", "Monitores de mensajes cargados" (count 0). El 37 no sube porque `monitor` es grupo de `/mod`.
+- Monitor en prod (`4fb3118`) pero lento: esperaba el REST de `message.delete()` y chequeaba `deletable` (recorre permisos).
 
 ### No funciona
-- Sweep de encuestas en prod: falta enum `PollStatus`.
+- Sweep de encuestas: falta enum `PollStatus`.
 
 ### Sin probar
-- `/mod monitor activar|desactivar|listar` en Discord. Que el delete automatico pegue en todos los canales.
+- Optimizacion local (no pusheada): delete disparado en el paquete `raw` de gateway, sin await y sin `deletable`. `MessageCreate` solo salta XP/actividad.
 
 ## Archivos en vuelo
-- Ninguno de esta fase (ya en main).
+- `apps/bot/src/modules/moderation/MessageMonitorService.ts`
+- `apps/bot/src/events/index.ts`
 
 ## Cambios de sesion
-- Commit+push del monitor. Deploy live y slash sincronizado al boot.
+- `silenceRaw` en `Events.Raw` (MESSAGE_CREATE/UPDATE) -> `rest.delete` fire-and-forget.
+- Hot path: Set.has, cero Prisma, cero permisos.
+- `MessageCreate` sincrono: si esta watched, return; no espera el delete.
 
 ## Intentos fallidos
-- Ninguno en Discord todavia.
+- El await de `message.delete()` + `deletable` dejaba el mensaje visible el RTT completo a Discord.
 
 ## Siguiente paso
-Probar `/mod monitor activar` contra un usuario de prueba; si no aparece el grupo, recargar el cliente de Discord.
+Commit+push y, tras el deploy, probar el monitor contra un usuario de prueba para ver si el borrado se siente inmediato.
