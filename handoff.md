@@ -1,39 +1,28 @@
 # Handoff
 
 ## Objetivo
-Soft mute / monitor: mientras esta activo, borrar automaticamente todos los mensajes de un usuario en cualquier canal, con comandos para activar, desactivar y listar.
+Soft mute / monitor: borrar automaticamente todos los mensajes de un usuario elegido, con activar/desactivar/listar.
 
 ## Estado actual
 ### Funciona
-- `/mod limpiar` (fase anterior) en prod: push `3d80fc7`, slash sincronizado. El usuario ya lo uso (45 de 50 por ventana de 14 dias).
+- Push `4fb3118` en `main`.
+- Render deploy `dep-da2edeoae00c73bt2u3g` live (commit 4fb3118).
+- Logs: "Conectado como Central Dev Resurfaced#5520", "Comandos Discord sincronizados (37) en 2 servidor(es)", "Bot listo", "Monitores de mensajes cargados" (count 0). El 37 no sube porque `monitor` es grupo de `/mod`.
 
 ### No funciona
 - Sweep de encuestas en prod: falta enum `PollStatus`.
 
 ### Sin probar
-- `/mod monitor activar|desactivar|listar`. Codigo listo, **no pusheado**. El slash no existe en Discord hasta deploy + sync al boot.
-- Que el delete automatico pegue en todos los canales (requiere Manage Messages del bot en esos canales).
+- `/mod monitor activar|desactivar|listar` en Discord. Que el delete automatico pegue en todos los canales.
 
 ## Archivos en vuelo
-- `apps/bot/src/modules/moderation/MessageMonitorService.ts`
-- `apps/bot/src/commands/moderation.ts`
-- `apps/bot/src/events/index.ts`
-- `apps/bot/src/services.ts`
-- `apps/bot/src/boot.ts`
-- `packages/db/prisma/schema.prisma`
-- `packages/db/prisma/schema.postgres.prisma`
-- `packages/db/prisma/migrations/20260818000000_message_monitor/migration.sql`
-- `packages/db/prisma/migrations-postgres/20260818000000_message_monitor/migration.sql`
+- Ninguno de esta fase (ya en main).
 
 ## Cambios de sesion
-- Tabla `MessageMonitor` (guildId+userId unique, actorId). Aplicada en SQLite local (`db push`) y en prod Postgres (Management API; columnas verificadas).
-- Servicio con cache en memoria, `start()` al boot.
-- `MessageCreate` borra antes de actividad/XP/automod. `MessageUpdate` tambien borra.
-- Comandos ephemeral, gate `isGuildAdmin`. No monitor al owner ni a uno mismo.
-- Prisma client regenerado.
+- Commit+push del monitor. Deploy live y slash sincronizado al boot.
 
 ## Intentos fallidos
-- Ninguno todavia; no se probo en Discord.
+- Ninguno en Discord todavia.
 
 ## Siguiente paso
-Commit+push a main y, tras el deploy de Render, probar `/mod monitor activar` contra un usuario de prueba.
+Probar `/mod monitor activar` contra un usuario de prueba; si no aparece el grupo, recargar el cliente de Discord.
