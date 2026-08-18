@@ -16,11 +16,30 @@ import {
   forcedNickService,
 } from "./services.js";
 
+const FIXED_GATEWAY = {
+  url: "wss://gateway.discord.gg",
+  shards: 1,
+  session_start_limit: {
+    total: 1000,
+    remaining: 999,
+    reset_after: 0,
+    max_concurrency: 1,
+  },
+};
+
 export async function startBot(): Promise<void> {
   logger.info("Arrancando bot: creando client");
   const client = createClient();
   setClient(client);
   registerEvents(client);
+  const rest = client.rest;
+  const originalGet = rest.get.bind(rest);
+  rest.get = ((fullRoute: `/${string}`, options?: object) => {
+    if (typeof fullRoute === "string" && fullRoute.endsWith("/gateway/bot")) {
+      return Promise.resolve(FIXED_GATEWAY);
+    }
+    return originalGet(fullRoute, options);
+  }) as typeof rest.get;
   logger.info("Arrancando bot: logueando en Discord");
   client.on("debug", (msg) => {
     const short = msg.length > 300 ? msg.slice(0, 300) : msg;
