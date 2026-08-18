@@ -22,6 +22,10 @@ export async function startBot(): Promise<void> {
   setClient(client);
   registerEvents(client);
   logger.info("Arrancando bot: logueando en Discord");
+  client.on("debug", (msg) => {
+    const short = msg.length > 300 ? msg.slice(0, 300) : msg;
+    logger.info({ dbg: short }, "discord-debug");
+  });
   try {
     await Promise.race([
       client.login(config.token),
