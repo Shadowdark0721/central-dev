@@ -1,6 +1,7 @@
 import { REST, Routes } from "discord.js";
 import { commands, contextMenuCommands } from "./commands/index.js";
 import { config } from "./env.js";
+import { CENTRAL_DISCORD_API } from "./client.js";
 
 function commandBody() {
   return [
@@ -25,7 +26,7 @@ export async function deployCommands(
     throw new Error("Falta DISCORD_CLIENT_ID");
   }
 
-  const rest = new REST().setToken(config.token);
+  const rest = new REST({ api: CENTRAL_DISCORD_API }).setToken(config.token);
   const body = commandBody();
   const guildIds = resolveGuildIds(extraGuildIds);
 

@@ -1,5 +1,7 @@
 import { Client, GatewayIntentBits, Partials } from "discord.js";
 
+const DISCORD_API = "https://canary.discord.com/api";
+
 export function createClient(): Client {
   return new Client({
     intents: [
@@ -15,5 +17,8 @@ export function createClient(): Client {
       Partials.Reaction,
       Partials.User,
     ],
+    rest: { api: DISCORD_API },
   });
 }
+
+export const CENTRAL_DISCORD_API = DISCORD_API;

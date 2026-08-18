@@ -20,6 +20,8 @@ interface TokenResponse {
   refresh_token: string;
 }
 
+const DISCORD_API = "https://canary.discord.com/api";
+
 export const discordApi = {
   async exchangeCode(
     code: string,
@@ -32,7 +34,7 @@ export const discordApi = {
       code,
       redirect_uri: redirectUri,
     });
-    const res = await fetch("https://discord.com/api/oauth2/token", {
+    const res = await fetch(`${DISCORD_API}/oauth2/token`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body,
@@ -44,7 +46,7 @@ export const discordApi = {
   },
 
   async getMe(accessToken: string): Promise<DiscordUser> {
-    const res = await fetch("https://discord.com/api/users/@me", {
+    const res = await fetch(`${DISCORD_API}/users/@me`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!res.ok) {
@@ -54,7 +56,7 @@ export const discordApi = {
   },
 
   async getMyGuilds(accessToken: string): Promise<DiscordGuild[]> {
-    const res = await fetch("https://discord.com/api/users/@me/guilds", {
+    const res = await fetch(`${DISCORD_API}/users/@me/guilds`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!res.ok) {

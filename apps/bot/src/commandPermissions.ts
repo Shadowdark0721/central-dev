@@ -7,6 +7,7 @@ import { prisma } from "@central-dev/db";
 import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
 import { config } from "./env.js";
 import { logger } from "./logger.js";
+import { CENTRAL_DISCORD_API } from "./client.js";
 
 const REVIEW_CONTEXT_NAMES = new Set([
   "Aprobar postulacion",
@@ -47,7 +48,7 @@ export async function syncApplicationCommandPermissions(
     return { ok: false, reason: "Falta DISCORD_CLIENT_ID" };
   }
 
-  const botRest = new REST().setToken(config.token);
+  const botRest = new REST({ api: CENTRAL_DISCORD_API }).setToken(config.token);
   const commands = (await botRest.get(
     Routes.applicationGuildCommands(config.clientId, guildId),
   )) as Array<{ id: string; name: string }>;
@@ -98,7 +99,7 @@ export async function syncApplicationCommandPermissions(
     })),
   ]);
 
-  const userRest = new REST({ authPrefix: "Bearer" }).setToken(
+  const userRest = new REST({ authPrefix: "Bearer", api: CENTRAL_DISCORD_API }).setToken(
     userAccessToken,
   );
 
