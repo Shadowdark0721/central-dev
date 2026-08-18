@@ -12,6 +12,7 @@ import {
   type ButtonInteraction,
   type Guild,
   type GuildMember,
+  type Message,
   type ModalSubmitInteraction,
   type StringSelectMenuInteraction,
   type TextChannel,
@@ -44,6 +45,8 @@ const ACTION_LABEL: Record<ModerationAction, string> = {
 };
 
 const MAX_TIMEOUT_MINUTES = 60 * 24 * 28;
+const TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000;
+const MAX_PURGE_SCAN = 1000;
 
 export class ModerationService {
   private rateLimiter = new RateLimiterService();
@@ -720,6 +723,74 @@ export class ModerationService {
     return {
       ok: true,
       message: `Borrados ${deleted.size} mensajes.`,
+    };
+  }
+
+  async purgeUser(
+    channel: TextChannel,
+    actor: GuildMember,
+    userId: string,
+    amount: number,
+  ): Promise<{ ok: boolean; message: string }> {
+    const count = Math.max(1, Math.min(amount, 100));
+    const collected: Message[] = [];
+    let before: string | undefined;
+    let scanned = 0;
+    const cutoff = Date.now() - TWO_WEEKS_MS;
+    while (collected.length < count && scanned < MAX_PURGE_SCAN) {
+      const batch = await channel.messages.fetch({
+        limit: 100,
+        ...(before ? { before } : {}),
+      });
+      if (batch.size === 0) break;
+      for (const message of batch.values()) {
+        scanned += 1;
+        if (message.author.id !== userId) continue;
+        if (message.createdTimestamp <= cutoff) continue;
+        collected.push(message);
+        if (collected.length >= count) break;
+      }
+      const oldest = batch.last();
+      if (!oldest || batch.size < 100) break;
+      before = oldest.id;
+    }
+    if (collected.length === 0) {
+      return {
+        ok: false,
+        message:
+          "No encontre mensajes recientes de ese usuario en este canal. Discord solo deja borrar los de los ultimos 14 dias.",
+      };
+    }
+    let deletedSize = 0;
+    try {
+      const deleted = await channel.bulkDelete(collected, true);
+      deletedSize = deleted.size;
+    } catch {
+      return {
+        ok: false,
+        message:
+          "No pude borrar los mensajes. Revisa que el bot tenga permiso de Gestionar mensajes en este canal.",
+      };
+    }
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: channel.guild.id,
+          actorId: actor.id,
+          action: "MOD_PURGE_USER",
+          targetType: "USER",
+          targetId: userId,
+          details: { count: deletedSize, requested: count, channelId: channel.id },
+        },
+      })
+      .catch(() => undefined);
+    const extra =
+      deletedSize < count
+        ? ` Pediste ${count}; solo habia ${deletedSize} recientes.`
+        : "";
+    return {
+      ok: true,
+      message: `Borrados ${deletedSize} mensajes de <@${userId}>.${extra}`,
     };
   }
 

@@ -423,6 +423,25 @@ export const moderationCommands = [
               .setRequired(true),
           ),
       )
+      .addSubcommand((sub) =>
+        sub
+          .setName("limpiar")
+          .setDescription("Borra mensajes de un usuario en este canal")
+          .addUserOption((option) =>
+            option
+              .setName("usuario")
+              .setDescription("Usuario cuyos mensajes queres borrar")
+              .setRequired(true),
+          )
+          .addIntegerOption((option) =>
+            option
+              .setName("cantidad")
+              .setDescription("Cuantos mensajes borrar (1-100)")
+              .setRequired(true)
+              .setMinValue(1)
+              .setMaxValue(100),
+          ),
+      )
       .addSubcommandGroup((group) =>
         group
           .setName("apodo")
@@ -551,6 +570,33 @@ export const moderationCommands = [
         const result = await moderationService.purge(
           interaction.channel as TextChannel,
           member,
+          amount,
+        );
+        await interaction.editReply({ content: result.message });
+        return;
+      }
+      if (subcommand === "limpiar") {
+        if (!(await isGuildAdmin(member))) {
+          await interaction.reply({
+            content: "No tienes permisos para borrar mensajes de un usuario.",
+            flags: "Ephemeral",
+          });
+          return;
+        }
+        if (!interaction.channel?.isTextBased()) {
+          await interaction.reply({
+            content: "Este comando debe usarse en un canal de texto.",
+            flags: "Ephemeral",
+          });
+          return;
+        }
+        const target = interaction.options.getUser("usuario", true);
+        const amount = interaction.options.getInteger("cantidad", true);
+        await interaction.deferReply({ flags: "Ephemeral" });
+        const result = await moderationService.purgeUser(
+          interaction.channel as TextChannel,
+          member,
+          target.id,
           amount,
         );
         await interaction.editReply({ content: result.message });
