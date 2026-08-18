@@ -1,4 +1,4 @@
-const token = process.env.PROBE_TOKEN;
+const token = process.env.DISCORD_TOKEN || process.env.PROBE_TOKEN;
 if (!token) {
   console.log("NO_TOKEN");
   process.exit(1);
