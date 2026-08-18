@@ -1,5 +1,5 @@
 console.log("TCP_TEST_START");
-const net = require("net");
+import net from "node:net";
 const s = net.connect(443, "gateway.discord.gg", () => {
   console.log("TCP443_OK");
   s.destroy();
