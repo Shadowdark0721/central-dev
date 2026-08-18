@@ -18,9 +18,18 @@ export interface GuildRoleInfo {
   hoist: boolean;
 }
 
+export interface GuildMemberInfo {
+  id: string;
+  name: string;
+  username: string;
+  avatar: string | null;
+  bot: boolean;
+}
+
 export interface GuildResources {
   channels: GuildChannelInfo[];
   roles: GuildRoleInfo[];
+  members: GuildMemberInfo[];
 }
 
 const CHANNEL_TYPE_MAP: Record<number, string> = {
@@ -68,5 +77,17 @@ export async function getGuildResources(
     }))
     .sort((a, b) => b.position - a.position);
 
-  return { channels, roles };
+  await guild.members.fetch({ limit: 1000 }).catch(() => undefined);
+
+  const members: GuildMemberInfo[] = [...guild.members.cache.values()]
+    .map((member) => ({
+      id: member.id,
+      name: member.displayName,
+      username: member.user.username,
+      avatar: member.user.avatar,
+      bot: member.user.bot,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
+
+  return { channels, roles, members };
 }

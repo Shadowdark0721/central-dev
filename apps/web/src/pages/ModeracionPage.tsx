@@ -451,6 +451,7 @@ function ForcedNicksTab({ guildId }: { guildId: string }) {
         userId: userId.trim(),
         nickname: nickname.trim(),
       });
+      setUserId("");
       setNickname("");
       await reload();
       toast.success("Apodo forzado");
@@ -481,11 +482,14 @@ function ForcedNicksTab({ guildId }: { guildId: string }) {
         subtitle="El usuario no podra cambiarlo. Si se va y vuelve, se reaplica solo."
       >
         <div className="app-grid app-grid--2">
-          <Field label="ID de usuario">
-            <Input
+          <Field label="Usuario">
+            <DiscordPicker
+              guildId={guildId}
+              kind="member"
               value={userId}
-              onChange={(event) => setUserId(event.target.value)}
-              placeholder="ID de Discord"
+              onChange={setUserId}
+              placeholder="Elegir miembro del servidor"
+              excludeBots
             />
           </Field>
           <Field label="Apodo">

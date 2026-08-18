@@ -18,9 +18,18 @@ export interface GuildRoleInfo {
   hoist: boolean;
 }
 
+export interface GuildMemberInfo {
+  id: string;
+  name: string;
+  username: string;
+  avatar: string | null;
+  bot: boolean;
+}
+
 export interface GuildResources {
   channels: GuildChannelInfo[];
   roles: GuildRoleInfo[];
+  members: GuildMemberInfo[];
 }
 
 const cache = new Map<string, GuildResources>();
@@ -43,8 +52,13 @@ export function useGuildResources(guildId: string) {
       .get<GuildResources>(`/api/guilds/${guildId}/resources`)
       .then((data) => {
         if (!alive) return;
-        cache.set(guildId, data);
-        setResources(data);
+        const normalized: GuildResources = {
+          channels: data.channels ?? [],
+          roles: data.roles ?? [],
+          members: data.members ?? [],
+        };
+        cache.set(guildId, normalized);
+        setResources(normalized);
       })
       .catch((err) => {
         if (!alive) return;

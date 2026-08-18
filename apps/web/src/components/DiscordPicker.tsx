@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useGuildResources,
   type GuildChannelInfo,
+  type GuildMemberInfo,
   type GuildRoleInfo,
 } from "../lib/useGuildResources";
+import { discordAvatarUrl } from "../lib/discord";
 
 const TYPE_ICON: Record<string, string> = {
   text: "#",
@@ -37,10 +39,11 @@ const TYPE_BADGE: Record<string, string> = {
 
 interface DiscordPickerBaseProps {
   guildId: string;
-  kind: "channel" | "role";
+  kind: "channel" | "role" | "member";
   placeholder?: string;
   channelTypes?: string[];
   emptyLabel?: string;
+  excludeBots?: boolean;
 }
 
 type DiscordPickerProps = DiscordPickerBaseProps &
@@ -57,7 +60,7 @@ type DiscordPickerProps = DiscordPickerBaseProps &
       }
   );
 
-type Pickable = GuildChannelInfo | GuildRoleInfo;
+type Pickable = GuildChannelInfo | GuildRoleInfo | GuildMemberInfo;
 
 interface DisplayItem {
   id: string;
@@ -65,13 +68,20 @@ interface DisplayItem {
   color?: number;
   type?: string;
   managed?: boolean;
+  username?: string;
+  avatar?: string | null;
+  bot?: boolean;
 }
 
 function colorHex(color: number): string {
   return `#${color.toString(16).padStart(6, "0")}`;
 }
 
-function typeMeta(kind: "channel" | "role", item: DisplayItem): string {
+function typeMeta(kind: "channel" | "role" | "member", item: DisplayItem): string {
+  if (kind === "member") {
+    const handle = item.username ? `@${item.username}` : item.id;
+    return item.bot ? `Bot · ${handle}` : handle;
+  }
   if (kind === "role") {
     return item.managed ? "Bot / integracion" : "Rol del servidor";
   }
@@ -80,19 +90,28 @@ function typeMeta(kind: "channel" | "role", item: DisplayItem): string {
   return `Canal de ${label.toLowerCase()}`;
 }
 
-function typeBadgeClass(kind: "channel" | "role", item: DisplayItem): string {
+function typeBadgeClass(
+  kind: "channel" | "role" | "member",
+  item: DisplayItem,
+): string {
+  if (kind === "member") return item.bot ? "bot" : "role";
   if (kind === "role") return item.managed ? "bot" : "role";
   return TYPE_BADGE[item.type ?? ""] ?? "text";
 }
 
-function typeBadgeText(kind: "channel" | "role", item: DisplayItem): string {
+function typeBadgeText(
+  kind: "channel" | "role" | "member",
+  item: DisplayItem,
+): string {
+  if (kind === "member") return item.bot ? "Bot" : "Miembro";
   if (kind === "role") return item.managed ? "Bot" : "Rol";
   const label = TYPE_LABEL[item.type ?? ""] ?? item.type ?? "Canal";
   return label.slice(0, 8);
 }
 
 export function DiscordPicker(props: DiscordPickerProps) {
-  const { guildId, kind, placeholder, channelTypes, emptyLabel } = props;
+  const { guildId, kind, placeholder, channelTypes, emptyLabel, excludeBots } =
+    props;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [maxHeight, setMaxHeight] = useState(280);
@@ -143,6 +162,7 @@ export function DiscordPicker(props: DiscordPickerProps) {
   const allPool = useMemo<Pickable[]>(() => {
     if (!resources) return [];
     if (kind === "role") return resources.roles;
+    if (kind === "member") return resources.members;
     return resources.channels;
   }, [resources, kind]);
 
@@ -153,10 +173,15 @@ export function DiscordPicker(props: DiscordPickerProps) {
         (role) => !role.name.includes("@everyone"),
       );
     }
+    if (kind === "member") {
+      return (allPool as GuildMemberInfo[]).filter((member) =>
+        excludeBots ? !member.bot : true,
+      );
+    }
     return (allPool as GuildChannelInfo[]).filter((channel) =>
       channelTypes ? channelTypes.includes(channel.type) : true,
     );
-  }, [allPool, kind, channelTypes, resources]);
+  }, [allPool, kind, channelTypes, resources, excludeBots]);
 
   const byId = useMemo(() => {
     const map = new Map<string, Pickable>();
@@ -189,6 +214,16 @@ export function DiscordPicker(props: DiscordPickerProps) {
     if (!queryLower) return pool as GuildRoleInfo[];
     return (pool as GuildRoleInfo[]).filter((item) =>
       item.name.toLowerCase().includes(queryLower),
+    );
+  }, [kind, pool, queryLower]);
+
+  const filteredMembers = useMemo(() => {
+    if (kind !== "member") return [] as GuildMemberInfo[];
+    if (!queryLower) return pool as GuildMemberInfo[];
+    return (pool as GuildMemberInfo[]).filter(
+      (item) =>
+        item.name.toLowerCase().includes(queryLower) ||
+        item.username.toLowerCase().includes(queryLower),
     );
   }, [kind, pool, queryLower]);
 
@@ -240,6 +275,20 @@ export function DiscordPicker(props: DiscordPickerProps) {
     ].filter((group) => group.items.length > 0);
   }, [kind, filteredRoles]);
 
+  const memberGroups = useMemo(() => {
+    if (kind !== "member") return [] as { label: string; items: DisplayItem[] }[];
+    const humans: GuildMemberInfo[] = [];
+    const bots: GuildMemberInfo[] = [];
+    for (const item of filteredMembers) {
+      if (item.bot) bots.push(item);
+      else humans.push(item);
+    }
+    return [
+      { label: "Miembros", items: humans as DisplayItem[] },
+      { label: "Bots", items: bots as DisplayItem[] },
+    ].filter((group) => group.items.length > 0);
+  }, [kind, filteredMembers]);
+
   const toggle = (id: string) => {
     if (props.multiple) {
       const next = props.value.includes(id)
@@ -258,9 +307,17 @@ export function DiscordPicker(props: DiscordPickerProps) {
   const displayTrigger =
     emptyLabel ??
     placeholder ??
-    (kind === "channel" ? "Elegir canal" : "Elegir rol");
+    (kind === "channel"
+      ? "Elegir canal"
+      : kind === "member"
+        ? "Elegir miembro"
+        : "Elegir rol");
   const displaySubtitle =
-    kind === "channel" ? "Busca por nombre o categoria" : "Busca por nombre de rol";
+    kind === "channel"
+      ? "Busca por nombre o categoria"
+      : kind === "member"
+        ? "Busca por nombre o usuario"
+        : "Busca por nombre de rol";
 
   const clearSingle = () => {
     if (props.multiple) return;
@@ -377,7 +434,9 @@ export function DiscordPicker(props: DiscordPickerProps) {
             placeholder={
               kind === "channel"
                 ? "Buscar canal, categoria..."
-                : "Buscar rol..."
+                : kind === "member"
+                  ? "Buscar miembro..."
+                  : "Buscar rol..."
             }
             className="discord-picker__search"
             autoComplete="off"
@@ -392,8 +451,14 @@ export function DiscordPicker(props: DiscordPickerProps) {
               <p className="discord-picker__empty">Cargando...</p>
             )}
             {resources &&
-              (kind === "channel" ? filteredChannels : filteredRoles).length ===
-                0 && <p className="discord-picker__empty">Sin resultados</p>}
+              (kind === "channel"
+                ? filteredChannels
+                : kind === "member"
+                  ? filteredMembers
+                  : filteredRoles
+              ).length === 0 && (
+                <p className="discord-picker__empty">Sin resultados</p>
+              )}
             {kind === "channel" &&
               channelGroups.map((group) => (
                 <GroupRow
@@ -416,7 +481,18 @@ export function DiscordPicker(props: DiscordPickerProps) {
                   onToggle={toggle}
                 />
               ))}
-            {query.trim() && (
+            {kind === "member" &&
+              memberGroups.map((group) => (
+                <GroupRow
+                  key={group.label}
+                  label={group.label}
+                  items={group.items}
+                  selectedIds={selectedIds}
+                  kind="member"
+                  onToggle={toggle}
+                />
+              ))}
+            {kind !== "member" && query.trim() && (
               <button
                 type="button"
                 onClick={() => {
@@ -454,7 +530,7 @@ function GroupRow({
   label: string;
   items: DisplayItem[];
   selectedIds: string[];
-  kind: "channel" | "role";
+  kind: "channel" | "role" | "member";
   onToggle: (id: string) => void;
 }) {
   return (
@@ -496,7 +572,7 @@ function Chip({
   onRemove,
 }: {
   item: DisplayItem;
-  kind: "channel" | "role";
+  kind: "channel" | "role" | "member";
   onRemove: () => void;
 }) {
   return (
@@ -526,9 +602,18 @@ function Leading({
   size = "md",
 }: {
   item: DisplayItem;
-  kind: "channel" | "role";
+  kind: "channel" | "role" | "member";
   size?: "md" | "lg";
 }) {
+  if (kind === "member") {
+    return (
+      <img
+        src={discordAvatarUrl(item.id, item.avatar, size === "lg" ? 64 : 48)}
+        alt=""
+        className={`discord-picker__leading-avatar ${size === "lg" ? "discord-picker__leading-avatar--lg" : ""}`}
+      />
+    );
+  }
   if (kind === "role") {
     return (
       <span

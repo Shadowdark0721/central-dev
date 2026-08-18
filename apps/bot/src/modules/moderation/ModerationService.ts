@@ -312,6 +312,184 @@ export class ModerationService {
     return { ok: true, message: `<@${target.id}> ya no esta silenciado.` };
   }
 
+  async muteMany(
+    guild: Guild,
+    actor: GuildMember,
+    targetIds: string[],
+    durationMinutes: number,
+    reason: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    if (!(await this.canRun(actor, "mute"))) {
+      return {
+        ok: false,
+        message: "Necesitas el rol de mute (dashboard) para silenciar.",
+      };
+    }
+    const unique = [...new Set(targetIds.filter(Boolean))];
+    if (unique.length === 0) {
+      return { ok: false, message: "No indicaste usuarios para silenciar." };
+    }
+    if (unique.length > 10) {
+      return {
+        ok: false,
+        message: "Maximo 10 usuarios por comando.",
+      };
+    }
+    const limited = await this.checkRateLimit(guild.id, actor.id, "mute");
+    if (!limited.ok) {
+      return { ok: false, message: limited.message ?? "Rate limit." };
+    }
+    const cleanReason = reason || "Sin razon";
+    const minutes = Math.max(
+      1,
+      Math.min(durationMinutes || 60, MAX_TIMEOUT_MINUTES),
+    );
+    const lines: string[] = [];
+    let okCount = 0;
+    for (const targetId of unique) {
+      const validation = await this.validateTarget(guild, targetId);
+      if (!validation.ok || !validation.target) {
+        lines.push(`<@${targetId}>: ${validation.message ?? "Error"}`);
+        continue;
+      }
+      const hierarchy = this.canTarget(actor, validation.target);
+      if (!hierarchy.ok) {
+        lines.push(
+          `<@${targetId}>: ${hierarchy.message ?? "No puedes moderar a ese usuario."}`,
+        );
+        continue;
+      }
+      try {
+        await validation.target.timeout(minutes * 60_000, cleanReason);
+        await this.maybeDm(
+          guild,
+          validation.target,
+          `Fuiste silenciado en ${guild.name} por ${minutes} minutos. Razon: ${cleanReason}`,
+        );
+        await this.logAction(
+          guild,
+          "MOD_MUTE",
+          actor.id,
+          validation.target,
+          cleanReason,
+          { durationMinutes: minutes, batch: true },
+        );
+        lines.push(`<@${targetId}>: silenciado`);
+        okCount++;
+      } catch {
+        lines.push(`<@${targetId}>: no se pudo aplicar el timeout`);
+      }
+    }
+    if (okCount === 0) {
+      return {
+        ok: false,
+        message: `No se silencio a nadie.\n${lines.join("\n")}`,
+      };
+    }
+    return {
+      ok: true,
+      message: `Silenciados ${okCount}/${unique.length} por ${minutes} minutos.\n${lines.join("\n")}`,
+    };
+  }
+
+  async muteGlobal(
+    guild: Guild,
+    actor: GuildMember,
+    durationMinutes: number,
+    reason: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    if (!(await this.canRun(actor, "mute"))) {
+      return {
+        ok: false,
+        message: "Necesitas el rol de mute (dashboard) para silenciar.",
+      };
+    }
+    const limited = await this.checkRateLimit(guild.id, actor.id, "mute");
+    if (!limited.ok) {
+      return { ok: false, message: limited.message ?? "Rate limit." };
+    }
+    await guild.members.fetch({ limit: 1000 }).catch(() => undefined);
+    const cleanReason = reason || "Sin razon";
+    const minutes = Math.max(
+      1,
+      Math.min(durationMinutes || 60, MAX_TIMEOUT_MINUTES),
+    );
+    let muted = 0;
+    let skipped = 0;
+    let failed = 0;
+    for (const member of guild.members.cache.values()) {
+      if (member.user.bot) {
+        skipped++;
+        continue;
+      }
+      if (member.id === actor.id) {
+        skipped++;
+        continue;
+      }
+      if (isOwnerUser(member.id)) {
+        skipped++;
+        continue;
+      }
+      if (member.id === guild.members.me?.id) {
+        skipped++;
+        continue;
+      }
+      const hierarchy = this.canTarget(actor, member);
+      if (!hierarchy.ok) {
+        skipped++;
+        continue;
+      }
+      try {
+        await member.timeout(minutes * 60_000, cleanReason);
+        muted++;
+      } catch {
+        failed++;
+      }
+    }
+    const config = await this.loadConfig(guild.id);
+    if (config.moderationLogChannelId) {
+      const channel = await guild.channels
+        .fetch(config.moderationLogChannelId)
+        .catch(() => null);
+      if (channel?.isTextBased()) {
+        const embed = new EmbedBuilder()
+          .setColor(DANGER_COLOR)
+          .setTitle("mute global")
+          .addFields(
+            { name: "Moderador", value: `<@${actor.id}>`, inline: true },
+            { name: "Duracion", value: `${minutes} min`, inline: true },
+            { name: "Silenciados", value: String(muted), inline: true },
+            { name: "Omitidos", value: String(skipped), inline: true },
+            { name: "Fallidos", value: String(failed), inline: true },
+            { name: "Razon", value: cleanReason },
+          );
+        await channel.send({ embeds: [embed] }).catch(() => undefined);
+      }
+    }
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: guild.id,
+          actorId: actor.id,
+          action: "MOD_MUTE_GLOBAL",
+          targetType: "GUILD",
+          targetId: guild.id,
+          details: {
+            reason: cleanReason,
+            durationMinutes: minutes,
+            muted,
+            skipped,
+            failed,
+          },
+        },
+      })
+      .catch(() => undefined);
+    return {
+      ok: muted > 0,
+      message: `Mute global: ${muted} silenciados, ${skipped} omitidos, ${failed} fallidos (${minutes} min).`,
+    };
+  }
+
   async warn(
     guild: Guild,
     actor: GuildMember,

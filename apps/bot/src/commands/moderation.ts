@@ -1,5 +1,9 @@
 import {
+  ActionRowBuilder,
   ApplicationCommandType,
+  ButtonBuilder,
+  ButtonStyle,
+  ComponentType,
   ContextMenuCommandBuilder,
   EmbedBuilder,
   SlashCommandBuilder,
@@ -141,6 +145,124 @@ async function runWarnings(
   await interaction.reply({ embeds: [embed], flags: "Ephemeral" });
 }
 
+const MUTE_VARIOS_USER_KEYS = [
+  "usuario",
+  "usuario2",
+  "usuario3",
+  "usuario4",
+  "usuario5",
+  "usuario6",
+  "usuario7",
+  "usuario8",
+  "usuario9",
+  "usuario10",
+] as const;
+
+function collectMuteVariosTargets(
+  interaction: ChatInputCommandInteraction,
+): string[] {
+  const ids: string[] = [];
+  for (const key of MUTE_VARIOS_USER_KEYS) {
+    const user = interaction.options.getUser(key);
+    if (user) ids.push(user.id);
+  }
+  return [...new Set(ids)];
+}
+
+async function runMuteVarios(
+  interaction: ChatInputCommandInteraction,
+): Promise<void> {
+  const member = await ensureMember(interaction);
+  if (!member) return;
+  if (!(await moderationService.canRun(member, "mute"))) {
+    await interaction.reply({
+      content: "Necesitas el rol de mute (dashboard) para silenciar.",
+      flags: "Ephemeral",
+    });
+    return;
+  }
+  const targetIds = collectMuteVariosTargets(interaction);
+  const minutes = interaction.options.getInteger("duracion") ?? 60;
+  const reason = interaction.options.getString("razon") ?? "";
+  await interaction.deferReply({ flags: "Ephemeral" });
+  const result = await moderationService.muteMany(
+    interaction.guild!,
+    member,
+    targetIds,
+    minutes,
+    reason,
+  );
+  await interaction.editReply({ content: result.message });
+}
+
+async function runMuteGlobal(
+  interaction: ChatInputCommandInteraction,
+): Promise<void> {
+  const member = await ensureMember(interaction);
+  if (!member) return;
+  if (!(await moderationService.canRun(member, "mute"))) {
+    await interaction.reply({
+      content: "Necesitas el rol de mute (dashboard) para silenciar.",
+      flags: "Ephemeral",
+    });
+    return;
+  }
+  const minutes = interaction.options.getInteger("duracion") ?? 60;
+  const reason = interaction.options.getString("razon") ?? "";
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId("mod-mute-global-confirm")
+      .setLabel("Confirmar mute global")
+      .setStyle(ButtonStyle.Danger),
+    new ButtonBuilder()
+      .setCustomId("mod-mute-global-cancel")
+      .setLabel("Cancelar")
+      .setStyle(ButtonStyle.Secondary),
+  );
+  await interaction.reply({
+    content: `Vas a silenciar a TODOS los miembros del servidor por ${minutes} minutos. Confirmas?`,
+    components: [row],
+    flags: "Ephemeral",
+    fetchReply: true,
+  });
+  try {
+    const prompt = await interaction.fetchReply();
+    const confirmation = await prompt.awaitMessageComponent({
+      filter: (component) =>
+        component.user.id === interaction.user.id &&
+        (component.customId === "mod-mute-global-confirm" ||
+          component.customId === "mod-mute-global-cancel"),
+      time: 30_000,
+      componentType: ComponentType.Button,
+    });
+    if (confirmation.customId === "mod-mute-global-cancel") {
+      await confirmation.update({
+        content: "Mute global cancelado.",
+        components: [],
+      });
+      return;
+    }
+    await confirmation.update({
+      content: "Aplicando mute global...",
+      components: [],
+    });
+    const result = await moderationService.muteGlobal(
+      interaction.guild!,
+      member,
+      minutes,
+      reason,
+    );
+    await interaction.editReply({ content: result.message });
+  } catch {
+    await interaction
+      .editReply({
+        content: "Tiempo agotado. Mute global cancelado.",
+        components: [],
+      })
+      .catch(() => undefined);
+  }
+}
+
 export const moderationCommands = [
   {
     name: "mod",
@@ -198,6 +320,46 @@ export const moderationCommands = [
           )
           .addStringOption((option) =>
             option.setName("razon").setDescription("Razon del mute"),
+          ),
+      )
+      .addSubcommand((sub) => {
+        sub
+          .setName("mute-varios")
+          .setDescription("Silencia a varios usuarios a la vez")
+          .addIntegerOption((option) =>
+            option
+              .setName("duracion")
+              .setDescription("Duracion en minutos (default 60)"),
+          )
+          .addStringOption((option) =>
+            option.setName("razon").setDescription("Razon del mute"),
+          )
+          .addUserOption((option) =>
+            option
+              .setName("usuario")
+              .setDescription("Primer usuario a silenciar")
+              .setRequired(true),
+          );
+        for (let index = 2; index <= 10; index += 1) {
+          sub.addUserOption((option) =>
+            option
+              .setName(`usuario${index}`)
+              .setDescription(`Usuario ${index} (opcional)`),
+          );
+        }
+        return sub;
+      })
+      .addSubcommand((sub) =>
+        sub
+          .setName("mute-global")
+          .setDescription("Silencia a todos los miembros del servidor")
+          .addIntegerOption((option) =>
+            option
+              .setName("duracion")
+              .setDescription("Duracion en minutos (default 60)"),
+          )
+          .addStringOption((option) =>
+            option.setName("razon").setDescription("Razon del mute global"),
           ),
       )
       .addSubcommand((sub) =>
@@ -306,6 +468,14 @@ export const moderationCommands = [
       const subcommand = interaction.options.getSubcommand();
       if (subcommand === "ban" || subcommand === "kick" || subcommand === "mute" || subcommand === "warn") {
         await runAction(interaction, subcommand as ModerationAction);
+        return;
+      }
+      if (subcommand === "mute-varios") {
+        await runMuteVarios(interaction);
+        return;
+      }
+      if (subcommand === "mute-global") {
+        await runMuteGlobal(interaction);
         return;
       }
       if (subcommand === "unmute") {
