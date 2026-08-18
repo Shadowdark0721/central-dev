@@ -326,6 +326,12 @@ export const moderationCommands = [
         sub
           .setName("mute-varios")
           .setDescription("Silencia a varios usuarios a la vez")
+          .addUserOption((option) =>
+            option
+              .setName("usuario")
+              .setDescription("Primer usuario a silenciar")
+              .setRequired(true),
+          )
           .addIntegerOption((option) =>
             option
               .setName("duracion")
@@ -333,12 +339,6 @@ export const moderationCommands = [
           )
           .addStringOption((option) =>
             option.setName("razon").setDescription("Razon del mute"),
-          )
-          .addUserOption((option) =>
-            option
-              .setName("usuario")
-              .setDescription("Primer usuario a silenciar")
-              .setRequired(true),
           );
         for (let index = 2; index <= 10; index += 1) {
           sub.addUserOption((option) =>
