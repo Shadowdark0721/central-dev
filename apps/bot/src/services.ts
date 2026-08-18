@@ -44,6 +44,7 @@ import { TagService } from "./modules/tags/TagService.js";
 import { AppealService } from "./modules/appeals/AppealService.js";
 import { VoiceCounterService } from "./modules/voiceCounters/VoiceCounterService.js";
 import { ForcedNickService } from "./modules/moderation/ForcedNickService.js";
+import { MessageMonitorService } from "./modules/moderation/MessageMonitorService.js";
 
 export type { ModerationAction } from "./modules/moderation/ModerationService.js";
 
@@ -56,6 +57,8 @@ export const suggestionSetupService = new SuggestionSetupService();
 export const moderationService = new ModerationService();
 
 export const forcedNickService = new ForcedNickService();
+
+export const messageMonitorService = new MessageMonitorService();
 
 export const reviewService = new ReviewService();
 

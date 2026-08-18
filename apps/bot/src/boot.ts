@@ -14,6 +14,7 @@ import {
   pollService,
   voiceCounterService,
   forcedNickService,
+  messageMonitorService,
 } from "./services.js";
 
 const FIXED_GATEWAY = {
@@ -85,6 +86,7 @@ export async function startBot(): Promise<void> {
   pollService.start();
   voiceCounterService.start();
   forcedNickService.start();
+  void messageMonitorService.start();
   if (config.retentionEnabled) {
     giveawayService.start();
     seasonalEventService.start();

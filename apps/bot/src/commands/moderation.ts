@@ -13,7 +13,7 @@ import {
   type TextChannel,
   type UserContextMenuCommandInteraction,
 } from "discord.js";
-import { moderationService, forcedNickService, type ModerationAction } from "../services.js";
+import { moderationService, forcedNickService, messageMonitorService, type ModerationAction } from "../services.js";
 import { isGuildAdmin, canAccessDashboardWrites } from "../util/admin.js";
 import { EMBED_COLOR } from "@central-dev/shared";
 
@@ -444,6 +444,38 @@ export const moderationCommands = [
       )
       .addSubcommandGroup((group) =>
         group
+          .setName("monitor")
+          .setDescription("Silencio suave: borra todo lo que envie un usuario")
+          .addSubcommand((sub) =>
+            sub
+              .setName("activar")
+              .setDescription("Empieza a borrar todos los mensajes de un usuario")
+              .addUserOption((option) =>
+                option
+                  .setName("usuario")
+                  .setDescription("Usuario a monitorear")
+                  .setRequired(true),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("desactivar")
+              .setDescription("Deja de borrar los mensajes de un usuario")
+              .addUserOption((option) =>
+                option
+                  .setName("usuario")
+                  .setDescription("Usuario a dejar de monitorear")
+                  .setRequired(true),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("listar")
+              .setDescription("Lista los monitores activos"),
+          ),
+      )
+      .addSubcommandGroup((group) =>
+        group
           .setName("apodo")
           .setDescription("Forzar o liberar apodos")
           .addSubcommand((sub) =>
@@ -600,6 +632,54 @@ export const moderationCommands = [
           amount,
         );
         await interaction.editReply({ content: result.message });
+        return;
+      }
+      const monitorGroup = interaction.options.getSubcommandGroup(false);
+      if (monitorGroup === "monitor") {
+        if (!(await isGuildAdmin(member))) {
+          await interaction.reply({
+            content: "No tienes permisos para gestionar monitores.",
+            flags: "Ephemeral",
+          });
+          return;
+        }
+        const monitorAction = interaction.options.getSubcommand();
+        await interaction.deferReply({ flags: "Ephemeral" });
+        if (monitorAction === "activar") {
+          const target = interaction.options.getUser("usuario", true);
+          const result = await messageMonitorService.enable(
+            interaction.guildId!,
+            member.id,
+            target.id,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        if (monitorAction === "desactivar") {
+          const target = interaction.options.getUser("usuario", true);
+          const result = await messageMonitorService.disable(
+            interaction.guildId!,
+            member.id,
+            target.id,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        const rows = await messageMonitorService.list(interaction.guildId!);
+        if (rows.length === 0) {
+          await interaction.editReply({
+            content: "No hay monitores activos en este servidor.",
+          });
+          return;
+        }
+        await interaction.editReply({
+          content: rows
+            .map(
+              (row) =>
+                `<@${row.userId}> — puesto por <@${row.actorId}> (${row.createdAt.toLocaleString("es")})`,
+            )
+            .join("\n"),
+        });
         return;
       }
       const apodoGroup = interaction.options.getSubcommandGroup(false);

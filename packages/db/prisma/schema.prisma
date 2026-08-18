@@ -111,6 +111,7 @@ model Guild {
   appeals                    Appeal[]
   voiceCounters              VoiceCounter[]
   forcedNicks                ForcedNick[]
+  messageMonitors            MessageMonitor[]
 }
 
 model AdminRole {
@@ -455,6 +456,20 @@ model ForcedNick {
 
   @@unique([guildId, userId])
   @@index([guildId])
+}
+
+model MessageMonitor {
+  id        String   @id @default(cuid())
+  guildId   String
+  guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId    String
+  actorId   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([guildId, userId])
+  @@index([guildId])
+  @@index([userId])
 }
 
 model TicketReview {

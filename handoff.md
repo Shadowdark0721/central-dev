@@ -1,29 +1,39 @@
 # Handoff
 
 ## Objetivo
-Confirmar push y deploy de `/mod limpiar` (borrar mensajes de un usuario).
+Soft mute / monitor: mientras esta activo, borrar automaticamente todos los mensajes de un usuario en cualquier canal, con comandos para activar, desactivar y listar.
 
 ## Estado actual
 ### Funciona
-- Push a `main`: `3d80fc7` feat(mod): yeeting one guy's spam and hoping discord agrees
-- Render prod `srv-d9qj8a142hec73eeg64g` deploy `dep-da2e4l942hec738c12b0` status live (commit 3d80fc7).
-- Logs del pod nuevo: "Conectado como Central Dev Resurfaced#5520", "Comandos Discord sincronizados (37) en 2 servidor(es)", "Bot listo". El 37 no sube porque `limpiar` es subcomando de `/mod`, no un slash nuevo.
+- `/mod limpiar` (fase anterior) en prod: push `3d80fc7`, slash sincronizado. El usuario ya lo uso (45 de 50 por ventana de 14 dias).
 
 ### No funciona
-- Sweep de encuestas en prod: `type "public.PollStatus" does not exist` cada ~30s.
+- Sweep de encuestas en prod: falta enum `PollStatus`.
 
 ### Sin probar
-- Usar `/mod limpiar usuario cantidad` en Discord. La UI de Discord a veces tarda en mostrar el subcomando nuevo.
+- `/mod monitor activar|desactivar|listar`. Codigo listo, **no pusheado**. El slash no existe en Discord hasta deploy + sync al boot.
+- Que el delete automatico pegue en todos los canales (requiere Manage Messages del bot en esos canales).
 
 ## Archivos en vuelo
-- Ninguno de esta fase (ya en main). Quedan untracked `scripts/apply-forced-nick-prod.mjs` y `scripts/replace-selects.mjs` (no de esta tarea).
+- `apps/bot/src/modules/moderation/MessageMonitorService.ts`
+- `apps/bot/src/commands/moderation.ts`
+- `apps/bot/src/events/index.ts`
+- `apps/bot/src/services.ts`
+- `apps/bot/src/boot.ts`
+- `packages/db/prisma/schema.prisma`
+- `packages/db/prisma/schema.postgres.prisma`
+- `packages/db/prisma/migrations/20260818000000_message_monitor/migration.sql`
+- `packages/db/prisma/migrations-postgres/20260818000000_message_monitor/migration.sql`
 
 ## Cambios de sesion
-- Commit+push de `/mod limpiar` + `purgeUser`.
-- Confirmado deploy live y sync de slash al boot.
+- Tabla `MessageMonitor` (guildId+userId unique, actorId). Aplicada en SQLite local (`db push`) y en prod Postgres (Management API; columnas verificadas).
+- Servicio con cache en memoria, `start()` al boot.
+- `MessageCreate` borra antes de actividad/XP/automod. `MessageUpdate` tambien borra.
+- Comandos ephemeral, gate `isGuildAdmin`. No monitor al owner ni a uno mismo.
+- Prisma client regenerado.
 
 ## Intentos fallidos
-- MCP `user-render` solo ve el workspace legacy (`tea-d60rpdkhg0os73f79740`); deploys/logs se consultaron por REST con `RENDER_API_KEY`.
+- Ninguno todavia; no se probo en Discord.
 
 ## Siguiente paso
-Probar `/mod limpiar` en Discord; si no aparece el subcomando, recargar el cliente.
+Commit+push a main y, tras el deploy de Render, probar `/mod monitor activar` contra un usuario de prueba.

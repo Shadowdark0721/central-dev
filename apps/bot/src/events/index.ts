@@ -36,6 +36,7 @@ import {
   automodService,
   pollService,
   forcedNickService,
+  messageMonitorService,
 } from "../services.js";
 import { logger } from "../logger.js";
 import { devLog } from "../devLog.js";
@@ -474,18 +475,29 @@ export function registerEvents(client: Client): void {
   });
 
   client.on(Events.MessageCreate, (message) => {
-    activityService
-      .onMessage(message)
-      .catch((err) => logger.error(err, "Fallo el conteo de actividad"));
-    xpService
-      .onMessage(message)
-      .catch((err) => logger.error(err, "Fallo el sistema de niveles"));
-    automodService
-      .onMessage(message)
-      .catch((err) => logger.error(err, "Fallo el AutoMod"));
+    void (async () => {
+      try {
+        const silenced = await messageMonitorService.onMessage(message);
+        if (silenced) return;
+      } catch (err) {
+        logger.error(err, "Fallo el monitor de mensajes");
+      }
+      activityService
+        .onMessage(message)
+        .catch((err) => logger.error(err, "Fallo el conteo de actividad"));
+      xpService
+        .onMessage(message)
+        .catch((err) => logger.error(err, "Fallo el sistema de niveles"));
+      automodService
+        .onMessage(message)
+        .catch((err) => logger.error(err, "Fallo el AutoMod"));
+    })();
   });
 
   client.on(Events.MessageUpdate, (oldMessage, newMessage) => {
+    void messageMonitorService
+      .onMessage(newMessage)
+      .catch((err) => logger.error(err, "Fallo el monitor de mensajes (edit)"));
     messageLogService
       .onMessageUpdate(oldMessage, newMessage)
       .catch((err) => logger.error(err, "Fallo el log de mensaje editado"));
