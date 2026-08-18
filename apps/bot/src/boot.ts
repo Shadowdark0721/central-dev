@@ -18,12 +18,15 @@ import {
 } from "./services.js";
 
 export async function startBot(): Promise<void> {
+  logger.info("Arrancando bot: creando client");
   const client = createClient();
   setClient(client);
   registerEvents(client);
-
+  logger.info("Arrancando bot: client listo, conectando DB");
   await prisma.$connect();
+  logger.info("Arrancando bot: DB conectada, logueando en Discord");
   await client.login(config.token);
+  logger.info("Arrancando bot: login completado, esperando ready");
 
   const ready = await new Promise<boolean>((resolve) => {
     const timeout = setTimeout(() => resolve(false), 15000);

@@ -91,8 +91,11 @@ export async function start(): Promise<void> {
 
   if (apiConfig.startBot) {
     try {
+      logger.info("Arrancando el bot (import dinamico)");
       const { startBot } = await import("@central-dev/bot/boot");
+      logger.info("Bot importado, llamando startBot");
       await startBot();
+      logger.info("startBot completo");
     } catch (err) {
       logger.error(err, "No se pudo arrancar el bot");
     }
