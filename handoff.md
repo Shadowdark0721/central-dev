@@ -1,31 +1,29 @@
 # Handoff
 
 ## Objetivo
-Agregar un comando de moderacion para borrar mensajes de un usuario especifico, eligiendo el usuario y la cantidad.
+Confirmar push y deploy de `/mod limpiar` (borrar mensajes de un usuario).
 
 ## Estado actual
 ### Funciona
-- Fase anterior (bot caido por Cloudflare 429 desde Render): canary.discord.com + skip `/gateway/bot`. Deploy `5e20e24` / handoff commiteado `69896bd`.
+- Push a `main`: `3d80fc7` feat(mod): yeeting one guy's spam and hoping discord agrees
+- Render prod `srv-d9qj8a142hec73eeg64g` deploy `dep-da2e4l942hec738c12b0` status live (commit 3d80fc7).
+- Logs del pod nuevo: "Conectado como Central Dev Resurfaced#5520", "Comandos Discord sincronizados (37) en 2 servidor(es)", "Bot listo". El 37 no sube porque `limpiar` es subcomando de `/mod`, no un slash nuevo.
 
 ### No funciona
-- Sweep de encuestas en prod: falta enum `PollStatus` en Postgres.
+- Sweep de encuestas en prod: `type "public.PollStatus" does not exist` cada ~30s.
 
 ### Sin probar
-- `/mod limpiar usuario:<user> cantidad:<1-100>` en Discord (local y prod). El slash no aparece hasta que el bot sincronice comandos al boot (redeploy o `pnpm bot:deploy`).
-- Dashboard OAuth via canary.
-- Listener `client.on("debug")` en `boot.ts` sigue haciendo ruido en logs.
+- Usar `/mod limpiar usuario cantidad` en Discord. La UI de Discord a veces tarda en mostrar el subcomando nuevo.
 
 ## Archivos en vuelo
-- `apps/bot/src/commands/moderation.ts`
-- `apps/bot/src/modules/moderation/ModerationService.ts`
+- Ninguno de esta fase (ya en main). Quedan untracked `scripts/apply-forced-nick-prod.mjs` y `scripts/replace-selects.mjs` (no de esta tarea).
 
 ## Cambios de sesion
-- `apps/bot/src/commands/moderation.ts` — subcomando `/mod limpiar` con opciones `usuario` (required) y `cantidad` (1-100). Mismo gate `isGuildAdmin` que `/mod purge`.
-- `apps/bot/src/modules/moderation/ModerationService.ts` — `purgeUser`: recorre hasta 1000 mensajes del canal, junta los del usuario (<14 dias), `bulkDelete`, audit `MOD_PURGE_USER`.
-- `handoff.md` — reescrito.
+- Commit+push de `/mod limpiar` + `purgeUser`.
+- Confirmado deploy live y sync de slash al boot.
 
 ## Intentos fallidos
-- Ninguno en esta fase. El grafo estaba viejo (purge apuntaba a muteGlobal); se reindexo `C-Central-Dev` en modo fast.
+- MCP `user-render` solo ve el workspace legacy (`tea-d60rpdkhg0os73f79740`); deploys/logs se consultaron por REST con `RENDER_API_KEY`.
 
 ## Siguiente paso
-Probar `/mod limpiar` en Discord despues de que el bot sincronice el slash (redeploy Render o deploy local de comandos).
+Probar `/mod limpiar` en Discord; si no aparece el subcomando, recargar el cliente.
