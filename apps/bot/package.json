@@ -20,7 +20,8 @@
     "./messages": "./dist/messages.js",
     "./clientStore": "./dist/clientStore.js",
     "./devLog": "./dist/devLog.js",
-    "./guildResources": "./dist/guildResources.js"
+    "./guildResources": "./dist/guildResources.js",
+    "./forcedNick": "./dist/forcedNick.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

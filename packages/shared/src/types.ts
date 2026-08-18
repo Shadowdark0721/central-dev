@@ -174,6 +174,23 @@ export interface WarnListDTO {
   total: number;
 }
 
+export interface ForcedNickDTO {
+  id: string;
+  guildId: string;
+  userId: string;
+  nickname: string;
+  setById: string | null;
+  createdAt: string;
+  updatedAt: string;
+  user?: WarnUserDTO | null;
+  setBy?: WarnUserDTO | null;
+}
+
+export interface ForcedNickListDTO {
+  items: ForcedNickDTO[];
+  total: number;
+}
+
 export interface StaffReviewDTO {
   id: string;
   ticketId: string;

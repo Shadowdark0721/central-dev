@@ -1,6 +1,13 @@
 import type { FastifyInstance } from "fastify";
+import { z } from "zod";
 import { prisma } from "@central-dev/db";
-import type { WarnDTO, WarnListDTO, WarnUserDTO } from "@central-dev/shared";
+import type {
+  ForcedNickDTO,
+  ForcedNickListDTO,
+  WarnDTO,
+  WarnListDTO,
+  WarnUserDTO,
+} from "@central-dev/shared";
 import { requireGuildAdmin } from "../plugins/auth.js";
 
 function toWarnDTO(warn: {
@@ -13,6 +20,30 @@ function toWarnDTO(warn: {
     createdAt: warn.createdAt.toISOString(),
     revokedAt: warn.revokedAt?.toISOString() ?? null,
   } as unknown as WarnDTO;
+}
+
+function toForcedNickDTO(row: {
+  createdAt: Date;
+  updatedAt: Date;
+  [key: string]: unknown;
+}): ForcedNickDTO {
+  return {
+    ...row,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  } as unknown as ForcedNickDTO;
+}
+
+async function withBot<T>(
+  guildId: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Bot offline";
+    throw new Error(message);
+  }
 }
 
 async function getBotGuild(guildId: string) {
@@ -122,6 +153,106 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
         })
         .catch(() => undefined);
       return toWarnDTO(updated);
+    },
+  );
+
+  app.get(
+    "/guilds/:guildId/forced-nicks",
+    { preHandler: [requireGuildAdmin] },
+    async (request) => {
+      const { guildId } = request.params as { guildId: string };
+      const [items, total] = await Promise.all([
+        prisma.forcedNick.findMany({
+          where: { guildId },
+          orderBy: { updatedAt: "desc" },
+        }),
+        prisma.forcedNick.count({ where: { guildId } }),
+      ]);
+      const profiles = await resolveWarnProfiles(guildId, [
+        ...items.map((row) => row.userId),
+        ...items.map((row) => row.setById ?? ""),
+      ]);
+      return {
+        items: items.map((row) => ({
+          ...toForcedNickDTO(row),
+          user: profiles.get(row.userId) ?? null,
+          setBy: row.setById ? profiles.get(row.setById) ?? null : null,
+        })),
+        total,
+      } as ForcedNickListDTO;
+    },
+  );
+
+  const forcedNickBodySchema = z.object({
+    userId: z.string().regex(/^\d{17,20}$/),
+    nickname: z.string().trim().min(1).max(32),
+  });
+
+  app.post(
+    "/guilds/:guildId/forced-nicks",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId } = request.params as { guildId: string };
+      const parsed = forcedNickBodySchema.safeParse(request.body ?? {});
+      if (!parsed.success) {
+        return reply.code(400).send({ error: "Datos invalidos" });
+      }
+      const actorId = request.session?.sub;
+      if (!actorId) {
+        return reply.code(401).send({ error: "Sesion invalida" });
+      }
+      try {
+        const { forceNickname } = await import("@central-dev/bot/forcedNick");
+        const result = await withBot(guildId, () =>
+          forceNickname(
+            guildId,
+            actorId,
+            parsed.data.userId,
+            parsed.data.nickname,
+          ),
+        );
+        if (!result.ok) {
+          return reply.code(400).send({ error: result.message });
+        }
+        return { ok: true, message: result.message };
+      } catch (err) {
+        return reply.code(503).send({
+          error:
+            err instanceof Error ? err.message : "El bot no esta disponible",
+        });
+      }
+    },
+  );
+
+  app.delete(
+    "/guilds/:guildId/forced-nicks/:userId",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId, userId } = request.params as {
+        guildId: string;
+        userId: string;
+      };
+      const actorId = request.session?.sub;
+      if (!actorId) {
+        return reply.code(401).send({ error: "Sesion invalida" });
+      }
+      try {
+        const { releaseForcedNickname } = await import(
+          "@central-dev/bot/forcedNick"
+        );
+        const result = await withBot(guildId, () =>
+          releaseForcedNickname(guildId, actorId, userId),
+        );
+        if (!result.ok) {
+          return reply.code(400).send({ error: result.message });
+        }
+        return { ok: true, message: result.message };
+      } catch (err) {
+        return reply.code(503).send({
+          error:
+            err instanceof Error ? err.message : "El bot no esta disponible",
+        });
+      }
     },
   );
 }

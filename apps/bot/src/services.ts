@@ -43,6 +43,7 @@ import { PollService } from "./modules/polls/PollService.js";
 import { TagService } from "./modules/tags/TagService.js";
 import { AppealService } from "./modules/appeals/AppealService.js";
 import { VoiceCounterService } from "./modules/voiceCounters/VoiceCounterService.js";
+import { ForcedNickService } from "./modules/moderation/ForcedNickService.js";
 
 export type { ModerationAction } from "./modules/moderation/ModerationService.js";
 
@@ -53,6 +54,8 @@ export const suggestionService = new SuggestionService();
 export const suggestionSetupService = new SuggestionSetupService();
 
 export const moderationService = new ModerationService();
+
+export const forcedNickService = new ForcedNickService();
 
 export const reviewService = new ReviewService();
 

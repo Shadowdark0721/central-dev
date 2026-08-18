@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import type { GuildConfigDTO, WarnListDTO } from "@central-dev/shared";
+import type { ForcedNickListDTO, GuildConfigDTO, WarnListDTO } from "@central-dev/shared";
 import { api } from "../lib/api-client";
 import { Spinner } from "../components/Spinner";
 import { Card } from "../components/Card";
@@ -12,11 +12,12 @@ import { DiscordUser } from "../components/DiscordUser";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../lib/toast";
 
-type PageTab = "config" | "warnings";
+type PageTab = "config" | "warnings" | "nicknames";
 
 const PAGE_TABS: TabItem<PageTab>[] = [
   { id: "config", label: "Configuracion" },
   { id: "warnings", label: "Advertencias" },
+  { id: "nicknames", label: "Apodos forzados" },
 ];
 
 export function ModeracionPage() {
@@ -42,6 +43,7 @@ export function ModeracionPage() {
       <div>
         {tab === "config" && <ConfigTab guildId={guildId ?? ""} />}
         {tab === "warnings" && <WarningsTab guildId={guildId ?? ""} />}
+        {tab === "nicknames" && <ForcedNicksTab guildId={guildId ?? ""} />}
       </div>
     </div>
   );
@@ -403,6 +405,152 @@ function WarningsTab({ guildId }: { guildId: string }) {
                     Remover
                   </Button>
                 )}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ForcedNicksTab({ guildId }: { guildId: string }) {
+  const toast = useToast();
+  const [userId, setUserId] = useState("");
+  const [nickname, setNickname] = useState("");
+  const [data, setData] = useState<ForcedNickListDTO | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async () => {
+    if (!guildId) return;
+    try {
+      const result = await api.get<ForcedNickListDTO>(
+        `/api/guilds/${guildId}/forced-nicks`,
+      );
+      setData(result);
+    } catch (err) {
+      toast.error(
+        "No se pudieron cargar los apodos forzados",
+        String((err as Error).message),
+      );
+    }
+  }, [guildId, toast]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const forceNick = async () => {
+    if (!userId.trim() || !nickname.trim()) {
+      toast.error("Completa usuario y apodo");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.post(`/api/guilds/${guildId}/forced-nicks`, {
+        userId: userId.trim(),
+        nickname: nickname.trim(),
+      });
+      setNickname("");
+      await reload();
+      toast.success("Apodo forzado");
+    } catch (err) {
+      toast.error("No se pudo forzar", String((err as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const releaseNick = async (targetId: string) => {
+    setBusy(true);
+    try {
+      await api.del(`/api/guilds/${guildId}/forced-nicks/${targetId}`);
+      await reload();
+      toast.success("Apodo liberado");
+    } catch (err) {
+      toast.error("No se pudo liberar", String((err as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="app-stack">
+      <Card
+        title="Forzar apodo"
+        subtitle="El usuario no podra cambiarlo. Si se va y vuelve, se reaplica solo."
+      >
+        <div className="app-grid app-grid--2">
+          <Field label="ID de usuario">
+            <Input
+              value={userId}
+              onChange={(event) => setUserId(event.target.value)}
+              placeholder="ID de Discord"
+            />
+          </Field>
+          <Field label="Apodo">
+            <Input
+              value={nickname}
+              onChange={(event) => setNickname(event.target.value)}
+              placeholder="Maximo 32 caracteres"
+              maxLength={32}
+            />
+          </Field>
+        </div>
+        <div className="app-row" style={{ marginTop: 12 }}>
+          <Button variant="primary" onClick={() => void forceNick()} loading={busy}>
+            Forzar apodo
+          </Button>
+        </div>
+      </Card>
+
+      {!data ? (
+        <Spinner />
+      ) : data.items.length === 0 ? (
+        <EmptyState
+          title="Sin apodos forzados"
+          description="Nadie tiene un apodo bloqueado en este servidor."
+        />
+      ) : (
+        <div className="app-stack">
+          {data.items.map((row) => (
+            <Card key={row.id} tight>
+              <div
+                className="app-row"
+                style={{ justifyContent: "space-between", gap: 12 }}
+              >
+                <div
+                  className="app-row"
+                  style={{ gap: 12, minWidth: 0, flex: 1 }}
+                >
+                  <DiscordUser
+                    userId={row.userId}
+                    name={row.user?.username}
+                    avatarHash={row.user?.avatar}
+                    size="md"
+                    monoId={false}
+                  />
+                  <div style={{ minWidth: 0 }}>
+                    <p className="card-title" style={{ fontSize: 14 }}>
+                      {row.nickname}
+                    </p>
+                    <p
+                      className="text-body"
+                      style={{ color: "var(--text-faint)", fontSize: 12 }}
+                    >
+                      Actualizado{" "}
+                      {new Date(row.updatedAt).toLocaleString("es")}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => void releaseNick(row.userId)}
+                  disabled={busy}
+                >
+                  Liberar
+                </Button>
               </div>
             </Card>
           ))}

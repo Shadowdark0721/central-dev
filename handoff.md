@@ -1,20 +1,37 @@
 # Handoff
 
 ## Objetivo
-Staff (Soporte) con acceso y notificacion al abrir ticket, sin depender de "Aplicar permisos".
+Apodos forzados: slash + dashboard, persistidos en DB, se restauran al cambiar apodo, al rejoin y cada 60s.
 
 ## Que se hizo
-- Fix permisos al abrir: `ensureAccessRoleOverwrites` (commit `059e546`, pusheado).
-- Fix pings: mensaje 1 solo con `@usuario` + `@roles staff` (content, notifica); mensaje 2 embed de bienvenida sin menciones (Discord no notifica dentro de embeds). Campo "Abierto por" ahora muestra nombre, no `<@id>` falso en embed.
-
-## Archivos en vuelo
-- `apps/bot/src/modules/tickets/TicketService.ts` (ping split, sin commit)
+- Modelo `ForcedNick` (unique guildId+userId) en schema SQLite y Postgres + migracion `20260817000000_forced_nick`.
+- `ForcedNickService`: force/release/list, restore en `GuildMemberAdd`/`GuildMemberUpdate`, sweep cada 60s.
+- Slash `/mod apodo forzar|liberar|listar` (requiere admin del servidor).
+- API: `GET/POST /api/guilds/:guildId/forced-nicks`, `DELETE .../:userId` (bridge `@central-dev/bot/forcedNick`).
+- Dashboard: tab **Apodos forzados** en Moderacion (`ModeracionPage`).
 
 ## Estado actual
-- Permisos: en prod tras `059e546`. Pings: cambio local pendiente commit/push.
+- Build local OK (shared/bot/api/web). SQLite dev con `db push` aplicado.
+- Codigo listo para push/deploy; prod necesita tabla `ForcedNick` en Supabase.
+
+## SQL prod (idempotente)
+```sql
+CREATE TABLE IF NOT EXISTS "ForcedNick" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "guildId" TEXT NOT NULL REFERENCES "Guild"("id") ON DELETE CASCADE,
+  "userId" TEXT NOT NULL,
+  "nickname" TEXT NOT NULL,
+  "setById" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "ForcedNick_guildId_userId_key" ON "ForcedNick"("guildId", "userId");
+CREATE INDEX IF NOT EXISTS "ForcedNick_guildId_idx" ON "ForcedNick"("guildId");
+```
 
 ## No probado
-- Notificacion real de @Soporte en Discord post-fix de pings.
+- Flujo real en Discord post-deploy (forzar, intentar cambiar apodo, salir/entrar).
+- Dashboard en prod con bot online.
 
 ## Siguiente paso
-- Commit+push del split de ping; deploy; abrir ticket y confirmar que Soporte recibe notificacion roja.
+- Tras deploy: aplicar SQL en Supabase si 500 en forced-nicks; probar `/mod apodo forzar` y tab del dashboard.

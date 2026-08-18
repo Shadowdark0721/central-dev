@@ -14,6 +14,7 @@ import {
   seasonalEventService,
   pollService,
   voiceCounterService,
+  forcedNickService,
 } from "./services.js";
 
 export async function startBot(): Promise<void> {
@@ -50,6 +51,7 @@ export async function startBot(): Promise<void> {
   gameManager.start();
   pollService.start();
   voiceCounterService.start();
+  forcedNickService.start();
   if (config.retentionEnabled) {
     giveawayService.start();
     seasonalEventService.start();

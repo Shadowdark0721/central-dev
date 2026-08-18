@@ -35,6 +35,7 @@ import {
   xpService,
   automodService,
   pollService,
+  forcedNickService,
 } from "../services.js";
 import { logger } from "../logger.js";
 import { devLog } from "../devLog.js";
@@ -452,6 +453,9 @@ export function registerEvents(client: Client): void {
     welcomeService
       .onMemberAdd(member as GuildMember)
       .catch((err) => logger.error(err, "Fallo la bienvenida"));
+    forcedNickService
+      .onMemberAdd(member as GuildMember)
+      .catch((err) => logger.error(err, "Fallo el apodo forzado al entrar"));
   });
 
   client.on(Events.GuildMemberRemove, (member) => {
@@ -464,6 +468,9 @@ export function registerEvents(client: Client): void {
     boostService
       .onMemberUpdate(oldMember as GuildMember, newMember as GuildMember)
       .catch((err) => logger.error(err, "Fallo el mensaje de boost"));
+    forcedNickService
+      .onMemberUpdate(oldMember as GuildMember, newMember as GuildMember)
+      .catch((err) => logger.error(err, "Fallo la restauracion de apodo forzado"));
   });
 
   client.on(Events.MessageCreate, (message) => {

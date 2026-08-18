@@ -9,7 +9,7 @@ import {
   type TextChannel,
   type UserContextMenuCommandInteraction,
 } from "discord.js";
-import { moderationService, type ModerationAction } from "../services.js";
+import { moderationService, forcedNickService, type ModerationAction } from "../services.js";
 import { isGuildAdmin, canAccessDashboardWrites } from "../util/admin.js";
 import { EMBED_COLOR } from "@central-dev/shared";
 
@@ -260,6 +260,45 @@ export const moderationCommands = [
               .setDescription("Cantidad de mensajes (1-100)")
               .setRequired(true),
           ),
+      )
+      .addSubcommandGroup((group) =>
+        group
+          .setName("apodo")
+          .setDescription("Forzar o liberar apodos")
+          .addSubcommand((sub) =>
+            sub
+              .setName("forzar")
+              .setDescription("Fuerza un apodo que el usuario no puede cambiar")
+              .addUserOption((option) =>
+                option
+                  .setName("usuario")
+                  .setDescription("Usuario objetivo")
+                  .setRequired(true),
+              )
+              .addStringOption((option) =>
+                option
+                  .setName("apodo")
+                  .setDescription("Apodo a imponer")
+                  .setRequired(true)
+                  .setMaxLength(32),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("liberar")
+              .setDescription("Quita el apodo forzado de un usuario")
+              .addUserOption((option) =>
+                option
+                  .setName("usuario")
+                  .setDescription("Usuario objetivo")
+                  .setRequired(true),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("listar")
+              .setDescription("Lista apodos forzados activos"),
+          ),
       ),
     async execute(interaction: ChatInputCommandInteraction) {
       const member = await ensureMember(interaction);
@@ -345,6 +384,56 @@ export const moderationCommands = [
           amount,
         );
         await interaction.editReply({ content: result.message });
+        return;
+      }
+      const apodoGroup = interaction.options.getSubcommandGroup(false);
+      if (apodoGroup === "apodo") {
+        if (!(await isGuildAdmin(member))) {
+          await interaction.reply({
+            content: "No tienes permisos para gestionar apodos forzados.",
+            flags: "Ephemeral",
+          });
+          return;
+        }
+        const apodoAction = interaction.options.getSubcommand();
+        await interaction.deferReply({ flags: "Ephemeral" });
+        if (apodoAction === "forzar") {
+          const target = interaction.options.getUser("usuario", true);
+          const nickname = interaction.options.getString("apodo", true);
+          const result = await forcedNickService.force(
+            interaction.guild!,
+            member.id,
+            target.id,
+            nickname,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        if (apodoAction === "liberar") {
+          const target = interaction.options.getUser("usuario", true);
+          const result = await forcedNickService.release(
+            interaction.guild!,
+            member.id,
+            target.id,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        const rows = await forcedNickService.list(interaction.guildId!);
+        if (rows.length === 0) {
+          await interaction.editReply({
+            content: "No hay apodos forzados en este servidor.",
+          });
+          return;
+        }
+        await interaction.editReply({
+          content: rows
+            .map(
+              (row: { userId: string; nickname: string; updatedAt: Date }) =>
+                `<@${row.userId}>: **${row.nickname}** (desde ${row.updatedAt.toLocaleString("es")})`,
+            )
+            .join("\n"),
+        });
       }
     },
   },
