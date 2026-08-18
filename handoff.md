@@ -1,29 +1,27 @@
 # Handoff
 
 ## Objetivo
-Acelerar el monitor: detectaba y borraba lento.
+Desplegar la optimizacion del monitor (delete en raw, sin await).
 
 ## Estado actual
 ### Funciona
-- Monitor en prod (`4fb3118`) pero lento: esperaba el REST de `message.delete()` y chequeaba `deletable` (recorre permisos).
+- Push `965650d` en `main`.
+- Render `dep-da2eo6142hec738cib3g` live.
 
 ### No funciona
 - Sweep de encuestas: falta enum `PollStatus`.
 
 ### Sin probar
-- Optimizacion local (no pusheada): delete disparado en el paquete `raw` de gateway, sin await y sin `deletable`. `MessageCreate` solo salta XP/actividad.
+- Si el monitor borra mas rapido en Discord. El usuario lo tiene que medir.
 
 ## Archivos en vuelo
-- `apps/bot/src/modules/moderation/MessageMonitorService.ts`
-- `apps/bot/src/events/index.ts`
+- Ninguno (ya en main).
 
 ## Cambios de sesion
-- `silenceRaw` en `Events.Raw` (MESSAGE_CREATE/UPDATE) -> `rest.delete` fire-and-forget.
-- Hot path: Set.has, cero Prisma, cero permisos.
-- `MessageCreate` sincrono: si esta watched, return; no espera el delete.
+- Commit+push del delete fire-and-forget en gateway raw. Deploy live.
 
 ## Intentos fallidos
-- El await de `message.delete()` + `deletable` dejaba el mensaje visible el RTT completo a Discord.
+- Ninguno en este deploy.
 
 ## Siguiente paso
-Commit+push y, tras el deploy, probar el monitor contra un usuario de prueba para ver si el borrado se siente inmediato.
+Probar `/mod monitor` contra un usuario y decir si el borrado se siente mas rapido.
