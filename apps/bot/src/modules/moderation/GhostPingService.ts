@@ -1,8 +1,10 @@
+import { Routes } from "discord.js";
 import { prisma } from "@central-dev/db";
 import { isOwnerUser } from "../../util/admin.js";
 import { logger } from "../../logger.js";
+import { getClient } from "../../clientStore.js";
 
-const INTERVAL_MS = 1250;
+const INTERVAL_MS = 1200;
 
 type GhostJob = {
   guildId: string;
@@ -14,6 +16,8 @@ type GhostJob = {
 export class GhostPingService {
   private jobs = new Map<string, GhostJob>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private lastSendAtByChannel = new Map<string, number>();
+  private channelTail = new Map<string, Promise<unknown>>();
 
   private key(guildId: string, userId: string): string {
     return `${guildId}:${userId}`;
@@ -35,28 +39,57 @@ export class GhostPingService {
     this.timers.set(key, timer);
   }
 
+  private runInChannel(channelId: string, fn: () => Promise<void>): Promise<void> {
+    const prev = this.channelTail.get(channelId) ?? Promise.resolve();
+    const run = prev.then(fn, fn);
+    this.channelTail.set(
+      channelId,
+      run.then(() => undefined).catch(() => undefined),
+    );
+    return run;
+  }
+
   private async tick(key: string): Promise<void> {
     const job = this.jobs.get(key);
     if (!job) return;
+    const started = Date.now();
+    let ok = false;
     try {
-      const { getClient } = await import("../../clientStore.js");
-      const client = getClient();
-      const channel = await client.channels.fetch(job.channelId).catch(() => null);
-      if (channel && channel.isTextBased() && "send" in channel) {
-        const sent = await channel.send({
-          content: job.content
-            ? `<@${job.userId}> ${job.content}`
-            : `<@${job.userId}>`,
-          allowedMentions: { users: [job.userId] },
-        });
-        void sent.delete().catch(() => undefined);
-      }
+      await this.runInChannel(job.channelId, async () => {
+        const gap =
+          INTERVAL_MS - (Date.now() - (this.lastSendAtByChannel.get(job.channelId) ?? 0));
+        if (gap > 0) {
+          await new Promise((resolve) => setTimeout(resolve, gap));
+        }
+        if (!this.jobs.has(key)) return;
+        const client = getClient();
+        const created = (await client.rest.post(
+          Routes.channelMessages(job.channelId),
+          {
+            body: {
+              content: job.content
+                ? `<@${job.userId}> ${job.content}`
+                : `<@${job.userId}>`,
+              allowed_mentions: { parse: [], users: [job.userId] },
+            },
+          },
+        )) as { id: string };
+        this.lastSendAtByChannel.set(job.channelId, Date.now());
+        ok = true;
+        if (created?.id) {
+          void client.rest
+            .delete(Routes.channelMessage(job.channelId, created.id))
+            .catch(() => undefined);
+        }
+      });
     } catch (err) {
       logger.warn({ err, key }, "Fallo un ping fantasma");
     }
-    if (this.jobs.has(key)) {
-      this.arm(key, INTERVAL_MS);
-    }
+    if (!this.jobs.has(key)) return;
+    this.arm(
+      key,
+      ok ? Math.max(50, INTERVAL_MS - (Date.now() - started)) : INTERVAL_MS,
+    );
   }
 
   async start(): Promise<void> {

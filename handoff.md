@@ -1,27 +1,29 @@
 # Handoff
 
 ## Objetivo
-Desplegar mensaje opcional en `/mod molestar`.
+Loop de ping fantasma mas corto (~1.2s) sin comerse el bucket de canal (5 msg / 5s).
 
 ## Estado actual
 ### Funciona
-- Push `ccbfbbe` en `main`.
-- Render `dep-da2faejtqb8s738n3l8g` live.
+- Molestar + caption opcional en prod (`ccbfbbe`).
 
 ### No funciona
 - Sweep de encuestas: falta enum `PollStatus`.
 
 ### Sin probar
-- `/mod molestar activar` con y sin opcion `mensaje` en Discord. Recargar cliente si no aparece `mensaje`.
+- REST directo + cola por canal + 1200ms. **Listo para push.**
 
 ## Archivos en vuelo
-- Ninguno (ya en main).
+- `apps/bot/src/modules/moderation/GhostPingService.ts`
 
 ## Cambios de sesion
-- Commit+push del caption opcional. Deploy live.
+- POST/DELETE por REST, sin fetch de canal.
+- 1200ms entre envios del mismo canal (por debajo de 5/5s).
+- Varios targets en el mismo canal se serializan.
+- Si el send falla, espera 1200ms enteros (no reintenta en 0ms).
 
 ## Intentos fallidos
-- Ninguno en este deploy.
+- El ciclo de ~5s era fetch + send + 1250ms extra.
 
 ## Siguiente paso
-Probar `/mod molestar activar` sin mensaje y con `mensaje`.
+Commit+push a main. Medir el ciclo en Discord tras el deploy de Render.
