@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import type { GuildConfigDTO } from "@central-dev/shared";
+import { DEFAULT_BOOST_CARD } from "@central-dev/shared";
 import { api } from "../lib/api-client";
 import { Spinner } from "../components/Spinner";
 import { Card } from "../components/Card";
@@ -73,6 +74,7 @@ export function BoostPage() {
           onEmbed={(value) => setConfig({ ...config, boostEmbed: value })}
           card={config.boostCard}
           onCard={(value) => setConfig({ ...config, boostCard: value })}
+          cardDefaults={DEFAULT_BOOST_CARD}
           busy={busy}
           onSave={save}
         />

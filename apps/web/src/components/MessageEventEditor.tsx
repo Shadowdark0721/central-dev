@@ -28,6 +28,7 @@ export interface MessageEventEditorProps {
   onEmbed: (value: EmbedStyleDTO) => void;
   card: CardStyleDTO;
   onCard: (value: CardStyleDTO) => void;
+  cardDefaults?: CardStyleDTO;
   busy: boolean;
   onSave: () => void;
 }
@@ -48,6 +49,7 @@ export function MessageEventEditor({
   onEmbed,
   card,
   onCard,
+  cardDefaults,
   busy,
   onSave,
 }: MessageEventEditorProps) {
@@ -106,7 +108,12 @@ export function MessageEventEditor({
         <EmbedBuilderFields guildId={guildId} value={embed} onChange={onEmbed} />
       )}
       {style === "CARD" && (
-        <CardStyleEditor guildId={guildId} value={card} onChange={onCard} />
+        <CardStyleEditor
+          guildId={guildId}
+          value={card}
+          onChange={onCard}
+          defaults={cardDefaults}
+        />
       )}
 
       <div className="app-row" style={{ justifyContent: "flex-end" }}>

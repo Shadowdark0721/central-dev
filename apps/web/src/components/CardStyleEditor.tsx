@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CARD_FONT_VALUES, type CardFont, type CardStyleDTO } from "@central-dev/shared";
+import { CARD_FONT_VALUES, DEFAULT_CARD_STYLE, type CardFont, type CardStyleDTO } from "@central-dev/shared";
 import { api } from "../lib/api-client";
 import { Field, Input } from "./Field";
 import { Button } from "./Button";
@@ -19,6 +19,7 @@ interface CardStyleEditorProps {
   guildId: string;
   value: CardStyleDTO;
   onChange: (value: CardStyleDTO) => void;
+  defaults?: CardStyleDTO;
 }
 
 function colorSwatchProps(value: string) {
@@ -41,6 +42,7 @@ export function CardStyleEditor({
   guildId,
   value,
   onChange,
+  defaults = DEFAULT_CARD_STYLE,
 }: CardStyleEditorProps) {
   const set = <K extends keyof CardStyleDTO>(key: K, next: CardStyleDTO[K]) =>
     onChange({ ...value, [key]: next });
@@ -153,25 +155,7 @@ export function CardStyleEditor({
           <Button
             size="sm"
             variant="ghost"
-            onClick={() =>
-              onChange({
-                showAvatar: true,
-                avatarBorderColor: "#5865F2",
-                avatarBorderWidth: 3,
-                avatarSize: 128,
-                font: "POPPINS",
-                textColor: "#ffffff",
-                backgroundColor: "#000000",
-                backgroundImageUrl: "",
-                overlayColor: "#000000",
-                overlayOpacity: 40,
-                title: "WELCOME",
-                subtitle: "",
-                showUsernameLine: true,
-                width: 800,
-                height: 450,
-              })
-            }
+            onClick={() => onChange({ ...defaults })}
           >
             Restaurar defaults
           </Button>
@@ -192,7 +176,6 @@ function CardPngPreview({
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const { width, height } = value;
 
   useEffect(() => {
     let cancelled = false;
@@ -237,16 +220,15 @@ function CardPngPreview({
 
   return (
     <div
-      className="card liquid-glass"
       style={{
         width: "100%",
-        overflow: "hidden",
+        overflow: "visible",
         position: "relative",
-        aspectRatio: `${width} / ${height}`,
-        maxHeight: 320,
-        display: "grid",
-        placeItems: "center",
+        display: "block",
         background: "#0b0b0f",
+        border: "1px solid var(--border-soft)",
+        borderRadius: 12,
+        padding: 12,
       }}
     >
       {dataUrl ? (
@@ -255,9 +237,10 @@ function CardPngPreview({
           alt="Preview de tarjeta"
           style={{
             width: "100%",
-            height: "100%",
-            objectFit: "contain",
+            height: "auto",
+            maxWidth: "100%",
             display: "block",
+            objectFit: "contain",
           }}
         />
       ) : (

@@ -1,23 +1,39 @@
 # Handoff
 
 ## Objetivo
-Cortar pings fantasma zombies de verdad.
+Que las tarjetas de bienvenida, despedida y boost dejen de verse recortadas, y dejar en prod un mensaje de cada tipo (boost con gatito de fondo).
 
 ## Estado actual
 ### Hecho
-- `GhostPing` en prod: 0 filas.
-- Servicio Render `central-dev` suspendido y despues resumed (proceso nuevo, sin jobs en memoria).
-- Fix de disable en `aeac0c6`.
+- `CardRenderer` ahora escala avatar/textos para que quepan dentro del canvas, recorta el fondo al rectangulo y no usa `font-weight: 900`.
+- Preview del dashboard: se quito `maxHeight: 320`, `overflow: hidden` y `liquid-glass` sobre el PNG.
+- Estilo CARD ahora manda el texto (mencion) junto al PNG.
+- Prod (guild `1485419548571336737`): welcome/goodbye/boost en CARD, habilitados. Despedida y boost apuntan al mismo canal que bienvenida (`1536240375604318208`) porque no tenian canal propio. Boost card con imagen de gatito en `guild-assets`.
 
 ### No funciona
-- Sweep de encuestas: falta enum `PollStatus`.
-- El usuario dijo que seguia pingueando tras el primer restart. El restart no mato el proceso viejo; por eso suspend.
+- El recorte en Discord/dashboard **no esta testeado** por el usuario.
+- El deploy del renderer nuevo puede no haber salido todavia.
 
 ### Sin probar
-- Que el chat dejo de recibir pings tras el suspend/resume.
+- Preview PNG en el dashboard publicado tras el deploy.
+- Join / leave / boost reales en Discord.
+- Que el gatito se vea bien con el overlay.
 
 ## Archivos en vuelo
-- Ninguno.
+- `apps/bot/src/modules/welcome/CardRenderer.ts`
+- `apps/web/src/components/CardStyleEditor.tsx`
+- `packages/shared/src/messageStyle.ts`
+- `scripts/seed-welcome-boost-prod.mjs` (local, no commitear)
+
+## Cambios de sesion
+- Layout del PNG: padding, wrap de texto, clamp del avatar.
+- Preview CSS sin recorte.
+- Defaults y copy de welcome/goodbye/boost.
+- Seed de prod via Management API + Storage.
+
+## Intentos fallidos
+- Enfoque: grafo `search_code` de CardRenderer | Resultado: 0 hits tras reindex full | Por que fallo: esos archivos no entran al indice MCP.
+- Enfoque: GET bucket `guild-assets` | Resultado: 400 NoSuchBucket | Por que fallo: el bucket no existia; se creo y se subio.
 
 ## Siguiente paso
-Mirar timestamps en Discord. Si pings NUEVOS despues del resume, hay otro proceso con el token.
+Confirmar en el dashboard publicado y en Discord si la tarjeta se ve entera (avatar + titulo + username) y si el boost muestra el gatito.

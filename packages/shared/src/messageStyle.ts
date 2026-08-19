@@ -88,8 +88,8 @@ export const cardStyleSchema = z.object({
   backgroundImageUrl: z.string().max(2000).default(""),
   overlayColor: hexColorSchema.default("#000000"),
   overlayOpacity: z.number().int().min(0).max(100).default(40),
-  title: z.string().max(256).default("WELCOME"),
-  subtitle: z.string().max(2000).default(""),
+  title: z.string().max(256).default("BIENVENIDO"),
+  subtitle: z.string().max(2000).default("{{server}} te estaba esperando. Ya somos {{members}}."),
   showUsernameLine: z.boolean().default(true),
   width: z.number().int().min(320).max(1024).default(800),
   height: z.number().int().min(160).max(768).default(450),
@@ -111,32 +111,70 @@ export const DEFAULT_EMBED_STYLE: EmbedStyleDTO = {
   timestamp: false,
 };
 
-export const DEFAULT_CARD_STYLE: CardStyleDTO = {
+export const DEFAULT_WELCOME_CARD: CardStyleDTO = {
   showAvatar: true,
   avatarBorderColor: "#5865F2",
-  avatarBorderWidth: 3,
-  avatarSize: 128,
+  avatarBorderWidth: 6,
+  avatarSize: 96,
   font: "POPPINS",
   textColor: "#ffffff",
-  backgroundColor: "#000000",
+  backgroundColor: "#0b1020",
   backgroundImageUrl: "",
-  overlayColor: "#000000",
-  overlayOpacity: 40,
-  title: "WELCOME",
-  subtitle: "",
+  overlayColor: "#020617",
+  overlayOpacity: 46,
+  title: "BIENVENIDO",
+  subtitle: "{{server}} te estaba esperando. Ya somos {{members}}.",
   showUsernameLine: true,
   width: 800,
   height: 450,
 };
 
+export const DEFAULT_GOODBYE_CARD: CardStyleDTO = {
+  showAvatar: true,
+  avatarBorderColor: "#94a3b8",
+  avatarBorderWidth: 6,
+  avatarSize: 96,
+  font: "POPPINS",
+  textColor: "#ffffff",
+  backgroundColor: "#0f172a",
+  backgroundImageUrl: "",
+  overlayColor: "#020617",
+  overlayOpacity: 50,
+  title: "HASTA PRONTO",
+  subtitle: "{{server}} te va a extrañar. Quedamos {{members}}.",
+  showUsernameLine: true,
+  width: 800,
+  height: 450,
+};
+
+export const DEFAULT_BOOST_CARD: CardStyleDTO = {
+  showAvatar: true,
+  avatarBorderColor: "#f47fff",
+  avatarBorderWidth: 6,
+  avatarSize: 96,
+  font: "POPPINS",
+  textColor: "#ffffff",
+  backgroundColor: "#1a0b1f",
+  backgroundImageUrl: "",
+  overlayColor: "#14091a",
+  overlayOpacity: 38,
+  title: "GRACIAS POR EL BOOST",
+  subtitle: "{{server}} brilla mas gracias a ti. Vamos {{boost}} boosts.",
+  showUsernameLine: true,
+  width: 800,
+  height: 450,
+};
+
+export const DEFAULT_CARD_STYLE: CardStyleDTO = { ...DEFAULT_WELCOME_CARD };
+
 export const DEFAULT_WELCOME_SERVER_MESSAGE =
-  "Bienvenido {{userMention}} a {{server}}! Ya somos {{members}} miembros.";
+  "{{userMention}} acaba de entrar a {{server}}. Bienvenido, ya somos {{members}}.";
 
 export const DEFAULT_GOODBYE_MESSAGE =
-  "{{user}} abandono {{server}}. Nos quedamos en {{members}} miembros.";
+  "{{user}} se fue de {{server}}. Quedamos {{members}}.";
 
 export const DEFAULT_BOOST_MESSAGE =
-  "{{userMention}} hizo boost a {{server}}! Ya son {{boost}} boosts.";
+  "{{userMention}} acaba de boostear {{server}}. Gracias, vamos {{boost}} boosts.";
 
 export const MESSAGE_PLACEHOLDERS = [
   "{{user}}",

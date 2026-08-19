@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import type { GuildConfigDTO } from "@central-dev/shared";
+import { DEFAULT_GOODBYE_CARD, DEFAULT_WELCOME_CARD } from "@central-dev/shared";
 import { api } from "../lib/api-client";
 import { Spinner } from "../components/Spinner";
 import { Card } from "../components/Card";
@@ -105,6 +106,7 @@ function WelcomeTab({
           onEmbed={(value) => onChange({ ...config, welcomeEmbed: value })}
           card={config.welcomeCard}
           onCard={(value) => onChange({ ...config, welcomeCard: value })}
+          cardDefaults={DEFAULT_WELCOME_CARD}
           busy={busy}
           onSave={save}
         />
@@ -171,6 +173,7 @@ function GoodbyeTab({
           onEmbed={(value) => onChange({ ...config, goodbyeEmbed: value })}
           card={config.goodbyeCard}
           onCard={(value) => onChange({ ...config, goodbyeCard: value })}
+          cardDefaults={DEFAULT_GOODBYE_CARD}
           busy={busy}
           onSave={save}
         />

@@ -2449,10 +2449,9 @@ async function secBienvenida() {
     JSON.stringify((welcomePayload?.files ?? []).map((f: any) => f.name)),
   );
   check(
-    "CARD no manda texto plano del mensaje",
-    welcomePayload?.content === undefined ||
-      welcomePayload?.content === null ||
-      String(welcomePayload?.content ?? "").trim() === "",
+    "CARD manda PNG y el texto con mencion",
+    Boolean(welcomeFile) &&
+      String(welcomePayload?.content ?? "").includes("<@"),
     String(welcomePayload?.content),
   );
   await prisma.guild.update({
