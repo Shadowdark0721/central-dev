@@ -2449,10 +2449,15 @@ async function secBienvenida() {
     JSON.stringify((welcomePayload?.files ?? []).map((f: any) => f.name)),
   );
   check(
-    "CARD manda PNG y el texto con mencion",
+    "CARD manda PNG, embed y mencion",
     Boolean(welcomeFile) &&
-      String(welcomePayload?.content ?? "").includes("<@"),
-    String(welcomePayload?.content),
+      String(welcomePayload?.content ?? "").includes("<@") &&
+      Array.isArray(welcomePayload?.embeds) &&
+      welcomePayload.embeds.length > 0,
+    JSON.stringify({
+      content: welcomePayload?.content,
+      embeds: welcomePayload?.embeds?.length,
+    }),
   );
   await prisma.guild.update({
     where: { id: GUILD_ID },

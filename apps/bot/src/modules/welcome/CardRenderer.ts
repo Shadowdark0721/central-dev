@@ -167,8 +167,8 @@ function clamp(value: number, min: number, max: number): number {
 export class CardRenderer {
   async render(style: CardStyleDTO, ctx: CardRenderContext): Promise<Buffer> {
     ensureFonts();
-    const width = clamp(Math.round(style.width || 800), 320, 1024);
-    const height = clamp(Math.round(style.height || 450), 160, 768);
+    const width = clamp(Math.round(style.width || 1024), 320, 1024);
+    const height = clamp(Math.round(style.height || 500), 160, 768);
     const canvas = createCanvas(width, height);
     const g = canvas.getContext("2d");
     const rgb = hexToRgb(style.backgroundColor);
@@ -196,75 +196,71 @@ export class CardRenderer {
     g.fillRect(0, 0, width, height);
 
     const family = resolveFamily(style.font);
-    const padX = Math.max(28, Math.round(width * 0.06));
-    const padY = Math.max(24, Math.round(height * 0.07));
-    const innerH = Math.max(80, height - padY * 2);
+    const padX = Math.max(36, Math.round(width * 0.055));
+    const padY = Math.max(28, Math.round(height * 0.07));
     const maxTextWidth = Math.max(80, width - padX * 2);
     const centerX = width / 2;
-
     const titleText = (ctx.title || "").trim();
     const subtitleText = (ctx.subtitle || "").trim();
     const usernameText = style.showUsernameLine
       ? `@${(ctx.username || "usuario").trim()}`
       : "";
 
+    let titleSize = clamp(Math.round(width / 14), 32, 68);
+    let usernameSize = clamp(Math.round(width / 28), 18, 32);
+    let subtitleSize = clamp(Math.round(width / 36), 16, 24);
+    let gap = clamp(Math.round(height * 0.028), 10, 18);
+    const footerLineH = Math.round(subtitleSize * 1.28);
+    g.font = `${subtitleSize}px ${family}`;
+    const subtitleLines = subtitleText
+      ? wrapLines(g, subtitleText, maxTextWidth, 2)
+      : [];
+    const footerBlock = subtitleLines.length * footerLineH;
+    const footerTop =
+      height - padY - footerBlock - (subtitleLines.length > 0 ? 4 : 0);
+    const topBottom = subtitleLines.length > 0 ? footerTop - gap : height - padY;
+    const topH = Math.max(80, topBottom - padY);
+
     let avatarSize = style.showAvatar ? Math.max(0, Math.round(style.avatarSize)) : 0;
-    avatarSize = Math.min(avatarSize, Math.round(width * 0.34), Math.round(innerH * 0.5));
-    let titleSize = clamp(Math.round(height * 0.088), 18, 44);
-    let usernameSize = clamp(Math.round(height * 0.048), 13, 22);
-    let subtitleSize = clamp(Math.round(height * 0.042), 12, 20);
-    let gap = clamp(Math.round(height * 0.02), 6, 12);
+    avatarSize = Math.min(
+      avatarSize,
+      Math.round(width * 0.3),
+      Math.round(topH * 0.58),
+    );
 
     let titleLines: string[] = [];
-    let subtitleLines: string[] = [];
     let stackHeight = 0;
-
-    for (let step = 0; step < 10; step++) {
+    for (let step = 0; step < 12; step++) {
       g.font = `bold ${titleSize}px ${family}`;
       titleLines = titleText ? wrapLines(g, titleText, maxTextWidth, 2) : [];
-      g.font = `bold ${usernameSize}px ${family}`;
-      const usernameFits = usernameText
-        ? wrapLines(g, usernameText, maxTextWidth, 1)
-        : [];
-      g.font = `${subtitleSize}px ${family}`;
-      subtitleLines = subtitleText ? wrapLines(g, subtitleText, maxTextWidth, 3) : [];
-
       stackHeight = 0;
-      if (avatarSize > 0) {
-        stackHeight += avatarSize;
-      }
+      if (avatarSize > 0) stackHeight += avatarSize;
       if (titleLines.length > 0) {
         if (stackHeight > 0) stackHeight += gap;
-        stackHeight += titleLines.length * titleSize;
+        stackHeight += titleLines.length * Math.round(titleSize * 1.05);
       }
-      if (usernameFits.length > 0) {
-        if (stackHeight > 0) stackHeight += gap;
+      if (usernameText) {
+        if (stackHeight > 0) stackHeight += Math.round(gap * 0.7);
         stackHeight += usernameSize;
       }
-      if (subtitleLines.length > 0) {
-        if (stackHeight > 0) stackHeight += gap;
-        stackHeight += subtitleLines.length * Math.round(subtitleSize * 1.2);
-      }
-
-      if (stackHeight <= innerH) {
+      if (stackHeight <= topH) {
         break;
       }
-      if (avatarSize > 64) {
-        avatarSize = Math.max(64, Math.round(avatarSize * 0.86));
+      if (avatarSize > 120) {
+        avatarSize = Math.max(120, Math.round(avatarSize * 0.9));
         continue;
       }
-      titleSize = Math.max(16, titleSize - 2);
-      usernameSize = Math.max(12, usernameSize - 1);
-      subtitleSize = Math.max(11, subtitleSize - 1);
-      gap = Math.max(4, gap - 1);
+      titleSize = Math.max(28, titleSize - 2);
+      usernameSize = Math.max(16, usernameSize - 1);
+      gap = Math.max(8, gap - 1);
     }
 
-    let cursor = padY + Math.max(0, (innerH - stackHeight) / 2);
+    let cursor = padY + Math.max(0, (topH - stackHeight) / 2);
 
     if (avatarSize > 0) {
       const radius = avatarSize / 2;
-      const minCenter = radius + 4;
-      const maxCenter = height - radius - 4;
+      const minCenter = radius + 8;
+      const maxCenter = topBottom - radius - 8;
       const avatarY = clamp(cursor + radius, minCenter, maxCenter);
       const borderRgb = hexToRgb(style.avatarBorderColor);
       g.beginPath();
@@ -272,7 +268,7 @@ export class CardRenderer {
       g.fillStyle = `rgb(${borderRgb.r}, ${borderRgb.g}, ${borderRgb.b})`;
       g.fill();
 
-      const inner = Math.max(0, radius - Math.max(0, style.avatarBorderWidth));
+      const inner = Math.max(0, radius - Math.max(2, style.avatarBorderWidth));
       g.save();
       g.beginPath();
       g.arc(centerX, avatarY, inner, 0, Math.PI * 2);
@@ -301,7 +297,7 @@ export class CardRenderer {
         g.fillStyle = placeholder;
         g.fillRect(centerX - inner, avatarY - inner, inner * 2, inner * 2);
         g.fillStyle = "rgba(255,255,255,0.92)";
-        g.font = `bold ${Math.max(16, Math.round(inner))}px ${family}`;
+        g.font = `bold ${Math.max(18, Math.round(inner))}px ${family}`;
         g.textAlign = "center";
         g.textBaseline = "middle";
         g.fillText(
@@ -322,28 +318,31 @@ export class CardRenderer {
 
     if (titleLines.length > 0) {
       g.font = `bold ${titleSize}px ${family}`;
+      const titleLineH = Math.round(titleSize * 1.05);
       for (const line of titleLines) {
         g.fillText(line, centerX, cursor, maxTextWidth);
-        cursor += titleSize;
+        cursor += titleLineH;
       }
-      cursor += gap;
+      cursor += Math.round(gap * 0.7);
     }
 
     if (usernameText) {
-      g.globalAlpha = 0.92;
+      g.globalAlpha = 0.94;
       g.font = `bold ${usernameSize}px ${family}`;
       g.fillText(usernameText, centerX, cursor, maxTextWidth);
       g.globalAlpha = 1;
-      cursor += usernameSize + gap;
     }
 
     if (subtitleLines.length > 0) {
-      g.globalAlpha = 0.82;
-      g.font = `${subtitleSize}px ${family}`;
-      const lineH = Math.round(subtitleSize * 1.2);
+      g.globalAlpha = 0.88;
+      g.font = `bold ${subtitleSize}px ${family}`;
+      let footerY = footerTop;
       for (const line of subtitleLines) {
-        g.fillText(line, centerX, cursor, maxTextWidth);
-        cursor += lineH;
+        if (footerY + footerLineH > height - 8) {
+          break;
+        }
+        g.fillText(line, centerX, footerY, maxTextWidth);
+        footerY += footerLineH;
       }
       g.globalAlpha = 1;
     }

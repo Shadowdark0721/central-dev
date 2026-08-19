@@ -85,7 +85,10 @@ export class MessageStyleBuilder {
         const attachment = new AttachmentBuilder(png, {
           name: "cartel.png",
         });
-        return { content, embeds: [], files: [attachment] };
+        const cardEmbed = new EmbedBuilder()
+          .setColor(hexToInt(config.embed.color || config.card.avatarBorderColor || "#5865F2"))
+          .setImage("attachment://cartel.png");
+        return { content, embeds: [cardEmbed], files: [attachment] };
       }
       const embed = new EmbedBuilder()
         .setColor(hexToInt(config.embed.color || "#5865F2"))
