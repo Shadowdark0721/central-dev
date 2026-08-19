@@ -793,7 +793,7 @@ export const moderationCommands = [
           content: ghostRows
             .map(
               (row) =>
-                `<@${row.userId}> en <#${row.channelId}> — puesto por <@${row.actorId}> (${row.createdAt.toLocaleString("es")})`,
+                `<@${row.userId}> en <#${row.channelId}> — ${row.hitCount} pings — puesto por <@${row.actorId}> (${row.createdAt.toLocaleString("es")})`,
             )
             .join("\n"),
         });

@@ -11,6 +11,7 @@ type GhostJob = {
   userId: string;
   channelId: string;
   content: string | null;
+  hitCount: number;
 };
 
 export class GhostPingService {
@@ -49,6 +50,15 @@ export class GhostPingService {
     return run;
   }
 
+  private persistHits(job: GhostJob): void {
+    void prisma.ghostPing
+      .update({
+        where: { guildId_userId: { guildId: job.guildId, userId: job.userId } },
+        data: { hitCount: job.hitCount },
+      })
+      .catch(() => undefined);
+  }
+
   private async tick(key: string): Promise<void> {
     const job = this.jobs.get(key);
     if (!job) return;
@@ -76,6 +86,10 @@ export class GhostPingService {
         )) as { id: string };
         this.lastSendAtByChannel.set(job.channelId, Date.now());
         ok = true;
+        job.hitCount += 1;
+        if (job.hitCount % 10 === 0) {
+          this.persistHits(job);
+        }
         if (created?.id) {
           void client.rest
             .delete(Routes.channelMessage(job.channelId, created.id))
@@ -95,7 +109,7 @@ export class GhostPingService {
   async start(): Promise<void> {
     try {
       const rows = await prisma.ghostPing.findMany({
-        select: { guildId: true, userId: true, channelId: true, content: true },
+        select: { guildId: true, userId: true, channelId: true, content: true, hitCount: true },
       });
       for (const row of rows) {
         const key = this.key(row.guildId, row.userId);
@@ -122,13 +136,18 @@ export class GhostPingService {
       return { ok: false, message: "No puedes ponerte ping fantasma a ti mismo." };
     }
     const text = content?.trim() ? content.trim().slice(0, 1800) : null;
+    const key = this.key(guildId, userId);
+    const existingRow = await prisma.ghostPing.findUnique({
+      where: { guildId_userId: { guildId, userId } },
+      select: { hitCount: true },
+    });
+    const hitCount = this.jobs.get(key)?.hitCount ?? existingRow?.hitCount ?? 0;
     await prisma.ghostPing.upsert({
       where: { guildId_userId: { guildId, userId } },
       create: { guildId, userId, actorId, channelId, content: text },
       update: { actorId, channelId, content: text },
     });
-    const key = this.key(guildId, userId);
-    this.jobs.set(key, { guildId, userId, channelId, content: text });
+    this.jobs.set(key, { guildId, userId, channelId, content: text, hitCount });
     this.arm(key, 0);
     await prisma.auditLog
       .create({
@@ -168,6 +187,7 @@ export class GhostPingService {
       where: { guildId_userId: { guildId, userId } },
     });
     const key = this.key(guildId, userId);
+    const hits = this.jobs.get(key)?.hitCount ?? existing.hitCount;
     this.jobs.delete(key);
     this.clearTimer(key);
     await prisma.auditLog
@@ -183,14 +203,18 @@ export class GhostPingService {
       .catch(() => undefined);
     return {
       ok: true,
-      message: `Ping fantasma desactivado para <@${userId}>.`,
+      message: `Ping fantasma desactivado para <@${userId}>. Le cayeron ${hits} pings.`,
     };
   }
 
   async list(guildId: string) {
-    return prisma.ghostPing.findMany({
+    const rows = await prisma.ghostPing.findMany({
       where: { guildId },
       orderBy: { createdAt: "desc" },
     });
+    return rows.map((row) => ({
+      ...row,
+      hitCount: this.jobs.get(this.key(row.guildId, row.userId))?.hitCount ?? row.hitCount,
+    }));
   }
 }

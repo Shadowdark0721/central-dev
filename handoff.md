@@ -1,29 +1,26 @@
 # Handoff
 
 ## Objetivo
-Loop de ping fantasma mas corto (~1.2s) sin comerse el bucket de canal (5 msg / 5s).
+Contador de pings fantasma por usuario en prod.
 
 ## Estado actual
 ### Funciona
-- Molestar + caption opcional en prod (`ccbfbbe`).
+- Loop REST de molestar (`069eb85`). Sin confirmacion de velocidad.
 
 ### No funciona
 - Sweep de encuestas: falta enum `PollStatus`.
 
 ### Sin probar
-- REST directo + cola por canal + 1200ms. **Listo para push.**
+- `hitCount` en listar/desactivar. ALTER + push en curso.
 
 ## Archivos en vuelo
-- `apps/bot/src/modules/moderation/GhostPingService.ts`
+- Ninguno tras el push.
 
 ## Cambios de sesion
-- POST/DELETE por REST, sin fetch de canal.
-- 1200ms entre envios del mismo canal (por debajo de 5/5s).
-- Varios targets en el mismo canal se serializan.
-- Si el send falla, espera 1200ms enteros (no reintenta en 0ms).
+- Columna `GhostPing.hitCount`. Flush cada 10. Listar y desactivar muestran el total de la ronda.
 
 ## Intentos fallidos
-- El ciclo de ~5s era fetch + send + 1250ms extra.
+- Ninguno en el contador.
 
 ## Siguiente paso
-Commit+push a main. Medir el ciclo en Discord tras el deploy de Render.
+Tras el deploy de Render, `/mod molestar listar` y desactivar para ver el numero. Reactivar arranca en 0.
