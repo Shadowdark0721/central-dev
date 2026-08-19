@@ -1,32 +1,27 @@
 # Handoff
 
 ## Objetivo
-Mensaje opcional en `/mod molestar`: ping solo, o ping + texto.
+Desplegar mensaje opcional en `/mod molestar`.
 
 ## Estado actual
 ### Funciona
-- Ghost ping base pusheado `ecb7af3` (deploy pudo quedar a medias porque se interrumpio el wait).
+- Push `ccbfbbe` en `main`.
+- Render `dep-da2faejtqb8s738n3l8g` live.
 
 ### No funciona
 - Sweep de encuestas: falta enum `PollStatus`.
 
 ### Sin probar
-- Opcion `mensaje` en `/mod molestar activar` (no obligatoria). Codigo local, **no pusheado**. Columna `GhostPing.content` ya en SQLite y prod.
+- `/mod molestar activar` con y sin opcion `mensaje` en Discord. Recargar cliente si no aparece `mensaje`.
 
 ## Archivos en vuelo
-- `apps/bot/src/modules/moderation/GhostPingService.ts`
-- `apps/bot/src/commands/moderation.ts`
-- `packages/db/prisma/schema.prisma`
-- `packages/db/prisma/schema.postgres.prisma`
-- `packages/db/prisma/migrations/20260818020000_ghost_ping_content/migration.sql`
-- `packages/db/prisma/migrations-postgres/20260818020000_ghost_ping_content/migration.sql`
+- Ninguno (ya en main).
 
 ## Cambios de sesion
-- `mensaje` string opcional (max 1800). Sin texto = solo `<@user>`. Con texto = `<@user> texto`.
-- Intervalo sigue en 1250ms.
+- Commit+push del caption opcional. Deploy live.
 
 ## Intentos fallidos
-- Ninguno.
+- Ninguno en este deploy.
 
 ## Siguiente paso
-Commit+push y probar `/mod molestar activar` con y sin `mensaje`.
+Probar `/mod molestar activar` sin mensaje y con `mensaje`.
