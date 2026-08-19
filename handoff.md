@@ -1,32 +1,23 @@
 # Handoff
 
 ## Objetivo
-Matar pings fantasma zombies y que desactivar corte el loop de verdad.
+Cortar pings fantasma zombies de verdad.
 
 ## Estado actual
-### Funciona
-- Embed de listar (`dbc6b9e`).
-
-### Hecho ahora
-- DELETE de todas las filas `GhostPing` en prod.
-- Restart del servicio Render.
+### Hecho
+- `GhostPing` en prod: 0 filas.
+- Servicio Render `central-dev` suspendido y despues resumed (proceso nuevo, sin jobs en memoria).
+- Fix de disable en `aeac0c6`.
 
 ### No funciona
 - Sweep de encuestas: falta enum `PollStatus`.
-- Desactivar decia "no activo" si no habia fila y NO mataba el timer en memoria. Por eso seguia mandando.
+- El usuario dijo que seguia pingueando tras el primer restart. El restart no mato el proceso viejo; por eso suspend.
 
 ### Sin probar
-- Fix: stop en memoria primero + chequeo de DB cada 4s.
+- Que el chat dejo de recibir pings tras el suspend/resume.
 
 ## Archivos en vuelo
-- `apps/bot/src/modules/moderation/GhostPingService.ts`
-
-## Cambios de sesion
-- `disable` siempre mata job+timer aunque la fila ya no exista.
-- Si la fila desaparece, el tick se suelta solo.
-
-## Intentos fallidos
-- Desactivar con fila ya borrada dejaba el loop vivo (deploy viejo o memoria huerfana).
+- Ninguno.
 
 ## Siguiente paso
-Confirmar que el chat dejo de recibir pings. Push del fix.
+Mirar timestamps en Discord. Si pings NUEVOS despues del resume, hay otro proceso con el token.
