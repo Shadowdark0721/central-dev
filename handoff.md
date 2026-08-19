@@ -1,26 +1,32 @@
 # Handoff
 
 ## Objetivo
-Listar de molestar en embed, no en una linea fea.
+Matar pings fantasma zombies y que desactivar corte el loop de verdad.
 
 ## Estado actual
 ### Funciona
-- Contador en listar texto plano (`b3b17fb`). Usuario confirmo que el numero aparece.
+- Embed de listar (`dbc6b9e`).
+
+### Hecho ahora
+- DELETE de todas las filas `GhostPing` en prod.
+- Restart del servicio Render.
 
 ### No funciona
 - Sweep de encuestas: falta enum `PollStatus`.
+- Desactivar decia "no activo" si no habia fila y NO mataba el timer en memoria. Por eso seguia mandando.
 
-### Sin probar / sin pushear
-- Embed de `/mod molestar listar`.
+### Sin probar
+- Fix: stop en memoria primero + chequeo de DB cada 4s.
 
 ## Archivos en vuelo
-- `apps/bot/src/commands/moderation.ts`
+- `apps/bot/src/modules/moderation/GhostPingService.ts`
 
 ## Cambios de sesion
-- Listar arma un embed: titulo Molestar, un field por target (pings, user, canal, quien, desde), footer con el total.
+- `disable` siempre mata job+timer aunque la fila ya no exista.
+- Si la fila desaparece, el tick se suelta solo.
 
 ## Intentos fallidos
-- Ninguno en el embed.
+- Desactivar con fila ya borrada dejaba el loop vivo (deploy viejo o memoria huerfana).
 
 ## Siguiente paso
-Commit+push cuando pida. `/mod molestar listar` de nuevo tras el deploy.
+Confirmar que el chat dejo de recibir pings. Push del fix.

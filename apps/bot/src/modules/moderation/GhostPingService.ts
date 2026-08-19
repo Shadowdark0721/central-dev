@@ -12,6 +12,7 @@ type GhostJob = {
   channelId: string;
   content: string | null;
   hitCount: number;
+  lastAliveCheck?: number;
 };
 
 export class GhostPingService {
@@ -50,13 +51,20 @@ export class GhostPingService {
     return run;
   }
 
+  private stop(key: string): void {
+    this.jobs.delete(key);
+    this.clearTimer(key);
+  }
+
   private persistHits(job: GhostJob): void {
     void prisma.ghostPing
       .update({
         where: { guildId_userId: { guildId: job.guildId, userId: job.userId } },
         data: { hitCount: job.hitCount },
       })
-      .catch(() => undefined);
+      .catch(() => {
+        this.stop(this.key(job.guildId, job.userId));
+      });
   }
 
   private async tick(key: string): Promise<void> {
@@ -70,6 +78,19 @@ export class GhostPingService {
           INTERVAL_MS - (Date.now() - (this.lastSendAtByChannel.get(job.channelId) ?? 0));
         if (gap > 0) {
           await new Promise((resolve) => setTimeout(resolve, gap));
+        }
+        if (!this.jobs.has(key)) return;
+        const now = Date.now();
+        if (now - (job.lastAliveCheck ?? 0) >= 4000) {
+          job.lastAliveCheck = now;
+          const row = await prisma.ghostPing.findUnique({
+            where: { guildId_userId: { guildId: job.guildId, userId: job.userId } },
+            select: { id: true },
+          });
+          if (!row) {
+            this.stop(key);
+            return;
+          }
         }
         if (!this.jobs.has(key)) return;
         const client = getClient();
@@ -174,22 +195,24 @@ export class GhostPingService {
     actorId: string,
     userId: string,
   ): Promise<{ ok: boolean; message: string }> {
+    const key = this.key(guildId, userId);
+    const live = this.jobs.get(key);
+    this.stop(key);
     const existing = await prisma.ghostPing.findUnique({
       where: { guildId_userId: { guildId, userId } },
     });
-    if (!existing) {
+    if (!existing && !live) {
       return {
         ok: false,
         message: `<@${userId}> no tiene ping fantasma activo.`,
       };
     }
-    await prisma.ghostPing.delete({
-      where: { guildId_userId: { guildId, userId } },
-    });
-    const key = this.key(guildId, userId);
-    const hits = this.jobs.get(key)?.hitCount ?? existing.hitCount;
-    this.jobs.delete(key);
-    this.clearTimer(key);
+    if (existing) {
+      await prisma.ghostPing.delete({
+        where: { guildId_userId: { guildId, userId } },
+      });
+    }
+    const hits = live?.hitCount ?? existing?.hitCount ?? 0;
     await prisma.auditLog
       .create({
         data: {
