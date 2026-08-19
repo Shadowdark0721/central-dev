@@ -15,6 +15,7 @@ import {
   voiceCounterService,
   forcedNickService,
   messageMonitorService,
+  ghostPingService,
 } from "./services.js";
 
 const FIXED_GATEWAY = {
@@ -87,6 +88,7 @@ export async function startBot(): Promise<void> {
   voiceCounterService.start();
   forcedNickService.start();
   void messageMonitorService.start();
+  void ghostPingService.start();
   if (config.retentionEnabled) {
     giveawayService.start();
     seasonalEventService.start();

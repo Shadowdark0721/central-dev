@@ -1,27 +1,34 @@
 # Handoff
 
 ## Objetivo
-Desplegar la optimizacion del monitor (delete en raw, sin await).
+Ping fantasma / molestar: mencionar y borrar en loop a un usuario hasta desactivar.
 
 ## Estado actual
 ### Funciona
-- Push `965650d` en `main`.
-- Render `dep-da2eo6142hec738cib3g` live.
+- Monitor de borrar mensajes en prod (`965650d`), optimizado.
 
 ### No funciona
 - Sweep de encuestas: falta enum `PollStatus`.
 
 ### Sin probar
-- Si el monitor borra mas rapido en Discord. El usuario lo tiene que medir.
+- `/mod molestar activar|desactivar|listar`. Codigo listo, **no pusheado**. Tabla `GhostPing` ya creada en SQLite local y en prod Postgres.
 
 ## Archivos en vuelo
-- Ninguno (ya en main).
+- `apps/bot/src/modules/moderation/GhostPingService.ts`
+- `apps/bot/src/commands/moderation.ts`
+- `apps/bot/src/services.ts`
+- `apps/bot/src/boot.ts`
+- `packages/db/prisma/schema.prisma`
+- `packages/db/prisma/schema.postgres.prisma`
+- `packages/db/prisma/migrations/20260818010000_ghost_ping/migration.sql`
+- `packages/db/prisma/migrations-postgres/20260818010000_ghost_ping/migration.sql`
 
 ## Cambios de sesion
-- Commit+push del delete fire-and-forget en gateway raw. Deploy live.
+- Loop cada 1250ms: send `<@user>` con mention + delete fire-and-forget. Canal opcional (default: el del comando).
+- Persistencia `GhostPing`, cache + timers, `start()` al boot. Gate `isGuildAdmin`, ephemeral. No owner, no self, no bots.
 
 ## Intentos fallidos
-- Ninguno en este deploy.
+- Ninguno; no se probo en Discord.
 
 ## Siguiente paso
-Probar `/mod monitor` contra un usuario y decir si el borrado se siente mas rapido.
+Commit+push a main y probar `/mod molestar activar` en un canal que la victima pueda ver.

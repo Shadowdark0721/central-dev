@@ -112,6 +112,7 @@ model Guild {
   voiceCounters              VoiceCounter[]
   forcedNicks                ForcedNick[]
   messageMonitors            MessageMonitor[]
+  ghostPings                 GhostPing[]
 }
 
 model AdminRole {
@@ -464,6 +465,21 @@ model MessageMonitor {
   guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
   userId    String
   actorId   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([guildId, userId])
+  @@index([guildId])
+  @@index([userId])
+}
+
+model GhostPing {
+  id        String   @id @default(cuid())
+  guildId   String
+  guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId    String
+  actorId   String
+  channelId String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

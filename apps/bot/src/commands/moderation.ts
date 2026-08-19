@@ -3,6 +3,7 @@ import {
   ApplicationCommandType,
   ButtonBuilder,
   ButtonStyle,
+  ChannelType,
   ComponentType,
   ContextMenuCommandBuilder,
   EmbedBuilder,
@@ -13,7 +14,7 @@ import {
   type TextChannel,
   type UserContextMenuCommandInteraction,
 } from "discord.js";
-import { moderationService, forcedNickService, messageMonitorService, type ModerationAction } from "../services.js";
+import { moderationService, forcedNickService, messageMonitorService, ghostPingService, type ModerationAction } from "../services.js";
 import { isGuildAdmin, canAccessDashboardWrites } from "../util/admin.js";
 import { EMBED_COLOR } from "@central-dev/shared";
 
@@ -476,6 +477,51 @@ export const moderationCommands = [
       )
       .addSubcommandGroup((group) =>
         group
+          .setName("molestar")
+          .setDescription("Ping fantasma: menciona y borra en loop")
+          .addSubcommand((sub) =>
+            sub
+              .setName("activar")
+              .setDescription("Empieza a mencionar y borrar a un usuario")
+              .addUserOption((option) =>
+                option
+                  .setName("usuario")
+                  .setDescription("Usuario a molestar")
+                  .setRequired(true),
+              )
+              .addChannelOption((option) =>
+                option
+                  .setName("canal")
+                  .setDescription("Canal donde pings (default: este)")
+                  .addChannelTypes(
+                    ChannelType.GuildText,
+                    ChannelType.GuildAnnouncement,
+                    ChannelType.GuildVoice,
+                    ChannelType.PublicThread,
+                    ChannelType.PrivateThread,
+                    ChannelType.AnnouncementThread,
+                  ),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("desactivar")
+              .setDescription("Deja de mencionar a un usuario")
+              .addUserOption((option) =>
+                option
+                  .setName("usuario")
+                  .setDescription("Usuario a dejar de molestar")
+                  .setRequired(true),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("listar")
+              .setDescription("Lista los pings fantasma activos"),
+          ),
+      )
+      .addSubcommandGroup((group) =>
+        group
           .setName("apodo")
           .setDescription("Forzar o liberar apodos")
           .addSubcommand((sub) =>
@@ -677,6 +723,69 @@ export const moderationCommands = [
             .map(
               (row) =>
                 `<@${row.userId}> — puesto por <@${row.actorId}> (${row.createdAt.toLocaleString("es")})`,
+            )
+            .join("\n"),
+        });
+        return;
+      }
+      const molestarGroup = interaction.options.getSubcommandGroup(false);
+      if (molestarGroup === "molestar") {
+        if (!(await isGuildAdmin(member))) {
+          await interaction.reply({
+            content: "No tienes permisos para gestionar pings fantasma.",
+            flags: "Ephemeral",
+          });
+          return;
+        }
+        const molestarAction = interaction.options.getSubcommand();
+        await interaction.deferReply({ flags: "Ephemeral" });
+        if (molestarAction === "activar") {
+          const target = interaction.options.getUser("usuario", true);
+          if (target.bot) {
+            await interaction.editReply({
+              content: "No puedes poner ping fantasma a un bot.",
+            });
+            return;
+          }
+          const chosen = interaction.options.getChannel("canal");
+          const channel = chosen ?? interaction.channel;
+          if (!channel || !("send" in channel)) {
+            await interaction.editReply({
+              content: "Elegi un canal de texto (o usa el comando en uno).",
+            });
+            return;
+          }
+          const result = await ghostPingService.enable(
+            interaction.guildId!,
+            member.id,
+            target.id,
+            channel.id,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        if (molestarAction === "desactivar") {
+          const target = interaction.options.getUser("usuario", true);
+          const result = await ghostPingService.disable(
+            interaction.guildId!,
+            member.id,
+            target.id,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        const ghostRows = await ghostPingService.list(interaction.guildId!);
+        if (ghostRows.length === 0) {
+          await interaction.editReply({
+            content: "No hay pings fantasma activos en este servidor.",
+          });
+          return;
+        }
+        await interaction.editReply({
+          content: ghostRows
+            .map(
+              (row) =>
+                `<@${row.userId}> en <#${row.channelId}> — puesto por <@${row.actorId}> (${row.createdAt.toLocaleString("es")})`,
             )
             .join("\n"),
         });

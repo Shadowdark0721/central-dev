@@ -45,6 +45,7 @@ import { AppealService } from "./modules/appeals/AppealService.js";
 import { VoiceCounterService } from "./modules/voiceCounters/VoiceCounterService.js";
 import { ForcedNickService } from "./modules/moderation/ForcedNickService.js";
 import { MessageMonitorService } from "./modules/moderation/MessageMonitorService.js";
+import { GhostPingService } from "./modules/moderation/GhostPingService.js";
 
 export type { ModerationAction } from "./modules/moderation/ModerationService.js";
 
@@ -59,6 +60,8 @@ export const moderationService = new ModerationService();
 export const forcedNickService = new ForcedNickService();
 
 export const messageMonitorService = new MessageMonitorService();
+
+export const ghostPingService = new GhostPingService();
 
 export const reviewService = new ReviewService();
 
