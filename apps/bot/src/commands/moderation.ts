@@ -789,14 +789,34 @@ export const moderationCommands = [
           });
           return;
         }
-        await interaction.editReply({
-          content: ghostRows
-            .map(
-              (row) =>
-                `<@${row.userId}> en <#${row.channelId}> — ${row.hitCount} pings — puesto por <@${row.actorId}> (${row.createdAt.toLocaleString("es")})`,
-            )
-            .join("\n"),
-        });
+        const shown = ghostRows.slice(0, 25);
+        const embed = new EmbedBuilder()
+          .setColor(EMBED_COLOR)
+          .setTitle("Molestar")
+          .setDescription(
+            shown.length === 1
+              ? "1 usuario con ping fantasma."
+              : `${shown.length} usuarios con ping fantasma.`,
+          )
+          .addFields(
+            shown.map((row) => ({
+              name: `${row.hitCount} pings`,
+              value: [
+                `<@${row.userId}>`,
+                `Canal: <#${row.channelId}>`,
+                `Por: <@${row.actorId}>`,
+                `Desde: ${row.createdAt.toLocaleString("es")}`,
+              ].join("\n"),
+              inline: true,
+            })),
+          )
+          .setFooter({
+            text:
+              ghostRows.length > 25
+                ? `Mostrando 25 de ${ghostRows.length}`
+                : `${ghostRows.length} activos`,
+          });
+        await interaction.editReply({ embeds: [embed] });
         return;
       }
       const apodoGroup = interaction.options.getSubcommandGroup(false);

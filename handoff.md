@@ -1,26 +1,26 @@
 # Handoff
 
 ## Objetivo
-Contador de pings fantasma por usuario en prod.
+Listar de molestar en embed, no en una linea fea.
 
 ## Estado actual
 ### Funciona
-- Loop REST de molestar (`069eb85`). Sin confirmacion de velocidad.
+- Contador en listar texto plano (`b3b17fb`). Usuario confirmo que el numero aparece.
 
 ### No funciona
 - Sweep de encuestas: falta enum `PollStatus`.
 
-### Sin probar
-- `hitCount` en listar/desactivar. ALTER + push en curso.
+### Sin probar / sin pushear
+- Embed de `/mod molestar listar`.
 
 ## Archivos en vuelo
-- Ninguno tras el push.
+- `apps/bot/src/commands/moderation.ts`
 
 ## Cambios de sesion
-- Columna `GhostPing.hitCount`. Flush cada 10. Listar y desactivar muestran el total de la ronda.
+- Listar arma un embed: titulo Molestar, un field por target (pings, user, canal, quien, desde), footer con el total.
 
 ## Intentos fallidos
-- Ninguno en el contador.
+- Ninguno en el embed.
 
 ## Siguiente paso
-Tras el deploy de Render, `/mod molestar listar` y desactivar para ver el numero. Reactivar arranca en 0.
+Commit+push cuando pida. `/mod molestar listar` de nuevo tras el deploy.
