@@ -501,6 +501,13 @@ export const moderationCommands = [
                     ChannelType.PrivateThread,
                     ChannelType.AnnouncementThread,
                   ),
+              )
+              .addStringOption((option) =>
+                option
+                  .setName("mensaje")
+                  .setDescription("Texto extra (opcional). Si no pones nada, solo pings")
+                  .setRequired(false)
+                  .setMaxLength(1800),
               ),
           )
           .addSubcommand((sub) =>
@@ -760,6 +767,7 @@ export const moderationCommands = [
             member.id,
             target.id,
             channel.id,
+            interaction.options.getString("mensaje"),
           );
           await interaction.editReply({ content: result.message });
           return;

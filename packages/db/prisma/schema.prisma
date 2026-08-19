@@ -480,6 +480,7 @@ model GhostPing {
   userId    String
   actorId   String
   channelId String
+  content   String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

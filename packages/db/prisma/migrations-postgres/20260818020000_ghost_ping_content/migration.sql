@@ -1,0 +1,1 @@
+ALTER TABLE "GhostPing" ADD COLUMN IF NOT EXISTS "content" TEXT;

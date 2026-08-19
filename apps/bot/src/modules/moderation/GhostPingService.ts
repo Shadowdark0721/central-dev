@@ -8,6 +8,7 @@ type GhostJob = {
   guildId: string;
   userId: string;
   channelId: string;
+  content: string | null;
 };
 
 export class GhostPingService {
@@ -43,7 +44,9 @@ export class GhostPingService {
       const channel = await client.channels.fetch(job.channelId).catch(() => null);
       if (channel && channel.isTextBased() && "send" in channel) {
         const sent = await channel.send({
-          content: `<@${job.userId}>`,
+          content: job.content
+            ? `<@${job.userId}> ${job.content}`
+            : `<@${job.userId}>`,
           allowedMentions: { users: [job.userId] },
         });
         void sent.delete().catch(() => undefined);
@@ -59,7 +62,7 @@ export class GhostPingService {
   async start(): Promise<void> {
     try {
       const rows = await prisma.ghostPing.findMany({
-        select: { guildId: true, userId: true, channelId: true },
+        select: { guildId: true, userId: true, channelId: true, content: true },
       });
       for (const row of rows) {
         const key = this.key(row.guildId, row.userId);
@@ -77,6 +80,7 @@ export class GhostPingService {
     actorId: string,
     userId: string,
     channelId: string,
+    content?: string | null,
   ): Promise<{ ok: boolean; message: string }> {
     if (isOwnerUser(userId)) {
       return { ok: false, message: "No puedes ponerle ping fantasma al dueno del bot." };
@@ -84,13 +88,14 @@ export class GhostPingService {
     if (userId === actorId) {
       return { ok: false, message: "No puedes ponerte ping fantasma a ti mismo." };
     }
+    const text = content?.trim() ? content.trim().slice(0, 1800) : null;
     await prisma.ghostPing.upsert({
       where: { guildId_userId: { guildId, userId } },
-      create: { guildId, userId, actorId, channelId },
-      update: { actorId, channelId },
+      create: { guildId, userId, actorId, channelId, content: text },
+      update: { actorId, channelId, content: text },
     });
     const key = this.key(guildId, userId);
-    this.jobs.set(key, { guildId, userId, channelId });
+    this.jobs.set(key, { guildId, userId, channelId, content: text });
     this.arm(key, 0);
     await prisma.auditLog
       .create({
@@ -100,13 +105,15 @@ export class GhostPingService {
           action: "MOD_GHOST_PING_ON",
           targetType: "USER",
           targetId: userId,
-          details: { channelId },
+          details: { channelId, content: text },
         },
       })
       .catch(() => undefined);
     return {
       ok: true,
-      message: `Ping fantasma activo para <@${userId}> en <#${channelId}>. Menciona y borra hasta que lo desactives.`,
+      message: text
+        ? `Ping fantasma activo para <@${userId}> en <#${channelId}> con texto.`
+        : `Ping fantasma activo para <@${userId}> en <#${channelId}>. Menciona y borra hasta que lo desactives.`,
     };
   }
 
