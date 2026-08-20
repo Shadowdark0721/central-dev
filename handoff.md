@@ -1,34 +1,36 @@
 # Handoff
 
 ## Objetivo
-Boost en embed enriquecido con el gato Rilakkuma (panel del medio), y tarjetas de bienvenida/despedida tipo poster lleno (no el sello chico en un rectangulo vacio).
+Avatar de bienvenida/despedida mas grande, y canales separados para bienvenida / boost / despedida.
 
 ## Estado actual
 ### Hecho
-- Prod: `boostStyle=EMBED`, imagen recortada del jpg `Rilakkuma cat` (tercio del medio) subida a `guild-assets`. Descripcion del embed con el texto de agradecimiento. `boostMessage` = `{{userMention}}`.
-- `CardRenderer` reserva el pie abajo para que no se corte, avatar/titulo mas grandes, canvas default 1024x500.
-- CARD ahora manda el PNG dentro de un embed (`attachment://cartel.png`) para que Discord no lo muestre como adjunto suelto.
-- Welcome/goodbye en prod actualizados a ese layout (siguen en CARD).
+- Prod canales (guild `1485419548571336737`):
+  - welcome `1536240375604318208` (`bienvenidos`)
+  - boost `1536240742425690122` (`boosteos`)
+  - goodbye `1536240778236530728` (`despedida`)
+- Card defaults: avatar 280, canvas 1024x560; renderer permite hasta ~42% del ancho.
+- CARD vuelve a mandar PNG como adjunto (sin wrap en embed) para que Discord lo muestre mas grande.
+- `welcomeCardJson` / `goodbyeCardJson` en prod actualizados al avatar grande.
 
 ### No funciona
 - Nada confirmado por el usuario.
 
 ### Sin probar
-- Preview del dashboard y un mensaje real de join/leave/boost en Discord despues del deploy.
+- Join/leave/boost reales en Discord tras el deploy de este commit.
 
 ## Archivos en vuelo
 - `apps/bot/src/modules/welcome/CardRenderer.ts`
 - `apps/bot/src/modules/welcome/MessageStyleBuilder.ts`
 - `packages/shared/src/messageStyle.ts`
-- `scripts/seed-boost-embed-prod.mjs` (local, no commitear)
-- `scripts/rilakkuma-cat-mid.png` (local, no commitear)
+- `scripts/apply-message-channels-prod.mjs` (local)
 
 ## Cambios de sesion
-- Crop del collage de 3 gatos, upload, SQL de prod.
-- Layout poster + embed wrapper para CARD.
+- Separacion de canales via Discord API + SQL.
+- Avatar/layout mas grandes.
 
 ## Intentos fallidos
-- Ninguno nuevo en esta ronda.
+- Enfoque: `DISCORD_BOT_TOKEN` | Resultado: env no existe | Por que fallo: la clave real es `DISCORD_TOKEN`.
 
 ## Siguiente paso
-Confirmar en Discord: boost = embed con el gato del gorro marron; bienvenida/despedida = tarjeta grande llena, pie legible.
+Confirmar en Discord: bienvenida solo en bienvenidos, despedida en despedida, boost en boosteos; avatar se ve mas grande.

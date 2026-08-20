@@ -168,7 +168,7 @@ export class CardRenderer {
   async render(style: CardStyleDTO, ctx: CardRenderContext): Promise<Buffer> {
     ensureFonts();
     const width = clamp(Math.round(style.width || 1024), 320, 1024);
-    const height = clamp(Math.round(style.height || 500), 160, 768);
+    const height = clamp(Math.round(style.height || 560), 160, 768);
     const canvas = createCanvas(width, height);
     const g = canvas.getContext("2d");
     const rgb = hexToRgb(style.backgroundColor);
@@ -206,10 +206,10 @@ export class CardRenderer {
       ? `@${(ctx.username || "usuario").trim()}`
       : "";
 
-    let titleSize = clamp(Math.round(width / 14), 32, 68);
-    let usernameSize = clamp(Math.round(width / 28), 18, 32);
-    let subtitleSize = clamp(Math.round(width / 36), 16, 24);
-    let gap = clamp(Math.round(height * 0.028), 10, 18);
+    let titleSize = clamp(Math.round(width / 16), 28, 58);
+    let usernameSize = clamp(Math.round(width / 30), 16, 28);
+    let subtitleSize = clamp(Math.round(width / 38), 15, 22);
+    let gap = clamp(Math.round(height * 0.024), 8, 16);
     const footerLineH = Math.round(subtitleSize * 1.28);
     g.font = `${subtitleSize}px ${family}`;
     const subtitleLines = subtitleText
@@ -224,8 +224,8 @@ export class CardRenderer {
     let avatarSize = style.showAvatar ? Math.max(0, Math.round(style.avatarSize)) : 0;
     avatarSize = Math.min(
       avatarSize,
-      Math.round(width * 0.3),
-      Math.round(topH * 0.58),
+      Math.round(width * 0.42),
+      Math.round(topH * 0.72),
     );
 
     let titleLines: string[] = [];
@@ -246,13 +246,13 @@ export class CardRenderer {
       if (stackHeight <= topH) {
         break;
       }
-      if (avatarSize > 120) {
-        avatarSize = Math.max(120, Math.round(avatarSize * 0.9));
+      if (avatarSize > 160) {
+        avatarSize = Math.max(160, Math.round(avatarSize * 0.92));
         continue;
       }
-      titleSize = Math.max(28, titleSize - 2);
-      usernameSize = Math.max(16, usernameSize - 1);
-      gap = Math.max(8, gap - 1);
+      titleSize = Math.max(24, titleSize - 2);
+      usernameSize = Math.max(14, usernameSize - 1);
+      gap = Math.max(6, gap - 1);
     }
 
     let cursor = padY + Math.max(0, (topH - stackHeight) / 2);

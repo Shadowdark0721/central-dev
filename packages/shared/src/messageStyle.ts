@@ -80,8 +80,8 @@ export const embedStyleSchema = z.object({
 export const cardStyleSchema = z.object({
   showAvatar: z.boolean().default(true),
   avatarBorderColor: hexColorSchema,
-  avatarBorderWidth: z.number().int().min(0).max(20).default(8),
-  avatarSize: z.number().int().min(16).max(512).default(180),
+  avatarBorderWidth: z.number().int().min(0).max(20).default(10),
+  avatarSize: z.number().int().min(16).max(512).default(280),
   font: z.enum(CARD_FONT_VALUES).default("POPPINS"),
   textColor: hexColorSchema.default("#ffffff"),
   backgroundColor: hexColorSchema.default("#000000"),
@@ -92,7 +92,7 @@ export const cardStyleSchema = z.object({
   subtitle: z.string().max(2000).default("{{server}} te estaba esperando. Ya somos {{members}}."),
   showUsernameLine: z.boolean().default(true),
   width: z.number().int().min(320).max(1024).default(1024),
-  height: z.number().int().min(160).max(768).default(500),
+  height: z.number().int().min(160).max(768).default(560),
 });
 
 export const DEFAULT_EMBED_STYLE: EmbedStyleDTO = {
@@ -114,8 +114,8 @@ export const DEFAULT_EMBED_STYLE: EmbedStyleDTO = {
 export const DEFAULT_WELCOME_CARD: CardStyleDTO = {
   showAvatar: true,
   avatarBorderColor: "#ffffff",
-  avatarBorderWidth: 8,
-  avatarSize: 180,
+  avatarBorderWidth: 10,
+  avatarSize: 280,
   font: "POPPINS",
   textColor: "#ffffff",
   backgroundColor: "#1a1d24",
@@ -126,14 +126,14 @@ export const DEFAULT_WELCOME_CARD: CardStyleDTO = {
   subtitle: "{{server}} te estaba esperando. Ya somos {{members}}.",
   showUsernameLine: true,
   width: 1024,
-  height: 500,
+  height: 560,
 };
 
 export const DEFAULT_GOODBYE_CARD: CardStyleDTO = {
   showAvatar: true,
   avatarBorderColor: "#dbe4ff",
-  avatarBorderWidth: 8,
-  avatarSize: 180,
+  avatarBorderWidth: 10,
+  avatarSize: 280,
   font: "POPPINS",
   textColor: "#ffffff",
   backgroundColor: "#12151c",
@@ -144,14 +144,14 @@ export const DEFAULT_GOODBYE_CARD: CardStyleDTO = {
   subtitle: "{{server}} te va a extrañar. Quedamos {{members}}.",
   showUsernameLine: true,
   width: 1024,
-  height: 500,
+  height: 560,
 };
 
 export const DEFAULT_BOOST_CARD: CardStyleDTO = {
   showAvatar: true,
   avatarBorderColor: "#f47fff",
-  avatarBorderWidth: 8,
-  avatarSize: 180,
+  avatarBorderWidth: 10,
+  avatarSize: 280,
   font: "POPPINS",
   textColor: "#ffffff",
   backgroundColor: "#1a0b1f",
@@ -162,7 +162,7 @@ export const DEFAULT_BOOST_CARD: CardStyleDTO = {
   subtitle: "{{server}} brilla mas gracias a ti. Vamos {{boost}} boosts.",
   showUsernameLine: true,
   width: 1024,
-  height: 500,
+  height: 560,
 };
 
 export const DEFAULT_CARD_STYLE: CardStyleDTO = { ...DEFAULT_WELCOME_CARD };
