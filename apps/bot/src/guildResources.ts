@@ -1,4 +1,4 @@
-import { ChannelType } from "discord.js";
+import { ChannelType, type Guild } from "discord.js";
 import { getClient } from "./clientStore.js";
 
 export interface GuildChannelInfo {
@@ -42,6 +42,25 @@ const CHANNEL_TYPE_MAP: Record<number, string> = {
   [ChannelType.GuildDirectory]: "directory",
 };
 
+async function fetchAllMembers(guild: Guild): Promise<void> {
+  try {
+    await guild.members.fetch();
+    return;
+  } catch {
+    void 0;
+  }
+
+  let after: string | undefined;
+  for (;;) {
+    const batch = await guild.members
+      .fetch(after ? { limit: 1000, after } : { limit: 1000 })
+      .catch(() => null);
+    if (!batch || batch.size === 0) break;
+    after = batch.last()?.id;
+    if (!after || batch.size < 1000) break;
+  }
+}
+
 export async function getGuildResources(
   guildId: string,
 ): Promise<GuildResources> {
@@ -77,7 +96,7 @@ export async function getGuildResources(
     }))
     .sort((a, b) => b.position - a.position);
 
-  await guild.members.fetch({ limit: 1000 }).catch(() => undefined);
+  await fetchAllMembers(guild);
 
   const members: GuildMemberInfo[] = [...guild.members.cache.values()]
     .map((member) => ({

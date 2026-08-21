@@ -492,7 +492,7 @@ export function DiscordPicker(props: DiscordPickerProps) {
                   onToggle={toggle}
                 />
               ))}
-            {kind !== "member" && query.trim() && (
+            {query.trim() && (
               <button
                 type="button"
                 onClick={() => {
