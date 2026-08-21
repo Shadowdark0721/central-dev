@@ -413,125 +413,10 @@ export const moderationCommands = [
               .setRequired(true),
           ),
       )
-      .addSubcommand((sub) =>
-        sub
-          .setName("purge")
-          .setDescription("Borra mensajes del canal")
-          .addIntegerOption((option) =>
-            option
-              .setName("cantidad")
-              .setDescription("Cantidad de mensajes (1-100)")
-              .setRequired(true),
-          ),
-      )
-      .addSubcommand((sub) =>
-        sub
-          .setName("limpiar")
-          .setDescription("Borra mensajes de un usuario en este canal")
-          .addUserOption((option) =>
-            option
-              .setName("usuario")
-              .setDescription("Usuario cuyos mensajes queres borrar")
-              .setRequired(true),
-          )
-          .addIntegerOption((option) =>
-            option
-              .setName("cantidad")
-              .setDescription("Cuantos mensajes borrar (1-100)")
-              .setRequired(true)
-              .setMinValue(1)
-              .setMaxValue(100),
-          ),
-      )
-      .addSubcommandGroup((group) =>
-        group
-          .setName("monitor")
-          .setDescription("Silencio suave: borra todo lo que envie un usuario")
-          .addSubcommand((sub) =>
-            sub
-              .setName("activar")
-              .setDescription("Empieza a borrar todos los mensajes de un usuario")
-              .addUserOption((option) =>
-                option
-                  .setName("usuario")
-                  .setDescription("Usuario a monitorear")
-                  .setRequired(true),
-              ),
-          )
-          .addSubcommand((sub) =>
-            sub
-              .setName("desactivar")
-              .setDescription("Deja de borrar los mensajes de un usuario")
-              .addUserOption((option) =>
-                option
-                  .setName("usuario")
-                  .setDescription("Usuario a dejar de monitorear")
-                  .setRequired(true),
-              ),
-          )
-          .addSubcommand((sub) =>
-            sub
-              .setName("listar")
-              .setDescription("Lista los monitores activos"),
-          ),
-      )
-      .addSubcommandGroup((group) =>
-        group
-          .setName("molestar")
-          .setDescription("Ping fantasma: menciona y borra en loop")
-          .addSubcommand((sub) =>
-            sub
-              .setName("activar")
-              .setDescription("Empieza a mencionar y borrar a un usuario")
-              .addUserOption((option) =>
-                option
-                  .setName("usuario")
-                  .setDescription("Usuario a molestar")
-                  .setRequired(true),
-              )
-              .addChannelOption((option) =>
-                option
-                  .setName("canal")
-                  .setDescription("Canal donde pings (default: este)")
-                  .addChannelTypes(
-                    ChannelType.GuildText,
-                    ChannelType.GuildAnnouncement,
-                    ChannelType.GuildVoice,
-                    ChannelType.PublicThread,
-                    ChannelType.PrivateThread,
-                    ChannelType.AnnouncementThread,
-                  ),
-              )
-              .addStringOption((option) =>
-                option
-                  .setName("mensaje")
-                  .setDescription("Texto extra (opcional). Si no pones nada, solo pings")
-                  .setRequired(false)
-                  .setMaxLength(1800),
-              ),
-          )
-          .addSubcommand((sub) =>
-            sub
-              .setName("desactivar")
-              .setDescription("Deja de mencionar a un usuario")
-              .addUserOption((option) =>
-                option
-                  .setName("usuario")
-                  .setDescription("Usuario a dejar de molestar")
-                  .setRequired(true),
-              ),
-          )
-          .addSubcommand((sub) =>
-            sub
-              .setName("listar")
-              .setDescription("Lista los pings fantasma activos"),
-          ),
-      )
       .addSubcommandGroup((group) =>
         group
           .setName("apodo")
-          .setDescription("Forzar o liberar apodos")
-          .addSubcommand((sub) =>
+          .setDescription("Forzar o liberar apodos")          .addSubcommand((sub) =>
             sub
               .setName("forzar")
               .setDescription("Fuerza un apodo que el usuario no puede cambiar")
@@ -635,190 +520,6 @@ export const moderationCommands = [
         });
         return;
       }
-      if (subcommand === "purge") {
-        if (!(await isGuildAdmin(member))) {
-          await interaction.reply({
-            content: "No tienes permisos para purgar mensajes.",
-            flags: "Ephemeral",
-          });
-          return;
-        }
-        if (!interaction.channel?.isTextBased()) {
-          await interaction.reply({
-            content: "Este comando debe usarse en un canal de texto.",
-            flags: "Ephemeral",
-          });
-          return;
-        }
-        const amount = interaction.options.getInteger("cantidad", true);
-        await interaction.deferReply({ flags: "Ephemeral" });
-        const result = await moderationService.purge(
-          interaction.channel as TextChannel,
-          member,
-          amount,
-        );
-        await interaction.editReply({ content: result.message });
-        return;
-      }
-      if (subcommand === "limpiar") {
-        if (!(await isGuildAdmin(member))) {
-          await interaction.reply({
-            content: "No tienes permisos para borrar mensajes de un usuario.",
-            flags: "Ephemeral",
-          });
-          return;
-        }
-        if (!interaction.channel?.isTextBased()) {
-          await interaction.reply({
-            content: "Este comando debe usarse en un canal de texto.",
-            flags: "Ephemeral",
-          });
-          return;
-        }
-        const target = interaction.options.getUser("usuario", true);
-        const amount = interaction.options.getInteger("cantidad", true);
-        await interaction.deferReply({ flags: "Ephemeral" });
-        const result = await moderationService.purgeUser(
-          interaction.channel as TextChannel,
-          member,
-          target.id,
-          amount,
-        );
-        await interaction.editReply({ content: result.message });
-        return;
-      }
-      const monitorGroup = interaction.options.getSubcommandGroup(false);
-      if (monitorGroup === "monitor") {
-        if (!(await isGuildAdmin(member))) {
-          await interaction.reply({
-            content: "No tienes permisos para gestionar monitores.",
-            flags: "Ephemeral",
-          });
-          return;
-        }
-        const monitorAction = interaction.options.getSubcommand();
-        await interaction.deferReply({ flags: "Ephemeral" });
-        if (monitorAction === "activar") {
-          const target = interaction.options.getUser("usuario", true);
-          const result = await messageMonitorService.enable(
-            interaction.guildId!,
-            member.id,
-            target.id,
-          );
-          await interaction.editReply({ content: result.message });
-          return;
-        }
-        if (monitorAction === "desactivar") {
-          const target = interaction.options.getUser("usuario", true);
-          const result = await messageMonitorService.disable(
-            interaction.guildId!,
-            member.id,
-            target.id,
-          );
-          await interaction.editReply({ content: result.message });
-          return;
-        }
-        const rows = await messageMonitorService.list(interaction.guildId!);
-        if (rows.length === 0) {
-          await interaction.editReply({
-            content: "No hay monitores activos en este servidor.",
-          });
-          return;
-        }
-        await interaction.editReply({
-          content: rows
-            .map(
-              (row) =>
-                `<@${row.userId}> — puesto por <@${row.actorId}> (${row.createdAt.toLocaleString("es")})`,
-            )
-            .join("\n"),
-        });
-        return;
-      }
-      const molestarGroup = interaction.options.getSubcommandGroup(false);
-      if (molestarGroup === "molestar") {
-        if (!(await isGuildAdmin(member))) {
-          await interaction.reply({
-            content: "No tienes permisos para gestionar pings fantasma.",
-            flags: "Ephemeral",
-          });
-          return;
-        }
-        const molestarAction = interaction.options.getSubcommand();
-        await interaction.deferReply({ flags: "Ephemeral" });
-        if (molestarAction === "activar") {
-          const target = interaction.options.getUser("usuario", true);
-          if (target.bot) {
-            await interaction.editReply({
-              content: "No puedes poner ping fantasma a un bot.",
-            });
-            return;
-          }
-          const chosen = interaction.options.getChannel("canal");
-          const channel = chosen ?? interaction.channel;
-          if (!channel || !("send" in channel)) {
-            await interaction.editReply({
-              content: "Elegi un canal de texto (o usa el comando en uno).",
-            });
-            return;
-          }
-          const result = await ghostPingService.enable(
-            interaction.guildId!,
-            member.id,
-            target.id,
-            channel.id,
-            interaction.options.getString("mensaje"),
-          );
-          await interaction.editReply({ content: result.message });
-          return;
-        }
-        if (molestarAction === "desactivar") {
-          const target = interaction.options.getUser("usuario", true);
-          const result = await ghostPingService.disable(
-            interaction.guildId!,
-            member.id,
-            target.id,
-          );
-          await interaction.editReply({ content: result.message });
-          return;
-        }
-        const ghostRows = await ghostPingService.list(interaction.guildId!);
-        if (ghostRows.length === 0) {
-          await interaction.editReply({
-            content: "No hay pings fantasma activos en este servidor.",
-          });
-          return;
-        }
-        const shown = ghostRows.slice(0, 25);
-        const embed = new EmbedBuilder()
-          .setColor(EMBED_COLOR)
-          .setTitle("Molestar")
-          .setDescription(
-            shown.length === 1
-              ? "1 usuario con ping fantasma."
-              : `${shown.length} usuarios con ping fantasma.`,
-          )
-          .addFields(
-            shown.map((row) => ({
-              name: `${row.hitCount} pings`,
-              value: [
-                `<@${row.userId}>`,
-                `Canal: <#${row.channelId}>`,
-                `Por: <@${row.actorId}>`,
-                `Desde: ${row.createdAt.toLocaleString("es")}`,
-              ].join("\n"),
-              inline: true,
-            })),
-          )
-          .setFooter({
-            text:
-              ghostRows.length > 25
-                ? `Mostrando 25 de ${ghostRows.length}`
-                : `${ghostRows.length} activos`,
-          });
-        await interaction.editReply({ embeds: [embed] });
-        return;
-      }
       const apodoGroup = interaction.options.getSubcommandGroup(false);
       if (apodoGroup === "apodo") {
         if (!(await isGuildAdmin(member))) {
@@ -868,6 +569,318 @@ export const moderationCommands = [
             .join("\n"),
         });
       }
+    },
+  },
+  {
+    name: "purge",
+    builder: new SlashCommandBuilder()
+      .setName("purge")
+      .setDescription("Borra mensajes del canal")
+      .setDefaultMemberPermissions(0n)
+      .addIntegerOption((option) =>
+        option
+          .setName("cantidad")
+          .setDescription("Cantidad de mensajes (1-100)")
+          .setRequired(true),
+      ),
+    async execute(interaction: ChatInputCommandInteraction) {
+      const member = await ensureMember(interaction);
+      if (!member) return;
+      if (!(await canAccessDashboardWrites(member))) {
+        await interaction.reply({
+          content:
+            "Solo usuarios con acceso de edicion al dashboard pueden purgar mensajes.",
+          flags: "Ephemeral",
+        });
+        return;
+      }
+      if (!interaction.channel?.isTextBased()) {
+        await interaction.reply({
+          content: "Este comando debe usarse en un canal de texto.",
+          flags: "Ephemeral",
+        });
+        return;
+      }
+      const amount = interaction.options.getInteger("cantidad", true);
+      await interaction.deferReply({ flags: "Ephemeral" });
+      const result = await moderationService.purge(
+        interaction.channel as TextChannel,
+        member,
+        amount,
+      );
+      await interaction.editReply({ content: result.message });
+    },
+  },
+  {
+    name: "limpiar",
+    builder: new SlashCommandBuilder()
+      .setName("limpiar")
+      .setDescription("Borra mensajes de un usuario en este canal")
+      .setDefaultMemberPermissions(0n)
+      .addUserOption((option) =>
+        option
+          .setName("usuario")
+          .setDescription("Usuario cuyos mensajes queres borrar")
+          .setRequired(true),
+      )
+      .addIntegerOption((option) =>
+        option
+          .setName("cantidad")
+          .setDescription("Cuantos mensajes borrar (1-100)")
+          .setRequired(true)
+          .setMinValue(1)
+          .setMaxValue(100),
+      ),
+    async execute(interaction: ChatInputCommandInteraction) {
+      const member = await ensureMember(interaction);
+      if (!member) return;
+      if (!(await canAccessDashboardWrites(member))) {
+        await interaction.reply({
+          content:
+            "Solo usuarios con acceso de edicion al dashboard pueden borrar mensajes de un usuario.",
+          flags: "Ephemeral",
+        });
+        return;
+      }
+      if (!interaction.channel?.isTextBased()) {
+        await interaction.reply({
+          content: "Este comando debe usarse en un canal de texto.",
+          flags: "Ephemeral",
+        });
+        return;
+      }
+      const target = interaction.options.getUser("usuario", true);
+      const amount = interaction.options.getInteger("cantidad", true);
+      await interaction.deferReply({ flags: "Ephemeral" });
+      const result = await moderationService.purgeUser(
+        interaction.channel as TextChannel,
+        member,
+        target.id,
+        amount,
+      );
+      await interaction.editReply({ content: result.message });
+    },
+  },
+  {
+    name: "monitor",
+    builder: new SlashCommandBuilder()
+      .setName("monitor")
+      .setDescription("Silencio suave: borra todo lo que envie un usuario")
+      .setDefaultMemberPermissions(0n)
+      .addSubcommand((sub) =>
+        sub
+          .setName("activar")
+          .setDescription("Empieza a borrar todos los mensajes de un usuario")
+          .addUserOption((option) =>
+            option
+              .setName("usuario")
+              .setDescription("Usuario a monitorear")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((sub) =>
+        sub
+          .setName("desactivar")
+          .setDescription("Deja de borrar los mensajes de un usuario")
+          .addUserOption((option) =>
+            option
+              .setName("usuario")
+              .setDescription("Usuario a dejar de monitorear")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((sub) =>
+        sub.setName("listar").setDescription("Lista los monitores activos"),
+      ),
+    async execute(interaction: ChatInputCommandInteraction) {
+      const member = await ensureMember(interaction);
+      if (!member) return;
+      if (!(await canAccessDashboardWrites(member))) {
+        await interaction.reply({
+          content:
+            "Solo usuarios con acceso de edicion al dashboard pueden gestionar monitores.",
+          flags: "Ephemeral",
+        });
+        return;
+      }
+      const monitorAction = interaction.options.getSubcommand();
+      await interaction.deferReply({ flags: "Ephemeral" });
+      if (monitorAction === "activar") {
+        const target = interaction.options.getUser("usuario", true);
+        const result = await messageMonitorService.enable(
+          interaction.guildId!,
+          member.id,
+          target.id,
+        );
+        await interaction.editReply({ content: result.message });
+        return;
+      }
+      if (monitorAction === "desactivar") {
+        const target = interaction.options.getUser("usuario", true);
+        const result = await messageMonitorService.disable(
+          interaction.guildId!,
+          member.id,
+          target.id,
+        );
+        await interaction.editReply({ content: result.message });
+        return;
+      }
+      const rows = await messageMonitorService.list(interaction.guildId!);
+      if (rows.length === 0) {
+        await interaction.editReply({
+          content: "No hay monitores activos en este servidor.",
+        });
+        return;
+      }
+      await interaction.editReply({
+        content: rows
+          .map(
+            (row) =>
+              `<@${row.userId}> - puesto por <@${row.actorId}> (${row.createdAt.toLocaleString("es")})`,
+          )
+          .join("\n"),
+      });
+    },
+  },
+  {
+    name: "molestar",
+    builder: new SlashCommandBuilder()
+      .setName("molestar")
+      .setDescription("Ping fantasma: menciona y borra en loop")
+      .setDefaultMemberPermissions(0n)
+      .addSubcommand((sub) =>
+        sub
+          .setName("activar")
+          .setDescription("Empieza a mencionar y borrar a un usuario")
+          .addUserOption((option) =>
+            option
+              .setName("usuario")
+              .setDescription("Usuario a molestar")
+              .setRequired(true),
+          )
+          .addChannelOption((option) =>
+            option
+              .setName("canal")
+              .setDescription("Canal donde pings (default: este)")
+              .addChannelTypes(
+                ChannelType.GuildText,
+                ChannelType.GuildAnnouncement,
+                ChannelType.GuildVoice,
+                ChannelType.PublicThread,
+                ChannelType.PrivateThread,
+                ChannelType.AnnouncementThread,
+              ),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("mensaje")
+              .setDescription(
+                "Texto extra (opcional). Si no pones nada, solo pings",
+              )
+              .setRequired(false)
+              .setMaxLength(1800),
+          ),
+      )
+      .addSubcommand((sub) =>
+        sub
+          .setName("desactivar")
+          .setDescription("Deja de mencionar a un usuario")
+          .addUserOption((option) =>
+            option
+              .setName("usuario")
+              .setDescription("Usuario a dejar de molestar")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((sub) =>
+        sub
+          .setName("listar")
+          .setDescription("Lista los pings fantasma activos"),
+      ),
+    async execute(interaction: ChatInputCommandInteraction) {
+      const member = await ensureMember(interaction);
+      if (!member) return;
+      if (!(await canAccessDashboardWrites(member))) {
+        await interaction.reply({
+          content:
+            "Solo usuarios con acceso de edicion al dashboard pueden gestionar pings fantasma.",
+          flags: "Ephemeral",
+        });
+        return;
+      }
+      const molestarAction = interaction.options.getSubcommand();
+      await interaction.deferReply({ flags: "Ephemeral" });
+      if (molestarAction === "activar") {
+        const target = interaction.options.getUser("usuario", true);
+        if (target.bot) {
+          await interaction.editReply({
+            content: "No puedes poner ping fantasma a un bot.",
+          });
+          return;
+        }
+        const chosen = interaction.options.getChannel("canal");
+        const channel = chosen ?? interaction.channel;
+        if (!channel || !("send" in channel)) {
+          await interaction.editReply({
+            content: "Elegi un canal de texto (o usa el comando en uno).",
+          });
+          return;
+        }
+        const result = await ghostPingService.enable(
+          interaction.guildId!,
+          member.id,
+          target.id,
+          channel.id,
+          interaction.options.getString("mensaje"),
+        );
+        await interaction.editReply({ content: result.message });
+        return;
+      }
+      if (molestarAction === "desactivar") {
+        const target = interaction.options.getUser("usuario", true);
+        const result = await ghostPingService.disable(
+          interaction.guildId!,
+          member.id,
+          target.id,
+        );
+        await interaction.editReply({ content: result.message });
+        return;
+      }
+      const ghostRows = await ghostPingService.list(interaction.guildId!);
+      if (ghostRows.length === 0) {
+        await interaction.editReply({
+          content: "No hay pings fantasma activos en este servidor.",
+        });
+        return;
+      }
+      const shown = ghostRows.slice(0, 25);
+      const embed = new EmbedBuilder()
+        .setColor(EMBED_COLOR)
+        .setTitle("Molestar")
+        .setDescription(
+          shown.length === 1
+            ? "1 usuario con ping fantasma."
+            : `${shown.length} usuarios con ping fantasma.`,
+        )
+        .addFields(
+          shown.map((row) => ({
+            name: `${row.hitCount} pings`,
+            value: [
+              `<@${row.userId}>`,
+              `Canal: <#${row.channelId}>`,
+              `Por: <@${row.actorId}>`,
+              `Desde: ${row.createdAt.toLocaleString("es")}`,
+            ].join("\n"),
+            inline: true,
+          })),
+        )
+        .setFooter({
+          text:
+            ghostRows.length > 25
+              ? `Mostrando 25 de ${ghostRows.length}`
+              : `${ghostRows.length} activos`,
+        });
+      await interaction.editReply({ embeds: [embed] });
     },
   },
 ];

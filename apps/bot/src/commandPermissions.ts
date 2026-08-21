@@ -20,6 +20,19 @@ const SUGGESTION_REVIEW_CONTEXT_NAMES = new Set([
   "Rechazar sugerencia",
 ]);
 
+const DASHBOARD_ONLY_COMMAND_NAMES = new Set([
+  "molestar",
+  "monitor",
+  "purge",
+  "limpiar",
+]);
+
+const MOD_STAFF_COMMAND_NAMES = new Set([
+  "mod",
+  "Moderar",
+  "Advertencias",
+]);
+
 type CommandPermission = {
   id: string;
   type: ApplicationCommandPermissionType;
@@ -40,6 +53,22 @@ function uniquePermissions(
   });
 }
 
+function rolePerms(roleIds: string[]): CommandPermission[] {
+  return roleIds.map((roleId) => ({
+    id: roleId,
+    type: ApplicationCommandPermissionType.Role,
+    permission: true,
+  }));
+}
+
+function userPerms(userIds: readonly string[]): CommandPermission[] {
+  return userIds.map((userId) => ({
+    id: userId,
+    type: ApplicationCommandPermissionType.User,
+    permission: true,
+  }));
+}
+
 export async function syncApplicationCommandPermissions(
   guildId: string,
   userAccessToken: string,
@@ -53,55 +82,71 @@ export async function syncApplicationCommandPermissions(
     Routes.applicationGuildCommands(config.clientId, guildId),
   )) as Array<{ id: string; name: string }>;
 
-  const [reviewRoles, announceRoles, suggestionReviewRoles] = await Promise.all([
+  const [
+    reviewRoles,
+    announceRoles,
+    suggestionReviewRoles,
+    banRoles,
+    kickRoles,
+    muteRoles,
+    warnRoles,
+    adminRoles,
+    dashboardGrants,
+  ] = await Promise.all([
     prisma.applicationReviewRole.findMany({ where: { guildId } }),
     prisma.applicationAnnounceRole.findMany({ where: { guildId } }),
     prisma.suggestionReviewRole.findMany({ where: { guildId } }),
+    prisma.banRole.findMany({ where: { guildId } }),
+    prisma.kickRole.findMany({ where: { guildId } }),
+    prisma.muteRole.findMany({ where: { guildId } }),
+    prisma.warnRole.findMany({ where: { guildId } }),
+    prisma.adminRole.findMany({ where: { guildId } }),
+    prisma.dashboardAccess.findMany({
+      where: { guildId, level: "FULL" },
+      select: { userId: true },
+    }),
   ]);
 
-  const ownerPerms: CommandPermission[] = OWNER_DISCORD_USER_IDS.map(
-    (userId) => ({
-      id: userId,
-      type: ApplicationCommandPermissionType.User,
-      permission: true,
-    }),
+  const ownerPerms = userPerms(OWNER_DISCORD_USER_IDS);
+  const dashboardUserPerms = userPerms(
+    dashboardGrants.map((grant) => grant.userId),
   );
 
   const reviewPerms = uniquePermissions([
     ...ownerPerms,
-    ...reviewRoles.map((role) => ({
-      id: role.roleId,
-      type: ApplicationCommandPermissionType.Role,
-      permission: true,
-    })),
+    ...rolePerms(reviewRoles.map((role) => role.roleId)),
   ]);
 
   const slashPerms = uniquePermissions([
     ...ownerPerms,
-    ...reviewRoles.map((role) => ({
-      id: role.roleId,
-      type: ApplicationCommandPermissionType.Role,
-      permission: true,
-    })),
-    ...announceRoles.map((role) => ({
-      id: role.roleId,
-      type: ApplicationCommandPermissionType.Role,
-      permission: true,
-    })),
+    ...rolePerms(reviewRoles.map((role) => role.roleId)),
+    ...rolePerms(announceRoles.map((role) => role.roleId)),
   ]);
 
   const suggestionReviewPerms = uniquePermissions([
     ...ownerPerms,
-    ...suggestionReviewRoles.map((role) => ({
-      id: role.roleId,
-      type: ApplicationCommandPermissionType.Role,
-      permission: true,
-    })),
+    ...rolePerms(suggestionReviewRoles.map((role) => role.roleId)),
   ]);
 
-  const userRest = new REST({ authPrefix: "Bearer", api: CENTRAL_DISCORD_API }).setToken(
-    userAccessToken,
-  );
+  const dashboardOnlyPerms = uniquePermissions([
+    ...ownerPerms,
+    ...dashboardUserPerms,
+  ]);
+
+  const modStaffPerms = uniquePermissions([
+    ...ownerPerms,
+    ...dashboardUserPerms,
+    ...rolePerms(adminRoles.map((role) => role.roleId)),
+    ...rolePerms(banRoles.map((role) => role.roleId)),
+    ...rolePerms(kickRoles.map((role) => role.roleId)),
+    ...rolePerms(muteRoles.map((role) => role.roleId)),
+    ...rolePerms(warnRoles.map((role) => role.roleId)),
+  ]);
+
+  const userRest = new REST({
+    authPrefix: "Bearer",
+    api: CENTRAL_DISCORD_API,
+  }).setToken(userAccessToken);
 
   let updated = 0;
   for (const command of commands) {
@@ -112,6 +157,10 @@ export async function syncApplicationCommandPermissions(
       permissions = reviewPerms;
     } else if (SUGGESTION_REVIEW_CONTEXT_NAMES.has(command.name)) {
       permissions = suggestionReviewPerms;
+    } else if (DASHBOARD_ONLY_COMMAND_NAMES.has(command.name)) {
+      permissions = dashboardOnlyPerms;
+    } else if (MOD_STAFF_COMMAND_NAMES.has(command.name)) {
+      permissions = modStaffPerms;
     }
     if (!permissions) {
       continue;
@@ -129,7 +178,7 @@ export async function syncApplicationCommandPermissions(
     } catch (err) {
       logger.warn(
         { err, command: command.name, guildId },
-        "No se pudo sincronizar permisos del comando de postulacion",
+        "No se pudo sincronizar permisos del comando",
       );
       return {
         ok: false,

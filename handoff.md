@@ -1,29 +1,36 @@
 # Handoff
 
 ## Objetivo
-Picker de miembros incompleto en Blacklist (y resto del dashboard).
+Auditoria de seguridad: comandos peligrosos solo dashboard FULL, y que no aparezcan si no tenes acceso.
 
 ## Estado actual
 ### Hecho
-- Causa: `getGuildResources` hacia `members.fetch({ limit: 1000 })` = solo primera pagina.
-- Fix: `guild.members.fetch()` completo via intent GuildMembers.
-- DiscordPicker: tambien permite ID manual en kind member.
+- `/molestar`, `/monitor`, `/purge`, `/limpiar` separados de `/mod`.
+- Runtime gate: `canAccessDashboardWrites` (owner + DashboardAccess FULL).
+- `syncApplicationCommandPermissions` tambien aplica:
+  - dashboard-only: esos 4 comandos
+  - staff: `/mod`, `Moderar`, `Advertencias` (roles ban/kick/mute/warn/admin + FULL)
+- Sync al guardar config del guild y al conceder/quitar acceso dashboard.
 
 ### No funciona
 - Nada confirmado tras deploy.
 
 ### Sin probar
-- Buscar lucas.mp tras redeploy + hard refresh del panel.
+- Redeploy + re-login OAuth + guardar Acceso o Config para forzar sync.
+- Verificar que un admin Discord sin grant FULL no pueda ejecutar `/molestar` (runtime) y que un miembro sin roles/mod grant no vea `/mod`.
 
 ## Archivos en vuelo
-- `apps/bot/src/guildResources.ts`
-- `apps/web/src/components/DiscordPicker.tsx`
+- `apps/bot/src/commands/moderation.ts`
+- `apps/bot/src/commandPermissions.ts`
+- `apps/api/src/routes/access.ts`
+- `apps/api/src/routes/guilds.ts`
+- `memory.md`
 
 ## Cambios de sesion
-- Roster completo para pickers de miembros.
+- Split + gates + sync de visibilidad de comandos peligrosos.
 
 ## Intentos fallidos
-- Fallback paginado con `after`: no existe en typings discord.js v14 FetchMembersOptions.
+- Ninguno en esta fase.
 
 ## Siguiente paso
-Tras deploy: hard refresh del dashboard y buscar de nuevo.
+Deploy, re-login, sync permisos desde el dashboard, y probar visibilidad en Discord.

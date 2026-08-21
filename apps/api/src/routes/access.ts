@@ -6,9 +6,42 @@ import type {
   GuildAccessListDTO,
 } from "@central-dev/shared";
 import { requireAuth } from "../plugins/auth.js";
+import { getDiscordAccessToken } from "../services/discordTokenStore.js";
 
 const SNOWFLAKE = /^\d{17,20}$/;
 const LEVELS: readonly DashboardAccessLevelValue[] = ["VIEW", "FULL"];
+
+async function syncCommandVisibility(
+  guildId: string,
+  sessionSub: string | undefined,
+  log: FastifyInstance["log"],
+): Promise<void> {
+  const accessToken = getDiscordAccessToken(sessionSub ?? "");
+  if (!accessToken) {
+    log.warn(
+      { guildId },
+      "Sin token OAuth fresco: vuelve a iniciar sesion para sincronizar quien ve los comandos peligrosos",
+    );
+    return;
+  }
+  try {
+    const { syncApplicationCommandPermissions } = await import(
+      "@central-dev/bot/commandPermissions"
+    );
+    const sync = await syncApplicationCommandPermissions(guildId, accessToken);
+    if (!sync.ok) {
+      log.warn(
+        { guildId, reason: sync.reason },
+        "Acceso guardado pero no se sincronizaron permisos de comandos",
+      );
+    }
+  } catch (err) {
+    log.warn(
+      { err, guildId },
+      "Acceso guardado pero fallo el sync de permisos de comandos",
+    );
+  }
+}
 
 export async function accessRoutes(app: FastifyInstance): Promise<void> {
   app.get(
@@ -80,6 +113,7 @@ export async function accessRoutes(app: FastifyInstance): Promise<void> {
           level: level as DashboardAccessLevelValue,
         },
       });
+      await syncCommandVisibility(guildId, request.session?.sub, request.log);
       return { ok: true };
     },
   );
@@ -96,6 +130,7 @@ export async function accessRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(400).send({ error: "Id de servidor o usuario invalido" });
       }
       await prisma.dashboardAccess.deleteMany({ where: { guildId, userId } });
+      await syncCommandVisibility(guildId, request.session?.sub, request.log);
       return { ok: true };
     },
   );

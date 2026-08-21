@@ -300,11 +300,7 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
         }
       }
 
-      if (
-        applicationReviewRoleIds ||
-        applicationAnnounceRoleIds ||
-        suggestionReviewRoleIds
-      ) {
+      {
         const accessToken = getDiscordAccessToken(request.session?.sub ?? "");
         if (accessToken) {
           try {
@@ -318,19 +314,19 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
             if (!sync.ok) {
               request.log.warn(
                 { guildId, reason: sync.reason },
-                "Config guardada pero no se sincronizaron permisos de comandos de postulacion/sugerencias",
+                "Config guardada pero no se sincronizaron permisos de comandos",
               );
             }
           } catch (err) {
             request.log.warn(
               { err, guildId },
-              "Config guardada pero fallo el sync de comandos de postulacion/sugerencias",
+              "Config guardada pero fallo el sync de permisos de comandos",
             );
           }
         } else {
           request.log.warn(
             { guildId },
-            "Sin token OAuth fresco: vuelve a iniciar sesion para sincronizar quien ve los comandos de postulacion/sugerencias",
+            "Sin token OAuth fresco: vuelve a iniciar sesion para sincronizar quien ve los comandos",
           );
         }
       }
