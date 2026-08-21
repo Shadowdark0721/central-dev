@@ -4,7 +4,7 @@ export const SUCCESS_COLOR = 0x57f287;
 
 export const DANGER_COLOR = 0xed4245;
 
-export const TICKET_OPEN_LIMIT_PER_USER = 3;
+export const TICKET_OPEN_LIMIT_PER_USER = 1;
 
 export const REACTION_ROLE_RATE_LIMIT_MS = 500;
 

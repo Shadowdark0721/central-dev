@@ -111,6 +111,7 @@ model Guild {
   appeals                    Appeal[]
   voiceCounters              VoiceCounter[]
   forcedNicks                ForcedNick[]
+  ticketBlacklist            TicketBlacklist[]
   messageMonitors            MessageMonitor[]
   ghostPings                 GhostPing[]
 }
@@ -452,6 +453,20 @@ model ForcedNick {
   userId    String
   nickname  String
   setById   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([guildId, userId])
+  @@index([guildId])
+}
+
+model TicketBlacklist {
+  id        String   @id @default(cuid())
+  guildId   String
+  guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId    String
+  reason    String?
+  addedById String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

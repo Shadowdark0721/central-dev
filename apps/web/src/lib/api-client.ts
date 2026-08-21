@@ -492,6 +492,43 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
       total: 1,
     };
   }
+  if (path.match(/^\/api\/guilds\/[^/]+\/ticket-blacklist$/)) {
+    if (method === "POST") {
+      return {
+        id: "tbl-new",
+        guildId,
+        userId: "111111111111111111",
+        reason: "Abuso",
+        addedById: "999999999999999999",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        user: { username: "Alice", avatar: null },
+        addedBy: { username: "Mod", avatar: null },
+      };
+    }
+    return {
+      items: [
+        {
+          id: "tbl-1",
+          guildId,
+          userId: "111111111111111111",
+          reason: "Spam de tickets",
+          addedById: "999999999999999999",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          user: { username: "Alice", avatar: null },
+          addedBy: { username: "Mod", avatar: null },
+        },
+      ],
+      total: 1,
+    };
+  }
+  if (
+    path.match(/^\/api\/guilds\/[^/]+\/ticket-blacklist\/[^/]+$/) &&
+    method === "DELETE"
+  ) {
+    return { ok: true };
+  }
   const warnDelete = path.match(/^\/api\/guilds\/[^/]+\/warnings\/[^/]+$/);
   if (warnDelete && method === "DELETE") {
     return { id: "w-1", revokedAt: new Date().toISOString() };

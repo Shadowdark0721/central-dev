@@ -87,6 +87,18 @@ export class TicketService {
       return;
     }
 
+    const blacklisted = await prisma.ticketBlacklist.findUnique({
+      where: {
+        guildId_userId: { guildId: guild.id, userId: opener.id },
+      },
+    });
+    if (blacklisted) {
+      await reply(
+        "No puedes crear tickets. Estas en la blacklist de este servidor.",
+      );
+      return;
+    }
+
     const openCount = await prisma.ticket.count({
       where: {
         guildId: guild.id,
@@ -96,7 +108,7 @@ export class TicketService {
     });
     if (openCount >= TICKET_OPEN_LIMIT_PER_USER) {
       await reply(
-        `Ya tienes ${openCount} tickets abiertos. Cierra uno antes de abrir otro.`,
+        `Ya tienes ${openCount} ticket${openCount === 1 ? "" : "s"} abierto${openCount === 1 ? "" : "s"}. Cierra uno antes de abrir otro.`,
       );
       return;
     }

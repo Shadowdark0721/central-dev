@@ -191,6 +191,23 @@ export interface ForcedNickListDTO {
   total: number;
 }
 
+export interface TicketBlacklistDTO {
+  id: string;
+  guildId: string;
+  userId: string;
+  reason: string | null;
+  addedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+  user?: WarnUserDTO | null;
+  addedBy?: WarnUserDTO | null;
+}
+
+export interface TicketBlacklistListDTO {
+  items: TicketBlacklistDTO[];
+  total: number;
+}
+
 export interface StaffReviewDTO {
   id: string;
   ticketId: string;

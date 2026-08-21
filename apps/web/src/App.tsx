@@ -34,6 +34,7 @@ import { BienvenidasPage } from "./pages/BienvenidasPage";
 import { BoostPage } from "./pages/BoostPage";
 import { DevPage } from "./pages/DevPage";
 import { AccessPage } from "./pages/AccessPage";
+import { TicketBlacklistPage } from "./pages/TicketBlacklistPage";
 
 const PREVIEW_USER: SessionUserDTO = {
   sub: "000000000000000000",
@@ -109,6 +110,7 @@ export default function App() {
           <Route path="tickets" element={<TicketsPage />} />
           <Route path="tickets/:ticketId" element={<TicketDetailPage />} />
           <Route path="config" element={<ConfigPage />} />
+          <Route path="ticket-blacklist" element={<TicketBlacklistPage />} />
           <Route path="transcripts" element={<TranscriptsPage />} />
           <Route path="autoroles" element={<AutorolesPage />} />
           <Route path="postulaciones" element={<PostulacionesPage />} />

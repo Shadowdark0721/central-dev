@@ -1,36 +1,42 @@
 # Handoff
 
 ## Objetivo
-Avatar de bienvenida/despedida mas grande, y canales separados para bienvenida / boost / despedida.
+Limitar a 1 ticket abierto por usuario y blacklist de creacion de tickets en el dashboard.
 
 ## Estado actual
 ### Hecho
-- Prod canales (guild `1485419548571336737`):
-  - welcome `1536240375604318208` (`bienvenidos`)
-  - boost `1536240742425690122` (`boosteos`)
-  - goodbye `1536240778236530728` (`despedida`)
-- Card defaults: avatar 280, canvas 1024x560; renderer permite hasta ~42% del ancho.
-- CARD vuelve a mandar PNG como adjunto (sin wrap en embed) para que Discord lo muestre mas grande.
-- `welcomeCardJson` / `goodbyeCardJson` en prod actualizados al avatar grande.
+- `TICKET_OPEN_LIMIT_PER_USER` = 1 (antes 3).
+- Modelo `TicketBlacklist` en sqlite + postgres; tabla aplicada en prod Supabase.
+- Guard en `TicketService.open` (blacklist + limite).
+- API `GET/POST /ticket-blacklist` y `DELETE /ticket-blacklist/:userId`.
+- Dashboard: pagina `ticket-blacklist` bajo nav Tickets > Blacklist.
+- Preview mocks en `api-client`.
 
 ### No funciona
 - Nada confirmado por el usuario.
 
 ### Sin probar
-- Join/leave/boost reales en Discord tras el deploy de este commit.
+- Abrir 2do ticket en Discord tras deploy.
+- Anadir/quitar usuario desde el panel en prod.
 
 ## Archivos en vuelo
-- `apps/bot/src/modules/welcome/CardRenderer.ts`
-- `apps/bot/src/modules/welcome/MessageStyleBuilder.ts`
-- `packages/shared/src/messageStyle.ts`
-- `scripts/apply-message-channels-prod.mjs` (local)
+- `packages/shared/src/constants.ts`
+- `packages/shared/src/types.ts`
+- `packages/db/prisma/schema.prisma`
+- `packages/db/prisma/schema.postgres.prisma`
+- `apps/bot/src/modules/tickets/TicketService.ts`
+- `apps/api/src/routes/tickets.ts`
+- `apps/web/src/pages/TicketBlacklistPage.tsx`
+- `apps/web/src/App.tsx`
+- `apps/web/src/components/DashboardLayout.tsx`
+- `apps/web/src/lib/api-client.ts`
 
 ## Cambios de sesion
-- Separacion de canales via Discord API + SQL.
-- Avatar/layout mas grandes.
+- Limite 1 ticket abierto (OPEN/CLAIMED) por opener.
+- Blacklist por guild+userId con motivo opcional.
 
 ## Intentos fallidos
-- Enfoque: `DISCORD_BOT_TOKEN` | Resultado: env no existe | Por que fallo: la clave real es `DISCORD_TOKEN`.
+- Ninguno relevante.
 
 ## Siguiente paso
-Confirmar en Discord: bienvenida solo en bienvenidos, despedida en despedida, boost en boosteos; avatar se ve mas grande.
+Confirmar en Discord: segundo ticket rechazado; blacklist bloquea; quitar de blacklist permite otra vez.

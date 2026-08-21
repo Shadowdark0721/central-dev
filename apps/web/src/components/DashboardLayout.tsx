@@ -31,6 +31,7 @@ const TICKETS_NAV = [
   { to: "postulaciones", label: "Postulaciones", end: false, key: "postulaciones" },
   { to: "transcripts", label: "Transcripciones", end: false, key: "transcripts" },
   { to: "config", label: "Configuracion", end: false, key: "config" },
+  { to: "ticket-blacklist", label: "Blacklist", end: false, key: "ticket-blacklist" },
 ] as const;
 
 const MODULES_NAV = [

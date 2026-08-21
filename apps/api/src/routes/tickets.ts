@@ -1,14 +1,69 @@
 import type { FastifyInstance } from "fastify";
+import { z } from "zod";
 import { prisma } from "@central-dev/db";
 import {
   normalizeTranscriptAttachments,
   normalizeTranscriptEmbeds,
   normalizeTranscriptStickers,
+  type TicketBlacklistDTO,
+  type TicketBlacklistListDTO,
   type TicketStatusValue,
+  type WarnUserDTO,
 } from "@central-dev/shared";
 import { requireGuildAdmin } from "../plugins/auth.js";
 
 const STATUSES: TicketStatusValue[] = ["OPEN", "CLAIMED", "CLOSED"];
+
+function toTicketBlacklistDTO(row: {
+  id: string;
+  guildId: string;
+  userId: string;
+  reason: string | null;
+  addedById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}): TicketBlacklistDTO {
+  return {
+    id: row.id,
+    guildId: row.guildId,
+    userId: row.userId,
+    reason: row.reason,
+    addedById: row.addedById,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+async function resolveBlacklistProfiles(
+  guildId: string,
+  userIds: string[],
+): Promise<Map<string, WarnUserDTO>> {
+  const profiles = new Map<string, WarnUserDTO>();
+  const unique = [...new Set(userIds.filter(Boolean))];
+  if (unique.length === 0) return profiles;
+
+  try {
+    const { getClient } = await import("@central-dev/bot/clientStore");
+    const client = getClient();
+    await Promise.all(
+      unique.map(async (userId) => {
+        try {
+          const user = await client.users.fetch(userId);
+          profiles.set(userId, {
+            username: user.globalName ?? user.username,
+            avatar: user.avatar,
+          });
+        } catch {
+          void 0;
+        }
+      }),
+    );
+  } catch {
+    void 0;
+  }
+  void guildId;
+  return profiles;
+}
 
 async function withOpenerProfiles<T extends { id: string; openerId: string }>(
   items: T[],
@@ -165,6 +220,130 @@ export async function ticketRoutes(app: FastifyInstance): Promise<void> {
       }));
       const [enriched] = await withOpenerProfiles([ticket]);
       return { ...enriched, messages };
+    },
+  );
+
+  app.get(
+    "/guilds/:guildId/ticket-blacklist",
+    { preHandler: [requireGuildAdmin] },
+    async (request) => {
+      const { guildId } = request.params as { guildId: string };
+      const [items, total] = await Promise.all([
+        prisma.ticketBlacklist.findMany({
+          where: { guildId },
+          orderBy: { updatedAt: "desc" },
+        }),
+        prisma.ticketBlacklist.count({ where: { guildId } }),
+      ]);
+      const profiles = await resolveBlacklistProfiles(guildId, [
+        ...items.map((row) => row.userId),
+        ...items.map((row) => row.addedById ?? ""),
+      ]);
+      return {
+        items: items.map((row) => ({
+          ...toTicketBlacklistDTO(row),
+          user: profiles.get(row.userId) ?? null,
+          addedBy: row.addedById ? profiles.get(row.addedById) ?? null : null,
+        })),
+        total,
+      } as TicketBlacklistListDTO;
+    },
+  );
+
+  const blacklistBodySchema = z.object({
+    userId: z.string().regex(/^\d{17,20}$/),
+    reason: z.string().trim().max(500).optional().nullable(),
+  });
+
+  app.post(
+    "/guilds/:guildId/ticket-blacklist",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId } = request.params as { guildId: string };
+      const parsed = blacklistBodySchema.safeParse(request.body ?? {});
+      if (!parsed.success) {
+        return reply.code(400).send({ error: "Datos invalidos" });
+      }
+      const actorId = request.session?.sub ?? null;
+      await prisma.guild.upsert({
+        where: { id: guildId },
+        update: {},
+        create: { id: guildId },
+      });
+      const row = await prisma.ticketBlacklist.upsert({
+        where: {
+          guildId_userId: {
+            guildId,
+            userId: parsed.data.userId,
+          },
+        },
+        create: {
+          guildId,
+          userId: parsed.data.userId,
+          reason: parsed.data.reason?.trim() || null,
+          addedById: actorId,
+        },
+        update: {
+          reason: parsed.data.reason?.trim() || null,
+          addedById: actorId,
+        },
+      });
+      await prisma.auditLog
+        .create({
+          data: {
+            guildId,
+            actorId,
+            action: "TICKET_BLACKLIST_ADDED",
+            targetType: "USER",
+            targetId: parsed.data.userId,
+            details: { reason: row.reason },
+          },
+        })
+        .catch(() => undefined);
+      const profiles = await resolveBlacklistProfiles(guildId, [
+        row.userId,
+        row.addedById ?? "",
+      ]);
+      return {
+        ...toTicketBlacklistDTO(row),
+        user: profiles.get(row.userId) ?? null,
+        addedBy: row.addedById ? profiles.get(row.addedById) ?? null : null,
+      } as TicketBlacklistDTO;
+    },
+  );
+
+  app.delete(
+    "/guilds/:guildId/ticket-blacklist/:userId",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId, userId } = request.params as {
+        guildId: string;
+        userId: string;
+      };
+      if (!/^\d{17,20}$/.test(userId)) {
+        return reply.code(400).send({ error: "Usuario invalido" });
+      }
+      const existing = await prisma.ticketBlacklist.findUnique({
+        where: { guildId_userId: { guildId, userId } },
+      });
+      if (!existing) {
+        return reply.code(404).send({ error: "Usuario no esta en la blacklist" });
+      }
+      await prisma.ticketBlacklist.delete({
+        where: { id: existing.id },
+      });
+      await prisma.auditLog
+        .create({
+          data: {
+            guildId,
+            actorId: request.session?.sub ?? null,
+            action: "TICKET_BLACKLIST_REMOVED",
+            targetType: "USER",
+            targetId: userId,
+          },
+        })
+        .catch(() => undefined);
+      return { ok: true };
     },
   );
 }
