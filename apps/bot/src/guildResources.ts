@@ -43,22 +43,7 @@ const CHANNEL_TYPE_MAP: Record<number, string> = {
 };
 
 async function fetchAllMembers(guild: Guild): Promise<void> {
-  try {
-    await guild.members.fetch();
-    return;
-  } catch {
-    void 0;
-  }
-
-  let after: string | undefined;
-  for (;;) {
-    const batch = await guild.members
-      .fetch(after ? { limit: 1000, after } : { limit: 1000 })
-      .catch(() => null);
-    if (!batch || batch.size === 0) break;
-    after = batch.last()?.id;
-    if (!after || batch.size < 1000) break;
-  }
+  await guild.members.fetch().catch(() => undefined);
 }
 
 export async function getGuildResources(

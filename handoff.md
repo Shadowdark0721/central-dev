@@ -1,42 +1,29 @@
 # Handoff
 
 ## Objetivo
-Limitar a 1 ticket abierto por usuario y blacklist de creacion de tickets en el dashboard.
+Picker de miembros incompleto en Blacklist (y resto del dashboard).
 
 ## Estado actual
 ### Hecho
-- `TICKET_OPEN_LIMIT_PER_USER` = 1 (antes 3).
-- Modelo `TicketBlacklist` en sqlite + postgres; tabla aplicada en prod Supabase.
-- Guard en `TicketService.open` (blacklist + limite).
-- API `GET/POST /ticket-blacklist` y `DELETE /ticket-blacklist/:userId`.
-- Dashboard: pagina `ticket-blacklist` bajo nav Tickets > Blacklist.
-- Preview mocks en `api-client`.
+- Causa: `getGuildResources` hacia `members.fetch({ limit: 1000 })` = solo primera pagina.
+- Fix: `guild.members.fetch()` completo via intent GuildMembers.
+- DiscordPicker: tambien permite ID manual en kind member.
 
 ### No funciona
-- Nada confirmado por el usuario.
+- Nada confirmado tras deploy.
 
 ### Sin probar
-- Abrir 2do ticket en Discord tras deploy.
-- Anadir/quitar usuario desde el panel en prod.
+- Buscar lucas.mp tras redeploy + hard refresh del panel.
 
 ## Archivos en vuelo
-- `packages/shared/src/constants.ts`
-- `packages/shared/src/types.ts`
-- `packages/db/prisma/schema.prisma`
-- `packages/db/prisma/schema.postgres.prisma`
-- `apps/bot/src/modules/tickets/TicketService.ts`
-- `apps/api/src/routes/tickets.ts`
-- `apps/web/src/pages/TicketBlacklistPage.tsx`
-- `apps/web/src/App.tsx`
-- `apps/web/src/components/DashboardLayout.tsx`
-- `apps/web/src/lib/api-client.ts`
+- `apps/bot/src/guildResources.ts`
+- `apps/web/src/components/DiscordPicker.tsx`
 
 ## Cambios de sesion
-- Limite 1 ticket abierto (OPEN/CLAIMED) por opener.
-- Blacklist por guild+userId con motivo opcional.
+- Roster completo para pickers de miembros.
 
 ## Intentos fallidos
-- Ninguno relevante.
+- Fallback paginado con `after`: no existe en typings discord.js v14 FetchMembersOptions.
 
 ## Siguiente paso
-Confirmar en Discord: segundo ticket rechazado; blacklist bloquea; quitar de blacklist permite otra vez.
+Tras deploy: hard refresh del dashboard y buscar de nuevo.
