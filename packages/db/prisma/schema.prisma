@@ -59,6 +59,7 @@ model Guild {
   banVoteChannelId       String?
   banVoteDefaultThreshold Int     @default(5)
   banVoteJudgeRoles      BanVoteJudgeRole[]
+  banVoteJudgeUsers      BanVoteJudgeUser[]
   banVotes               BanVote[]
   warnings               Warn[]
   reviewEnabled          Boolean  @default(true)
@@ -198,6 +199,15 @@ model BanVoteJudgeRole {
   roleId  String
 
   @@unique([guildId, roleId])
+}
+
+model BanVoteJudgeUser {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId  String
+
+  @@unique([guildId, userId])
 }
 
 model BanVote {

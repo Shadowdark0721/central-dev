@@ -39,16 +39,29 @@ export class BanVoteService {
 
   constructor(private readonly moderation: ModerationService) {}
 
-  async loadJudgeRoleIds(guildId: string): Promise<string[]> {
-    const rows = await prisma.banVoteJudgeRole.findMany({ where: { guildId } });
-    return rows.map((row) => row.roleId);
+  async loadJudges(
+    guildId: string,
+  ): Promise<{ roleIds: string[]; userIds: string[] }> {
+    const [roles, users] = await Promise.all([
+      prisma.banVoteJudgeRole.findMany({ where: { guildId } }),
+      prisma.banVoteJudgeUser.findMany({ where: { guildId } }),
+    ]);
+    return {
+      roleIds: roles.map((row) => row.roleId),
+      userIds: users.map((row) => row.userId),
+    };
   }
 
-  buildEmbed(vote: BanVoteRow, judgeRoleIds: string[]): EmbedBuilder {
+  buildEmbed(
+    vote: BanVoteRow,
+    judges: { roleIds: string[]; userIds: string[] },
+  ): EmbedBuilder {
+    const mentions = [
+      ...judges.roleIds.map((roleId) => `<@&${roleId}>`),
+      ...judges.userIds.map((userId) => `<@${userId}>`),
+    ];
     const judgesText =
-      judgeRoleIds.length > 0
-        ? judgeRoleIds.map((roleId) => `<@&${roleId}>`).join(" ")
-        : "Sin jueces configurados";
+      mentions.length > 0 ? mentions.join(" ") : "Sin jueces configurados";
     const embed = new EmbedBuilder()
       .setColor(EMBED_COLOR)
       .setTitle("Votacion para banear")
@@ -134,9 +147,9 @@ export class BanVoteService {
     if (!message) {
       return;
     }
-    const judgeRoleIds = await this.loadJudgeRoleIds(vote.guildId);
+    const judges = await this.loadJudges(vote.guildId);
     await message.edit({
-      embeds: [this.buildEmbed(vote, judgeRoleIds)],
+      embeds: [this.buildEmbed(vote, judges)],
       components: this.buildRows(vote),
     });
   }
@@ -194,7 +207,7 @@ export class BanVoteService {
     }
 
     const targetMember = validation.target;
-    const judgeRoleIds = await this.loadJudgeRoleIds(guild.id);
+    const judges = await this.loadJudges(guild.id);
     const draft = await prisma.banVote.create({
       data: {
         guildId: guild.id,
@@ -217,7 +230,7 @@ export class BanVoteService {
     }
 
     const sent = await channel.send({
-      embeds: [this.buildEmbed(draft, judgeRoleIds)],
+      embeds: [this.buildEmbed(draft, judges)],
       components: this.buildRows(draft),
     });
 

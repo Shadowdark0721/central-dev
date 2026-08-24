@@ -418,7 +418,7 @@ function BanVotesTab({ guildId }: { guildId: string }) {
               placeholder="Todos los canales"
             />
           </Field>
-          <Field label="Jueces">
+          <Field label="Jueces (roles)">
             <DiscordPicker
               guildId={guildId}
               kind="role"
@@ -428,6 +428,19 @@ function BanVotesTab({ guildId }: { guildId: string }) {
                 setConfig({ ...config, banVoteJudgeRoleIds: value })
               }
               placeholder="Roles con ban directo"
+            />
+          </Field>
+          <Field label="Jueces (usuarios)">
+            <DiscordPicker
+              guildId={guildId}
+              kind="member"
+              multiple
+              value={config.banVoteJudgeUserIds ?? []}
+              onChange={(value) =>
+                setConfig({ ...config, banVoteJudgeUserIds: value })
+              }
+              placeholder="Usuarios con ban directo"
+              excludeBots
             />
           </Field>
         </div>

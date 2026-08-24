@@ -64,4 +64,5 @@ export type {
   BanVoteStatus,
   BanVoteBallot,
   BanVoteJudgeRole,
+  BanVoteJudgeUser,
 } from "@prisma/client";

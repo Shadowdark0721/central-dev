@@ -30,6 +30,7 @@ async function loadConfig(guildId: string) {
     muteRoles,
     warnRoles,
     banVoteJudgeRoles,
+    banVoteJudgeUsers,
   ] = await Promise.all([
     prisma.adminRole.findMany({ where: { guildId } }),
     prisma.staffRole.findMany({ where: { guildId } }),
@@ -42,6 +43,7 @@ async function loadConfig(guildId: string) {
     prisma.muteRole.findMany({ where: { guildId } }),
     prisma.warnRole.findMany({ where: { guildId } }),
     prisma.banVoteJudgeRole.findMany({ where: { guildId } }),
+    prisma.banVoteJudgeUser.findMany({ where: { guildId } }),
   ]);
   const images = resolveApplicationImageUrls(guild);
   const ignoreChannels =
@@ -94,6 +96,7 @@ async function loadConfig(guildId: string) {
     muteRoleIds: muteRoles.map((role) => role.roleId),
     warnRoleIds: warnRoles.map((role) => role.roleId),
     banVoteJudgeRoleIds: banVoteJudgeRoles.map((role) => role.roleId),
+    banVoteJudgeUserIds: banVoteJudgeUsers.map((row) => row.userId),
     moderationRateLimits: resolveModerationRateLimits(
       guild.moderationRateLimits,
     ) as ModerationRateLimits,
@@ -155,6 +158,16 @@ async function syncRoleTable(
   ]);
 }
 
+async function syncBanVoteJudgeUsers(guildId: string, userIds: string[]) {
+  const uniqueUserIds = [...new Set(userIds)].filter(Boolean);
+  await prisma.$transaction([
+    prisma.banVoteJudgeUser.deleteMany({ where: { guildId } }),
+    prisma.banVoteJudgeUser.createMany({
+      data: uniqueUserIds.map((userId) => ({ guildId, userId })),
+    }),
+  ]);
+}
+
 export async function guildRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     "/guilds/:guildId/config",
@@ -189,6 +202,7 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
         muteRoleIds,
         warnRoleIds,
         banVoteJudgeRoleIds,
+        banVoteJudgeUserIds,
         ...fields
       } = data;
 
@@ -219,6 +233,8 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
       if (warnRoleIds) await syncRoleTable("warn", guildId, warnRoleIds);
       if (banVoteJudgeRoleIds)
         await syncRoleTable("banVoteJudge", guildId, banVoteJudgeRoleIds);
+      if (banVoteJudgeUserIds)
+        await syncBanVoteJudgeUsers(guildId, banVoteJudgeUserIds);
 
       if (Object.keys(fields).length > 0) {
         const updateData: Record<string, unknown> = { ...fields };

@@ -67,6 +67,7 @@ export const configUpdateSchema = z.object({
   banVoteChannelId: z.string().nullable().optional(),
   banVoteDefaultThreshold: z.number().int().min(1).max(500).optional(),
   banVoteJudgeRoleIds: z.array(z.string()).optional(),
+  banVoteJudgeUserIds: z.array(z.string()).optional(),
   reviewEnabled: z.boolean().optional(),
   welcomeEnabled: z.boolean().optional(),
   welcomeChannelId: z.string().nullable().optional(),

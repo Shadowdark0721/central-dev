@@ -111,6 +111,7 @@ export interface GuildConfigDTO {
   banVoteChannelId: string | null;
   banVoteDefaultThreshold: number;
   banVoteJudgeRoleIds: string[];
+  banVoteJudgeUserIds: string[];
   reviewEnabled: boolean;
   welcomeEnabled: boolean;
   welcomeChannelId: string | null;
