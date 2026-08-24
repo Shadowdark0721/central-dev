@@ -97,6 +97,14 @@ export async function canReviewSuggestions(
   return roles.some((role) => member.roles.cache.has(role.roleId));
 }
 
+export async function canJudgeBanVote(member: GuildMember): Promise<boolean> {
+  if (isOwnerUser(member.id)) return true;
+  const roles = await prisma.banVoteJudgeRole.findMany({
+    where: { guildId: member.guild.id },
+  });
+  return roles.some((role) => member.roles.cache.has(role.roleId));
+}
+
 export async function canModerateBan(member: GuildMember): Promise<boolean> {
   if (isOwnerUser(member.id)) return true;
   const roles = await prisma.banRole.findMany({

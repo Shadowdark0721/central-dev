@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import type { ForcedNickListDTO, GuildConfigDTO, WarnListDTO } from "@central-dev/shared";
+import type { ForcedNickListDTO, GuildConfigDTO, WarnListDTO, BanVoteListDTO } from "@central-dev/shared";
 import { api } from "../lib/api-client";
 import { Spinner } from "../components/Spinner";
 import { Card } from "../components/Card";
@@ -12,10 +12,11 @@ import { DiscordUser } from "../components/DiscordUser";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../lib/toast";
 
-type PageTab = "config" | "warnings" | "nicknames";
+type PageTab = "config" | "warnings" | "nicknames" | "ban-votes";
 
 const PAGE_TABS: TabItem<PageTab>[] = [
   { id: "config", label: "Configuracion" },
+  { id: "ban-votes", label: "Voto ban" },
   { id: "warnings", label: "Advertencias" },
   { id: "nicknames", label: "Apodos forzados" },
 ];
@@ -42,6 +43,7 @@ export function ModeracionPage() {
       />
       <div>
         {tab === "config" && <ConfigTab guildId={guildId ?? ""} />}
+        {tab === "ban-votes" && <BanVotesTab guildId={guildId ?? ""} />}
         {tab === "warnings" && <WarningsTab guildId={guildId ?? ""} />}
         {tab === "nicknames" && <ForcedNicksTab guildId={guildId ?? ""} />}
       </div>
@@ -287,6 +289,197 @@ function ConfigTab({ guildId }: { guildId: string }) {
           </Field>
         </div>
       </Card>
+    </div>
+  );
+}
+
+function BanVotesTab({ guildId }: { guildId: string }) {
+  const toast = useToast();
+  const [config, setConfig] = useState<GuildConfigDTO | null>(null);
+  const [data, setData] = useState<BanVoteListDTO | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const reloadConfig = useCallback(async () => {
+    try {
+      const result = await api.get<GuildConfigDTO>(
+        `/api/guilds/${guildId}/config`,
+      );
+      setConfig(result);
+    } catch (err) {
+      toast.error(
+        "No se pudo cargar la configuracion",
+        String((err as Error).message),
+      );
+    }
+  }, [guildId, toast]);
+
+  const reloadVotes = useCallback(async () => {
+    try {
+      const result = await api.get<BanVoteListDTO>(
+        `/api/guilds/${guildId}/ban-votes?status=ACTIVE`,
+      );
+      setData(result);
+    } catch (err) {
+      toast.error(
+        "No se pudieron cargar las votaciones",
+        String((err as Error).message),
+      );
+    }
+  }, [guildId, toast]);
+
+  useEffect(() => {
+    void reloadConfig();
+    void reloadVotes();
+  }, [reloadConfig, reloadVotes]);
+
+  const saveConfig = async () => {
+    if (!config) return;
+    setBusy(true);
+    try {
+      const updated = await api.put<GuildConfigDTO>(
+        `/api/guilds/${guildId}/config`,
+        config,
+      );
+      setConfig(updated);
+      toast.success("Configuracion guardada");
+    } catch (err) {
+      toast.error("No se pudo guardar", String((err as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelVote = async (banVoteId: string) => {
+    setBusy(true);
+    try {
+      await api.del(`/api/guilds/${guildId}/ban-votes/${banVoteId}`);
+      await reloadVotes();
+      toast.success("Votacion cancelada");
+    } catch (err) {
+      toast.error("No se pudo cancelar", String((err as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!config) {
+    return <Spinner />;
+  }
+
+  return (
+    <div className="app-stack">
+      <Card
+        title="Voto ban"
+        subtitle="Activa el sistema, canal, umbral sugerido y roles juez."
+        actions={
+          <Button variant="primary" onClick={() => void saveConfig()} loading={busy}>
+            Guardar
+          </Button>
+        }
+      >
+        <div className="app-grid app-grid--2">
+          <Field label="Activado">
+            <Button
+              variant={config.banVoteEnabled ? "primary" : "ghost"}
+              onClick={() =>
+                setConfig({
+                  ...config,
+                  banVoteEnabled: !config.banVoteEnabled,
+                })
+              }
+              disabled={busy}
+            >
+              {config.banVoteEnabled ? "Si" : "No"}
+            </Button>
+          </Field>
+          <Field label="Votos por defecto">
+            <Input
+              type="number"
+              min={1}
+              max={500}
+              value={config.banVoteDefaultThreshold ?? 5}
+              onChange={(event) =>
+                setConfig({
+                  ...config,
+                  banVoteDefaultThreshold: Number(event.target.value) || 5,
+                })
+              }
+            />
+          </Field>
+          <Field label="Canal">
+            <DiscordPicker
+              guildId={guildId}
+              kind="channel"
+              channelTypes={["text", "news"]}
+              value={config.banVoteChannelId ?? ""}
+              onChange={(value) =>
+                setConfig({ ...config, banVoteChannelId: value || null })
+              }
+              placeholder="Todos los canales"
+            />
+          </Field>
+          <Field label="Jueces">
+            <DiscordPicker
+              guildId={guildId}
+              kind="role"
+              multiple
+              value={config.banVoteJudgeRoleIds ?? []}
+              onChange={(value) =>
+                setConfig({ ...config, banVoteJudgeRoleIds: value })
+              }
+              placeholder="Roles con ban directo"
+            />
+          </Field>
+        </div>
+      </Card>
+
+      {!data ? (
+        <Spinner />
+      ) : data.items.length === 0 ? (
+        <EmptyState
+          title="Sin votaciones activas"
+          description="Usa /voto-ban iniciar en Discord para abrir una."
+        />
+      ) : (
+        <div className="app-stack">
+          {data.items.map((vote) => (
+            <Card key={vote.id} tight>
+              <div
+                className="app-row"
+                style={{ justifyContent: "space-between", gap: 12 }}
+              >
+                <div className="app-row" style={{ gap: 12, minWidth: 0, flex: 1 }}>
+                  <DiscordUser
+                    userId={vote.targetUserId}
+                    name={vote.targetUserName}
+                    size="md"
+                    monoId={false}
+                  />
+                  <div style={{ minWidth: 0 }}>
+                    <p className="card-title" style={{ fontSize: 14 }}>
+                      {vote.forVotes}/{vote.requiredVotes} votos a favor
+                    </p>
+                    <p
+                      className="text-body"
+                      style={{ color: "var(--text-faint)", fontSize: 12 }}
+                    >
+                      {vote.reason ?? "Sin motivo"} · {vote.id}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => void cancelVote(vote.id)}
+                  disabled={busy}
+                >
+                  Cancelar
+                </Button>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

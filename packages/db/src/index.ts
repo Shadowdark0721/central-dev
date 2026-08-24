@@ -60,4 +60,8 @@ export type {
   AppealSanctionType,
   VoiceCounter,
   VoiceCounterType,
+  BanVote,
+  BanVoteStatus,
+  BanVoteBallot,
+  BanVoteJudgeRole,
 } from "@prisma/client";

@@ -44,6 +44,29 @@ export interface ApplicationQuestionDTO {
   maxLength: number | null;
 }
 
+export interface BanVoteDTO {
+  id: string;
+  guildId: string;
+  targetUserId: string;
+  targetUserName: string | null;
+  targetAvatarUrl: string | null;
+  requiredVotes: number;
+  forVotes: number;
+  status: "ACTIVE" | "PASSED" | "CANCELLED" | "JUDGE_BANNED";
+  reason: string | null;
+  messageId: string | null;
+  channelId: string | null;
+  createdById: string;
+  judgeBannedById: string | null;
+  closedAt: string | null;
+  createdAt: string;
+}
+
+export interface BanVoteListDTO {
+  items: BanVoteDTO[];
+  total: number;
+}
+
 export interface GuildConfigDTO {
   id: string;
   panelChannelId: string | null;
@@ -84,6 +107,10 @@ export interface GuildConfigDTO {
   kickRoleIds: string[];
   muteRoleIds: string[];
   warnRoleIds: string[];
+  banVoteEnabled: boolean;
+  banVoteChannelId: string | null;
+  banVoteDefaultThreshold: number;
+  banVoteJudgeRoleIds: string[];
   reviewEnabled: boolean;
   welcomeEnabled: boolean;
   welcomeChannelId: string | null;

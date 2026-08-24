@@ -24,6 +24,7 @@ import {
   ticketService,
   suggestionService,
   moderationService,
+  banVoteService,
   reviewService,
   welcomeService,
   boostService,
@@ -164,6 +165,26 @@ export function registerEvents(client: Client): void {
             interaction.member.user.id,
             value === "up" ? "UP" : "DOWN",
           );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        if (customId.startsWith("ban-vote:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          const [, action, banVoteId] = customId.split(":");
+          if (!banVoteId) {
+            return;
+          }
+          await interaction.deferReply({ flags: "Ephemeral" });
+          const member = interaction.member as GuildMember;
+          const result =
+            action === "judge"
+              ? await banVoteService.judgeBan(banVoteId, member)
+              : await banVoteService.castVote(
+                  banVoteId,
+                  member.user.id,
+                );
           await interaction.editReply({ content: result.message });
           return;
         }

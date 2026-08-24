@@ -66,7 +66,7 @@ export class ModerationService {
     return canModerateWarn(member);
   }
 
-  private async validateTarget(
+  async validateTarget(
     guild: Guild,
     targetId: string,
   ): Promise<{ ok: boolean; message?: string; target?: GuildMember }> {
@@ -86,7 +86,7 @@ export class ModerationService {
     return { ok: true, target };
   }
 
-  private canTarget(
+  canTarget(
     actor: GuildMember,
     target: GuildMember,
   ): { ok: boolean; message?: string } {

@@ -46,6 +46,7 @@ import { VoiceCounterService } from "./modules/voiceCounters/VoiceCounterService
 import { ForcedNickService } from "./modules/moderation/ForcedNickService.js";
 import { MessageMonitorService } from "./modules/moderation/MessageMonitorService.js";
 import { GhostPingService } from "./modules/moderation/GhostPingService.js";
+import { BanVoteService } from "./modules/moderation/BanVoteService.js";
 
 export type { ModerationAction } from "./modules/moderation/ModerationService.js";
 
@@ -56,6 +57,8 @@ export const suggestionService = new SuggestionService();
 export const suggestionSetupService = new SuggestionSetupService();
 
 export const moderationService = new ModerationService();
+
+export const banVoteService = new BanVoteService(moderationService);
 
 export const forcedNickService = new ForcedNickService();
 

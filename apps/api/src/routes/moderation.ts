@@ -1,7 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { prisma } from "@central-dev/db";
+import { prisma, type BanVoteStatus } from "@central-dev/db";
 import type {
+  BanVoteDTO,
+  BanVoteListDTO,
   ForcedNickDTO,
   ForcedNickListDTO,
   WarnDTO,
@@ -32,6 +34,18 @@ function toForcedNickDTO(row: {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   } as unknown as ForcedNickDTO;
+}
+
+function toBanVoteDTO(vote: {
+  createdAt: Date;
+  closedAt: Date | null;
+  [key: string]: unknown;
+}): BanVoteDTO {
+  return {
+    ...vote,
+    createdAt: vote.createdAt.toISOString(),
+    closedAt: vote.closedAt?.toISOString() ?? null,
+  } as unknown as BanVoteDTO;
 }
 
 async function withBot<T>(
@@ -247,6 +261,68 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
           return reply.code(400).send({ error: result.message });
         }
         return { ok: true, message: result.message };
+      } catch (err) {
+        return reply.code(503).send({
+          error:
+            err instanceof Error ? err.message : "El bot no esta disponible",
+        });
+      }
+    },
+  );
+
+  app.get(
+    "/guilds/:guildId/ban-votes",
+    { preHandler: [requireGuildAdmin] },
+    async (request) => {
+      const { guildId } = request.params as { guildId: string };
+      const query = request.query as { status?: string };
+      const status: BanVoteStatus | undefined =
+        query.status === "ACTIVE" ||
+        query.status === "PASSED" ||
+        query.status === "CANCELLED" ||
+        query.status === "JUDGE_BANNED"
+          ? query.status
+          : undefined;
+      const where = {
+        guildId,
+        ...(status ? { status } : {}),
+      };
+      const [items, total] = await Promise.all([
+        prisma.banVote.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          take: 100,
+        }),
+        prisma.banVote.count({ where }),
+      ]);
+      return {
+        items: items.map(toBanVoteDTO),
+        total,
+      } as BanVoteListDTO;
+    },
+  );
+
+  app.delete(
+    "/guilds/:guildId/ban-votes/:banVoteId",
+    { preHandler: [requireGuildAdmin] },
+    async (request, reply) => {
+      const { guildId, banVoteId } = request.params as {
+        guildId: string;
+        banVoteId: string;
+      };
+      const actorId = request.session?.sub;
+      if (!actorId) {
+        return reply.code(401).send({ error: "Sesion invalida" });
+      }
+      try {
+        const { cancelBanVoteFromApi } = await import("@central-dev/bot/banVote");
+        const result = await withBot(guildId, () =>
+          cancelBanVoteFromApi(guildId, banVoteId, actorId),
+        );
+        if (!result.ok) {
+          return reply.code(400).send({ error: result.reason ?? "No se pudo cancelar" });
+        }
+        return { ok: true };
       } catch (err) {
         return reply.code(503).send({
           error:

@@ -1,36 +1,38 @@
 # Handoff
 
 ## Objetivo
-Auditoria de seguridad: comandos peligrosos solo dashboard FULL, y que no aparezcan si no tenes acceso.
+Sistema de voto-ban comunitario: comando `/voto-ban`, embed con votos y jueces, dashboard de config y votaciones activas.
 
 ## Estado actual
 ### Hecho
-- `/molestar`, `/monitor`, `/purge`, `/limpiar` separados de `/mod`.
-- Runtime gate: `canAccessDashboardWrites` (owner + DashboardAccess FULL).
-- `syncApplicationCommandPermissions` tambien aplica:
-  - dashboard-only: esos 4 comandos
-  - staff: `/mod`, `Moderar`, `Advertencias` (roles ban/kick/mute/warn/admin + FULL)
-- Sync al guardar config del guild y al conceder/quitar acceso dashboard.
+- Modelos `BanVote`, `BanVoteBallot`, `BanVoteJudgeRole` + campos `banVote*` en `Guild`.
+- `BanVoteService`: embed decorado, botones a favor / ban directo juez, ban al umbral o por juez.
+- Comando `/voto-ban iniciar|cancelar|listar` (staff ban para iniciar/cancelar).
+- Dashboard Moderacion > tab "Voto ban" (config + cancelar activas).
+- API `GET/DELETE /api/guilds/:guildId/ban-votes`.
+- Sync permisos Discord: `voto-ban` en `MOD_STAFF_COMMAND_NAMES`.
 
 ### No funciona
 - Nada confirmado tras deploy.
 
 ### Sin probar
-- Redeploy + re-login OAuth + guardar Acceso o Config para forzar sync.
-- Verificar que un admin Discord sin grant FULL no pueda ejecutar `/molestar` (runtime) y que un miembro sin roles/mod grant no vea `/mod`.
+- Redeploy Render + schema prod (Management API / SQL).
+- `/voto-ban iniciar`, votos en embed, ban por umbral, ban directo juez.
+- Dashboard: guardar jueces/canal y cancelar votacion activa.
 
 ## Archivos en vuelo
-- `apps/bot/src/commands/moderation.ts`
-- `apps/bot/src/commandPermissions.ts`
-- `apps/api/src/routes/access.ts`
-- `apps/api/src/routes/guilds.ts`
-- `memory.md`
+- `apps/bot/src/modules/moderation/BanVoteService.ts`
+- `apps/bot/src/commands/banVote.ts`
+- `apps/bot/src/banVote.ts`
+- `apps/web/src/pages/ModeracionPage.tsx`
+- `packages/db/prisma/schema*.prisma`
+- migraciones `20260824000000_ban_vote`
 
 ## Cambios de sesion
-- Split + gates + sync de visibilidad de comandos peligrosos.
+- Feature voto-ban end-to-end (bot + API + dashboard).
 
 ## Intentos fallidos
-- Ninguno en esta fase.
+- `pnpm db:generate` desde scripts root no emitio salida; prisma directo desde root si funciono.
 
 ## Siguiente paso
-Deploy, re-login, sync permisos desde el dashboard, y probar visibilidad en Discord.
+Aplicar schema en Supabase prod, redeploy, probar `/voto-ban` y tab Voto ban del dashboard.

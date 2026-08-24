@@ -31,6 +31,7 @@ const MOD_STAFF_COMMAND_NAMES = new Set([
   "mod",
   "Moderar",
   "Advertencias",
+  "voto-ban",
 ]);
 
 type CommandPermission = {

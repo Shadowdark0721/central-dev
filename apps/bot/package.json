@@ -21,7 +21,8 @@
     "./clientStore": "./dist/clientStore.js",
     "./devLog": "./dist/devLog.js",
     "./guildResources": "./dist/guildResources.js",
-    "./forcedNick": "./dist/forcedNick.js"
+    "./forcedNick": "./dist/forcedNick.js",
+    "./banVote": "./dist/banVote.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
