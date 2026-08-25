@@ -2,6 +2,7 @@ import { prisma } from "@central-dev/db";
 import {
   ChannelType,
   EmbedBuilder,
+  type Guild,
   type GuildChannel,
   type GuildMember,
   type Message,
@@ -83,6 +84,11 @@ function defaultRoleColors(item: RoleDefault) {
   };
 }
 
+const ALL_LEGACY_ROLE_NAMES = [
+  ...LEGACY_MESSAGE_ROLE_NAMES,
+  ...LEGACY_STREAK_ROLE_NAMES,
+];
+
 export class ActivityService {
   private buffer = new Map<string, number>();
   private configCache = new Map<
@@ -92,6 +98,101 @@ export class ActivityService {
   private flushTimer: NodeJS.Timeout | null = null;
   private dailyTimer: NodeJS.Timeout | null = null;
   private weeklyTimer: NodeJS.Timeout | null = null;
+
+  private async purgeLegacyDiscordRoles(
+    guild: Guild,
+    legacyNames: string[],
+  ): Promise<number> {
+    let purged = 0;
+    for (const legacyName of legacyNames) {
+      const legacyRole = guild.roles.cache.find(
+        (candidate) => candidate.name === legacyName,
+      );
+      if (!legacyRole || legacyRole.managed) {
+        continue;
+      }
+      for (const [, member] of legacyRole.members) {
+        await member.roles
+          .remove(legacyRole.id, "Migracion de actividad")
+          .catch(() => undefined);
+      }
+      await legacyRole.delete("Migracion de actividad").catch(() => undefined);
+      purged += 1;
+    }
+    return purged;
+  }
+
+  private async assignActivityRoles(guildId: string): Promise<number> {
+    const client = getClient();
+    const guild = await client.guilds.fetch(guildId).catch(() => null);
+    if (!guild) {
+      return 0;
+    }
+    let assigned = 0;
+    const messagesRoles = await prisma.activityRole.findMany({
+      where: { guildId, type: "MESSAGES" },
+      orderBy: { threshold: "asc" },
+    });
+    if (messagesRoles.length > 0) {
+      const membersWithStats = await prisma.memberStats.findMany({
+        where: { guildId },
+        select: { userId: true, totalMessages: true },
+      });
+      for (const stat of membersWithStats) {
+        const member = await guild.members.fetch(stat.userId).catch(() => null);
+        if (!member) {
+          continue;
+        }
+        for (const role of messagesRoles) {
+          if (
+            stat.totalMessages >= role.threshold &&
+            !member.roles.cache.has(role.roleId)
+          ) {
+            await member.roles.add(role.roleId).catch(() => undefined);
+            assigned += 1;
+          }
+        }
+      }
+    }
+    const guildConfig = await prisma.guild.findUnique({
+      where: { id: guildId },
+      select: {
+        activityMinDailyMessages: true,
+        activityStreakTolerance: true,
+      },
+    });
+    const minDaily = guildConfig?.activityMinDailyMessages || 10;
+    const tolerance = guildConfig?.activityStreakTolerance || 1;
+    const stats = await prisma.memberStats.findMany({
+      where: { guildId },
+      select: {
+        userId: true,
+        longestStreak: true,
+        lastActiveDay: true,
+      },
+    });
+    for (const stat of stats) {
+      const { streak, lastActive } = await this.computeStreak(
+        guildId,
+        stat.userId,
+        minDaily,
+        tolerance,
+      );
+      const longest = Math.max(stat.longestStreak, streak);
+      await prisma.memberStats
+        .update({
+          where: { guildId_userId: { guildId, userId: stat.userId } },
+          data: {
+            currentStreak: streak,
+            longestStreak: longest,
+            lastActiveDay: lastActive ?? stat.lastActiveDay,
+          },
+        })
+        .catch(() => undefined);
+      await this.checkStreakRoles(guildId, stat.userId, streak);
+    }
+    return assigned;
+  }
 
   private async getConfig(guildId: string): Promise<{
     enabled: boolean;
@@ -252,39 +353,18 @@ export class ActivityService {
       LEGACY_STREAK_ROLE_NAMES,
     );
     let assigned = 0;
+    let purged = 0;
     if (options.assignMembers) {
-      const messagesRoles = await prisma.activityRole.findMany({
-        where: { guildId, type: "MESSAGES" },
-      });
-      if (messagesRoles.length > 0) {
-        const membersWithStats = await prisma.memberStats.findMany({
-          where: { guildId },
-          select: { userId: true, totalMessages: true },
-        });
-        for (const stat of membersWithStats) {
-          const member = await guild.members.fetch(stat.userId).catch(() => null);
-          if (!member) {
-            continue;
-          }
-          for (const role of messagesRoles) {
-            if (
-              stat.totalMessages >= role.threshold &&
-              !member.roles.cache.has(role.roleId)
-            ) {
-              await member.roles.add(role.roleId).catch(() => undefined);
-              assigned += 1;
-            }
-          }
-        }
-      }
+      assigned = await this.assignActivityRoles(guildId);
     }
+    purged = await this.purgeLegacyDiscordRoles(guild, ALL_LEGACY_ROLE_NAMES);
     return {
       ok: true,
       created,
       existing,
       registered: registeredMessages + registeredStreak,
       assigned,
-      purged: 0,
+      purged,
     };
   }
 
