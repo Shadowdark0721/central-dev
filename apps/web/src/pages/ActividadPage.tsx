@@ -347,7 +347,7 @@ function RolesTab({ guildId }: { guildId: string }) {
   const [busy, setBusy] = useState(false);
   const [newRoleId, setNewRoleId] = useState("");
   const [newType, setNewType] = useState<"MESSAGES" | "STREAK">("MESSAGES");
-  const [newThreshold, setNewThreshold] = useState("50");
+  const [newThreshold, setNewThreshold] = useState("250");
   const { resources } = useGuildResources(guildId);
 
   const roleName = (roleId: string): string => {
@@ -474,7 +474,7 @@ function RolesTab({ guildId }: { guildId: string }) {
         threshold,
       });
       setNewRoleId("");
-      setNewThreshold("50");
+      setNewThreshold("250");
       await reload();
       toast.success("Rol registrado", `Ahora se asigna automaticamente al superar el umbral.`);
     } catch (err) {

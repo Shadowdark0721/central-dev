@@ -554,16 +554,16 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/activity\/roles$/)) {
     if (method === "POST") {
-      return { id: "ar-new", guildId, roleId: "r-vip", roleName: null, roleColor: null, type: "MESSAGES", threshold: 250 };
+      return { id: "ar-new", guildId, roleId: "r-vip", roleName: null, roleColor: null, type: "MESSAGES", threshold: 8000 };
     }
     return [
-      { id: "ar-1", guildId, roleId: "r-junior", roleName: null, roleColor: null, type: "MESSAGES", threshold: 50 },
-      { id: "ar-2", guildId, roleId: "r-mid", roleName: null, roleColor: null, type: "MESSAGES", threshold: 150 },
-      { id: "ar-3", guildId, roleId: "r-streak3", roleName: null, roleColor: null, type: "STREAK", threshold: 3 },
+      { id: "ar-1", guildId, roleId: "r-novato", roleName: null, roleColor: null, type: "MESSAGES", threshold: 250 },
+      { id: "ar-2", guildId, roleId: "r-activo", roleName: null, roleColor: null, type: "MESSAGES", threshold: 1000 },
+      { id: "ar-3", guildId, roleId: "r-chispa", roleName: null, roleColor: null, type: "STREAK", threshold: 3 },
     ];
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/activity\/setup$/)) {
-    return { ok: true, created: ["Nivel Junior"], existing: ["Nivel Mid"], registered: 8, assigned: 3, announceChannelId: "1111113" };
+    return { ok: true, created: ["Nivel Novato"], existing: ["Nivel Activo"], registered: 12, assigned: 3, announceChannelId: "1111113" };
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/audit$/)) {
     return {
@@ -572,7 +572,7 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
         { id: "a-2", guildId, actorId: "999999999999999999", actorName: "Mod Bot", actorAvatarUrl: null, action: "MOD_WARN", targetType: "USER", targetId: "222222222222222222", targetLabel: "Bob", targetName: "Bob", targetAvatarUrl: null, details: { reason: "Spam de invitaciones" }, createdAt: new Date(Date.now() - 3600_000).toISOString() },
         { id: "a-3", guildId, actorId: "999999999999999999", actorName: "Mod Bot", actorAvatarUrl: null, action: "SUGGESTION_APPROVED", targetType: "SUGGESTION", targetId: "s-1", targetLabel: "Mas canales de voz", targetName: null, targetAvatarUrl: null, details: { title: "Mas canales de voz", authorId: "111111111111111111", authorName: "Alice" }, createdAt: new Date(Date.now() - 7200_000).toISOString() },
         { id: "a-7", guildId, actorId: "999999999999999999", actorName: "Mod Bot", actorAvatarUrl: null, action: "SUGGESTION_REJECTED", targetType: "SUGGESTION", targetId: "s-2", targetLabel: "Bot de actividad", targetName: null, targetAvatarUrl: null, details: { title: "Bot de actividad", authorId: "222222222222222222", authorName: "Bob" }, createdAt: new Date(Date.now() - 5400_000).toISOString() },
-        { id: "a-4", guildId, actorId: null, actorName: null, actorAvatarUrl: null, action: "ACTIVITY_ROLE_ASSIGNED", targetType: "USER", targetId: "555555555555555555", targetLabel: "Carol", targetName: "Carol", targetAvatarUrl: null, details: { roleId: "r-junior", type: "MESSAGES", threshold: 50 }, createdAt: new Date(Date.now() - 86400_000).toISOString() },
+        { id: "a-4", guildId, actorId: null, actorName: null, actorAvatarUrl: null, action: "ACTIVITY_ROLE_ASSIGNED", targetType: "USER", targetId: "555555555555555555", targetLabel: "Carol", targetName: "Carol", targetAvatarUrl: null, details: { roleId: "r-novato", type: "MESSAGES", threshold: 250 }, createdAt: new Date(Date.now() - 86400_000).toISOString() },
         { id: "a-5", guildId, actorId: "111111111111111111", actorName: "Alice", actorAvatarUrl: null, action: "ACTIVITY_WEEKLY_ANNOUNCED", targetType: "GUILD", targetId: guildId, targetLabel: null, targetName: null, targetAvatarUrl: null, details: null, createdAt: new Date(Date.now() - 172800_000).toISOString() },
         { id: "a-6", guildId, actorId: null, actorName: null, actorAvatarUrl: null, action: "ROLE_AUTO_ASSIGN_ALL", targetType: "GUILD", targetId: guildId, targetLabel: null, targetName: null, targetAvatarUrl: null, details: { assigned: 12, bots: 3 }, createdAt: new Date(Date.now() - 259200_000).toISOString() },
         { id: "a-8", guildId, actorId: "111111111111111111", actorName: "Alice", actorAvatarUrl: null, action: "TICKET_CLOSED", targetType: "TICKET", targetId: "t-1", targetLabel: "Soporte #12", targetName: null, targetAvatarUrl: null, details: null, createdAt: new Date(Date.now() - 300_000).toISOString() },
@@ -594,15 +594,16 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
   }
   const activityProfile = path.match(/^\/api\/guilds\/[^/]+\/activity\/[^/]+$/);
   if (activityProfile) {
-    return { userId: "111111111111111111", userName: null, userAvatarUrl: null, totalMessages: 520, currentStreak: 9, longestStreak: 14, lastActiveDay: new Date().toISOString().slice(0, 10), nextMessagesRole: 1000, nextStreakRole: 14, messagesRoles: [
-      { roleId: "r-junior", threshold: 50, reached: true },
-      { roleId: "r-mid", threshold: 150, reached: true },
-      { roleId: "r-senior", threshold: 500, reached: true },
-      { roleId: "r-legend", threshold: 1000, reached: false },
+    return { userId: "111111111111111111", userName: null, userAvatarUrl: null, totalMessages: 4200, currentStreak: 9, longestStreak: 14, lastActiveDay: new Date().toISOString().slice(0, 10), nextMessagesRole: 8000, nextStreakRole: 14, messagesRoles: [
+      { roleId: "r-novato", threshold: 250, reached: true },
+      { roleId: "r-activo", threshold: 1000, reached: true },
+      { roleId: "r-veterano", threshold: 3500, reached: true },
+      { roleId: "r-elite", threshold: 8000, reached: false },
+      { roleId: "r-maestro", threshold: 18000, reached: false },
     ], streakRoles: [
-      { roleId: "r-streak3", threshold: 3, reached: true },
-      { roleId: "r-streak7", threshold: 7, reached: true },
-      { roleId: "r-streak14", threshold: 14, reached: false },
+      { roleId: "r-chispa", threshold: 3, reached: true },
+      { roleId: "r-llama", threshold: 7, reached: true },
+      { roleId: "r-inferno", threshold: 14, reached: false },
     ] };
   }
   if (path.match(/^\/api\/guilds\/[^/]+\/activity$/)) {

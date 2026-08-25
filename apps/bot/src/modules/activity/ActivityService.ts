@@ -40,22 +40,48 @@ function shiftDay(key: string, offset: number): string {
 interface RoleDefault {
   threshold: number;
   name: string;
-  color: number;
+  primaryColor: number;
+  secondaryColor: number;
 }
 
+const LEGACY_MESSAGE_ROLE_NAMES = [
+  "Nivel Junior",
+  "Nivel Mid",
+  "Nivel Senior",
+  "Nivel Legend",
+];
+
+const LEGACY_STREAK_ROLE_NAMES = [
+  "Racha 3 dias",
+  "Racha 7 dias",
+  "Racha 14 dias",
+  "Racha 30 dias",
+];
+
 const MESSAGES_DEFAULTS: RoleDefault[] = [
-  { threshold: 50, name: "Nivel Junior", color: 0x57f287 },
-  { threshold: 150, name: "Nivel Mid", color: 0x3498db },
-  { threshold: 500, name: "Nivel Senior", color: 0x9b59b6 },
-  { threshold: 1000, name: "Nivel Legend", color: 0xf1c40f },
+  { threshold: 250, name: "Nivel Novato", primaryColor: 0x6bff8a, secondaryColor: 0x0d9488 },
+  { threshold: 1000, name: "Nivel Activo", primaryColor: 0x60a5fa, secondaryColor: 0x1e3a8a },
+  { threshold: 3500, name: "Nivel Veterano", primaryColor: 0xa78bfa, secondaryColor: 0x4338ca },
+  { threshold: 8000, name: "Nivel Elite", primaryColor: 0xfb7185, secondaryColor: 0x9f1239 },
+  { threshold: 18000, name: "Nivel Maestro", primaryColor: 0xfbbf24, secondaryColor: 0xea580c },
+  { threshold: 40000, name: "Nivel Leyenda", primaryColor: 0xfde047, secondaryColor: 0xb45309 },
+  { threshold: 100000, name: "Nivel Inmortal", primaryColor: 0x22d3ee, secondaryColor: 0x7c3aed },
 ];
 
 const STREAK_DEFAULTS: RoleDefault[] = [
-  { threshold: 3, name: "Racha 3 dias", color: 0xe67e22 },
-  { threshold: 7, name: "Racha 7 dias", color: 0xe74c3c },
-  { threshold: 14, name: "Racha 14 dias", color: 0x8e44ad },
-  { threshold: 30, name: "Racha 30 dias", color: 0x2ecc71 },
+  { threshold: 3, name: "Racha Chispa", primaryColor: 0xfbbf24, secondaryColor: 0xf97316 },
+  { threshold: 7, name: "Racha Llama", primaryColor: 0xfb923c, secondaryColor: 0xdc2626 },
+  { threshold: 14, name: "Racha Inferno", primaryColor: 0xf87171, secondaryColor: 0x7f1d1d },
+  { threshold: 30, name: "Racha Fenix", primaryColor: 0xc084fc, secondaryColor: 0x9333ea },
+  { threshold: 60, name: "Racha Solar", primaryColor: 0xfacc15, secondaryColor: 0xca8a04 },
 ];
+
+function defaultRoleColors(item: RoleDefault) {
+  return {
+    primaryColor: item.primaryColor,
+    secondaryColor: item.secondaryColor,
+  };
+}
 
 export class ActivityService {
   private buffer = new Map<string, number>();
@@ -99,6 +125,167 @@ export class ActivityService {
     }, FLUSH_INTERVAL_MS);
     void this.scheduleDaily();
     void this.scheduleWeekly();
+    void this.syncAllEnabledGuilds().catch((err) =>
+      logger.error(err, "Fallo la sincronizacion automatica de roles de actividad"),
+    );
+  }
+
+  private async syncAllEnabledGuilds(): Promise<void> {
+    const [enabledGuilds, roleGuilds] = await Promise.all([
+      prisma.guild.findMany({
+        where: { activityEnabled: true },
+        select: { id: true },
+      }),
+      prisma.activityRole.findMany({
+        distinct: ["guildId"],
+        select: { guildId: true },
+      }),
+    ]);
+    const guildIds = new Set([
+      ...enabledGuilds.map((row) => row.id),
+      ...roleGuilds.map((row) => row.guildId),
+    ]);
+    for (const guildId of guildIds) {
+      await this.syncDefaultRoles(guildId, { assignMembers: true }).catch((err) =>
+        logger.error({ err, guildId }, "Fallo sync de roles de actividad"),
+      );
+    }
+  }
+
+  async syncDefaultRoles(
+    guildId: string,
+    options: { assignMembers?: boolean } = {},
+  ): Promise<{
+    ok: boolean;
+    reason?: string;
+    created: string[];
+    existing: string[];
+    registered: number;
+    assigned: number;
+    purged: number;
+  }> {
+    const client = getClient();
+    const guild = await client.guilds.fetch(guildId).catch(() => null);
+    if (!guild) {
+      return {
+        ok: false,
+        reason: "No tengo acceso al servidor",
+        created: [],
+        existing: [],
+        registered: 0,
+        assigned: 0,
+        purged: 0,
+      };
+    }
+    await guild.roles.fetch().catch(() => undefined);
+    const created: string[] = [];
+    const existing: string[] = [];
+    const register = async (
+      type: "MESSAGES" | "STREAK",
+      defaults: RoleDefault[],
+      legacyNames: string[],
+    ): Promise<number> => {
+      let registered = 0;
+      for (const legacyName of legacyNames) {
+        const legacyRole = guild.roles.cache.find(
+          (candidate) => candidate.name === legacyName,
+        );
+        if (!legacyRole) {
+          continue;
+        }
+        await prisma.activityRole
+          .deleteMany({ where: { guildId, roleId: legacyRole.id } })
+          .catch(() => undefined);
+      }
+      const validThresholds = defaults.map((item) => item.threshold);
+      await prisma.activityRole
+        .deleteMany({
+          where: {
+            guildId,
+            type,
+            threshold: { notIn: validThresholds },
+          },
+        })
+        .catch(() => undefined);
+      for (const item of defaults) {
+        const colors = defaultRoleColors(item);
+        let role = guild.roles.cache.find((candidate) => candidate.name === item.name);
+        if (!role) {
+          role = await guild.roles.create({
+            name: item.name,
+            colors,
+            reason: "Sync de actividad",
+          });
+          created.push(role.name);
+        } else {
+          existing.push(role.name);
+          await role.edit({ colors, reason: "Sync de actividad" }).catch(() => undefined);
+        }
+        const stale = await prisma.activityRole.findFirst({
+          where: {
+            guildId,
+            type,
+            roleId: role.id,
+            threshold: { not: item.threshold },
+          },
+        });
+        if (stale) {
+          await prisma.activityRole.delete({ where: { id: stale.id } }).catch(() => undefined);
+        }
+        await prisma.activityRole.upsert({
+          where: { guildId_type_threshold: { guildId, type, threshold: item.threshold } },
+          update: { roleId: role.id },
+          create: { guildId, roleId: role.id, type, threshold: item.threshold },
+        });
+        registered += 1;
+      }
+      return registered;
+    };
+    const registeredMessages = await register(
+      "MESSAGES",
+      MESSAGES_DEFAULTS,
+      LEGACY_MESSAGE_ROLE_NAMES,
+    );
+    const registeredStreak = await register(
+      "STREAK",
+      STREAK_DEFAULTS,
+      LEGACY_STREAK_ROLE_NAMES,
+    );
+    let assigned = 0;
+    if (options.assignMembers) {
+      const messagesRoles = await prisma.activityRole.findMany({
+        where: { guildId, type: "MESSAGES" },
+      });
+      if (messagesRoles.length > 0) {
+        const membersWithStats = await prisma.memberStats.findMany({
+          where: { guildId },
+          select: { userId: true, totalMessages: true },
+        });
+        for (const stat of membersWithStats) {
+          const member = await guild.members.fetch(stat.userId).catch(() => null);
+          if (!member) {
+            continue;
+          }
+          for (const role of messagesRoles) {
+            if (
+              stat.totalMessages >= role.threshold &&
+              !member.roles.cache.has(role.roleId)
+            ) {
+              await member.roles.add(role.roleId).catch(() => undefined);
+              assigned += 1;
+            }
+          }
+        }
+      }
+    }
+    return {
+      ok: true,
+      created,
+      existing,
+      registered: registeredMessages + registeredStreak,
+      assigned,
+      purged: 0,
+    };
   }
 
   private async scheduleWeekly(): Promise<void> {
@@ -618,67 +805,28 @@ export class ActivityService {
     assigned: number;
     announceChannelId?: string;
   }> {
+    const sync = await this.syncDefaultRoles(guildId, { assignMembers: true });
+    if (!sync.ok) {
+      return {
+        ok: false,
+        reason: sync.reason,
+        created: [],
+        existing: [],
+        registered: 0,
+        assigned: 0,
+      };
+    }
     const client = getClient();
     const guild = await client.guilds.fetch(guildId).catch(() => null);
     if (!guild) {
-      return { ok: false, reason: "No tengo acceso al servidor", created: [], existing: [], registered: 0, assigned: 0 };
-    }
-    await guild.roles.fetch().catch(() => undefined);
-    const created: string[] = [];
-    const existing: string[] = [];
-    const register = async (
-      type: "MESSAGES" | "STREAK",
-      defaults: RoleDefault[],
-    ): Promise<number> => {
-      let registered = 0;
-      for (const item of defaults) {
-        let role = guild.roles.cache.find((candidate) => candidate.name === item.name);
-        if (!role) {
-          role = await guild.roles.create({
-            name: item.name,
-            color: item.color,
-            reason: "Setup de actividad",
-          });
-          created.push(role.name);
-        } else {
-          existing.push(role.name);
-        }
-        await prisma.activityRole.upsert({
-          where: { guildId_type_threshold: { guildId, type, threshold: item.threshold } },
-          update: { roleId: role.id },
-          create: { guildId, roleId: role.id, type, threshold: item.threshold },
-        });
-        registered += 1;
-      }
-      return registered;
-    };
-    const registeredMessages = await register("MESSAGES", MESSAGES_DEFAULTS);
-    const registeredStreak = await register("STREAK", STREAK_DEFAULTS);
-
-    let assigned = 0;
-    const messagesRoles = await prisma.activityRole.findMany({
-      where: { guildId, type: "MESSAGES" },
-    });
-    if (messagesRoles.length > 0) {
-      const membersWithStats = await prisma.memberStats.findMany({
-        where: { guildId },
-        select: { userId: true, totalMessages: true },
-      });
-      for (const stat of membersWithStats) {
-        const member = await guild.members.fetch(stat.userId).catch(() => null);
-        if (!member) {
-          continue;
-        }
-        for (const role of messagesRoles) {
-          if (
-            stat.totalMessages >= role.threshold &&
-            !member.roles.cache.has(role.roleId)
-          ) {
-            await member.roles.add(role.roleId).catch(() => undefined);
-            assigned += 1;
-          }
-        }
-      }
+      return {
+        ok: false,
+        reason: "No tengo acceso al servidor",
+        created: sync.created,
+        existing: sync.existing,
+        registered: sync.registered,
+        assigned: sync.assigned,
+      };
     }
     await prisma.guild
       .update({ where: { id: guildId }, data: { activityEnabled: true } })
@@ -737,10 +885,10 @@ export class ActivityService {
 
     return {
       ok: true,
-      created,
-      existing,
-      registered: registeredMessages + registeredStreak,
-      assigned,
+      created: sync.created,
+      existing: sync.existing,
+      registered: sync.registered,
+      assigned: sync.assigned,
       announceChannelId,
     };
   }

@@ -1,61 +1,39 @@
 # Handoff
 
 ## Objetivo
-Sistema de mensajes borrados: captura todo mensaje eliminado en Central Dev (texto, GIFs, audio, imagen, video, stickers, embeds) con quien lo borro, guardado en DB, purga a 3 dias, botones Guardar/Eliminar, dashboard con filtros.
+Rebalancear el sistema de niveles por mensajes (actividad): umbrales demasiado bajos y roles con color solido en vez de degradado.
 
 ## Estado actual
 ### Hecho
-- Modelo `DeletedMessage` en schema.prisma + schema.postgres.prisma + migraciones SQLite/Postgres.
-- `DeletedMessageService`: cache de mensajes en memoria (MessageCreate, TTL 10min, tope 600), captura en MessageDelete/MessageBulkDelete con resolucion de ejecutor via audit log (throttle 2s), purga cada 1h (borra saved=false expirados). Gateado por env `DELETED_MESSAGES_ENABLED` (default true).
-- Eventos cableados: MessageCreate captura snapshot, MessageDelete/MessageBulkDelete guardan registro.
-- `env.ts`: flag `deletedMessagesEnabled`.
-- `boot.ts`: arranque de purga si flag activo.
-- API `GET /api/guilds/:guildId/deleted-messages` con filtros authorId, channelId, from, to, saved, kind + paginacion + nombres de canal.
-- API `DELETE .../:id` elimina registro antes de purga, escribe audit.
-- API `POST .../:id/save` toggle saved=true/false, escribe audit.
-- API `POST .../purge` vacia no guardados, escribe audit.
-- Dashboard `DeletedMessagesPage` (ruta `deleted-messages`, nav Modulos > Mensajes borrados): filtros (autor, canal, fecha, estado, tipo), listado con avatar/autor/borrado-por/contenido/adjuntos/stickers/embeds, botones Guardar siempre / Eliminar registro, boton Vaciar no guardados con confirmacion, paginacion.
-- DTOs `DeletedMessageDTO`, `DeletedMessageListDTO`, `DeletedAttachmentDTO`, `DeletedStickerDTO` en shared types.
-- Constante `DELETED_MESSAGES_RETENTION_DAYS = 3` en shared.
-- Build + lint de bot, api, web, shared, db: pasan.
+- Umbrales de mensajes subidos de 50/150/500/1000 a 500/2500/10000/25000 en `ActivityService.ts`.
+- Roles creados/actualizados con `colors: { primaryColor, secondaryColor }` (degradado Discord) en lugar de `color` solido.
+- `runSetup` ahora edita roles existentes para aplicar degradados y sincroniza umbrales viejos en DB (borra registro stale por roleId y upsert con umbral nuevo).
+- Dashboard `ActividadPage`: umbral por defecto al crear rol manual pasa de 50 a 500.
+- Mocks en `api-client.ts` alineados a nuevos umbrales.
+- `memory.md` actualizado con defaults nuevos.
+- Typecheck bot: pasa.
 
-### No funciona
-- Nada confirmado por el usuario tras la sesion.
-- `DB_PUSH` local: schema aplicado, pero no se verifico en SQLite real.
-- SimulateFlow: no se agrego seccion `deletedMessages` (requiere editar `apps/bot/scripts/simulateFlow.ts`, archivo grande excluido del grafo).
+### No funciona / sin confirmar
+- Produccion sigue con umbrales viejos en DB hasta que se ejecute setup de actividad (`/actividad setup` o boton en dashboard).
+- Degradados en roles existentes de Discord solo se aplican al re-ejecutar setup.
+- Redeploy Render no hecho.
 
 ### Sin probar
-- Redeploy Render completo.
-- Captura real de mensajes borrados en Discord (MessageDelete/MessageBulkDelete).
-- Resolucion de ejecutor via audit log (puede fallar si el bot no ve el audit log o rate limit).
-- Dashboard con datos reales.
-- La purga automatica cada 1h.
-- Filtros en el dashboard (authorId, channelId, fechas, saved, kind).
+- Setup real en Central Dev prod con bot online.
+- Que los nuevos umbrales frenen unlocks de Senior/Legend.
+- Visual de degradados en Discord client.
 
 ## Archivos en vuelo
-- `packages/db/prisma/schema.prisma` — modelo DeletedMessage + relation en Guild
-- `packages/db/prisma/schema.postgres.prisma` — idem
-- `packages/db/prisma/migrations/20260825000000_deleted_messages/migration.sql`
-- `packages/db/prisma/migrations-postgres/20260825000000_deleted_messages/migration.sql`
-- `packages/shared/src/constants.ts` — DELETED_MESSAGES_RETENTION_DAYS
-- `packages/shared/src/types.ts` — DTOs DeletedMessage*
-- `apps/bot/src/modules/deletedMessages/DeletedMessageService.ts` — servicio principal
-- `apps/bot/src/services.ts` — import + singleton
-- `apps/bot/src/events/index.ts` — cableado
-- `apps/bot/src/env.ts` — flag
-- `apps/bot/src/boot.ts` — start purge
-- `apps/api/src/routes/deletedMessages.ts` — rutas API
-- `apps/api/src/routes/index.ts` — registro
-- `apps/web/src/pages/DeletedMessagesPage.tsx` — dashboard
-- `apps/web/src/App.tsx` — ruta
-- `apps/web/src/components/DashboardLayout.tsx` — nav
+- `apps/bot/src/modules/activity/ActivityService.ts` — umbrales, gradientes, sync en setup
+- `apps/web/src/pages/ActividadPage.tsx` — default umbral 500
+- `apps/web/src/lib/api-client.ts` — mocks
+- `memory.md` — documentacion de defaults
 
 ## Cambios de sesion
-- Sistema completo de mensajes borrados con captura, DB, API, dashboard y purga.
-- 14 archivos modificados + 4 archivos nuevos.
+- Rebalance actividad: 20x-25x mas mensajes para Senior/Legend; roles en degradado.
 
 ## Intentos fallidos
 - (ninguno)
 
 ## Siguiente paso
-Redeploy Render (push a main), hard refresh dashboard, probar que los mensajes borrados aparezcan y funcionen los botones Guardar/Eliminar/Vaciar.
+Redeploy, ejecutar setup de actividad en Central Dev prod (`POST /api/guilds/:guildId/activity/setup` o `/actividad setup`), verificar que roles tengan degradado y que dejen de spamear anuncios de Senior.
