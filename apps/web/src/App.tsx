@@ -20,6 +20,7 @@ import { ModeracionPage } from "./pages/ModeracionPage";
 import { StaffPage } from "./pages/StaffPage";
 import { ActividadPage } from "./pages/ActividadPage";
 import { AuditoriaPage } from "./pages/AuditoriaPage";
+import { DeletedMessagesPage } from "./pages/DeletedMessagesPage";
 import { EconomyPage } from "./pages/EconomyPage";
 import { GiveawaysPage } from "./pages/GiveawaysPage";
 import { QuestsPage } from "./pages/QuestsPage";
@@ -119,6 +120,7 @@ export default function App() {
           <Route path="staff" element={<StaffPage />} />
           <Route path="actividad" element={<ActividadPage />} />
           <Route path="auditoria" element={<AuditoriaPage />} />
+          <Route path="deleted-messages" element={<DeletedMessagesPage />} />
           <Route path="economia" element={<EconomyPage />} />
           <Route path="giveaways" element={<GiveawaysPage />} />
           <Route path="misiones" element={<QuestsPage />} />

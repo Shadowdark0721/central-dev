@@ -47,6 +47,7 @@ import { ForcedNickService } from "./modules/moderation/ForcedNickService.js";
 import { MessageMonitorService } from "./modules/moderation/MessageMonitorService.js";
 import { GhostPingService } from "./modules/moderation/GhostPingService.js";
 import { BanVoteService } from "./modules/moderation/BanVoteService.js";
+import { DeletedMessagesService } from "./modules/deletedMessages/DeletedMessageService.js";
 
 export type { ModerationAction } from "./modules/moderation/ModerationService.js";
 
@@ -144,3 +145,5 @@ export const tagService = new TagService();
 export const voiceCounterService = new VoiceCounterService();
 
 export const appealService = new AppealService(ticketService);
+
+export const deletedMessagesService = new DeletedMessagesService();

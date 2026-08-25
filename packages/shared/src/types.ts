@@ -517,6 +517,51 @@ export interface AuditListDTO {
   pageSize: number;
 }
 
+export interface DeletedAttachmentDTO {
+  id: string;
+  name: string;
+  url: string;
+  contentType: string | null;
+  size: number;
+}
+
+export interface DeletedStickerDTO {
+  id: string;
+  name: string;
+  url: string;
+}
+
+export interface DeletedMessageDTO {
+  id: string;
+  guildId: string;
+  channelId: string;
+  channelName: string | null;
+  messageId: string | null;
+  kind: string;
+  bulkCount: number | null;
+  authorId: string | null;
+  authorName: string | null;
+  authorAvatarUrl: string | null;
+  deletedById: string | null;
+  deletedByName: string | null;
+  deletedByAvatarUrl: string | null;
+  content: string | null;
+  attachments: unknown[] | null;
+  embeds: unknown[] | null;
+  stickers: unknown[] | null;
+  messageCreatedAt: string | null;
+  createdAt: string;
+  expiresAt: string;
+  saved: boolean;
+}
+
+export interface DeletedMessageListDTO {
+  items: DeletedMessageDTO[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export type EconomyCurrencyValue = "COINS" | "GEMS";
 
 export interface EconomyConfigDTO {

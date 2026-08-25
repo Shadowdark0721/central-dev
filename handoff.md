@@ -1,38 +1,61 @@
 # Handoff
 
 ## Objetivo
-Sistema de voto-ban comunitario: comando `/voto-ban`, embed con votos y jueces, dashboard de config y votaciones activas.
+Sistema de mensajes borrados: captura todo mensaje eliminado en Central Dev (texto, GIFs, audio, imagen, video, stickers, embeds) con quien lo borro, guardado en DB, purga a 3 dias, botones Guardar/Eliminar, dashboard con filtros.
 
 ## Estado actual
 ### Hecho
-- Modelos `BanVote`, `BanVoteBallot`, `BanVoteJudgeRole` + campos `banVote*` en `Guild`.
-- `BanVoteService`: embed decorado, botones a favor / ban directo juez, ban al umbral o por juez.
-- Comando `/voto-ban iniciar|cancelar|listar` (staff ban para iniciar/cancelar).
-- Dashboard Moderacion > tab "Voto ban" (config + cancelar activas).
-- API `GET/DELETE /api/guilds/:guildId/ban-votes`.
-- Sync permisos Discord: `voto-ban` en `MOD_STAFF_COMMAND_NAMES`.
+- Modelo `DeletedMessage` en schema.prisma + schema.postgres.prisma + migraciones SQLite/Postgres.
+- `DeletedMessageService`: cache de mensajes en memoria (MessageCreate, TTL 10min, tope 600), captura en MessageDelete/MessageBulkDelete con resolucion de ejecutor via audit log (throttle 2s), purga cada 1h (borra saved=false expirados). Gateado por env `DELETED_MESSAGES_ENABLED` (default true).
+- Eventos cableados: MessageCreate captura snapshot, MessageDelete/MessageBulkDelete guardan registro.
+- `env.ts`: flag `deletedMessagesEnabled`.
+- `boot.ts`: arranque de purga si flag activo.
+- API `GET /api/guilds/:guildId/deleted-messages` con filtros authorId, channelId, from, to, saved, kind + paginacion + nombres de canal.
+- API `DELETE .../:id` elimina registro antes de purga, escribe audit.
+- API `POST .../:id/save` toggle saved=true/false, escribe audit.
+- API `POST .../purge` vacia no guardados, escribe audit.
+- Dashboard `DeletedMessagesPage` (ruta `deleted-messages`, nav Modulos > Mensajes borrados): filtros (autor, canal, fecha, estado, tipo), listado con avatar/autor/borrado-por/contenido/adjuntos/stickers/embeds, botones Guardar siempre / Eliminar registro, boton Vaciar no guardados con confirmacion, paginacion.
+- DTOs `DeletedMessageDTO`, `DeletedMessageListDTO`, `DeletedAttachmentDTO`, `DeletedStickerDTO` en shared types.
+- Constante `DELETED_MESSAGES_RETENTION_DAYS = 3` en shared.
+- Build + lint de bot, api, web, shared, db: pasan.
 
 ### No funciona
-- Nada confirmado tras deploy.
+- Nada confirmado por el usuario tras la sesion.
+- `DB_PUSH` local: schema aplicado, pero no se verifico en SQLite real.
+- SimulateFlow: no se agrego seccion `deletedMessages` (requiere editar `apps/bot/scripts/simulateFlow.ts`, archivo grande excluido del grafo).
 
 ### Sin probar
-- Redeploy Render + schema prod (Management API / SQL).
-- `/voto-ban iniciar`, votos en embed, ban por umbral, ban directo juez.
-- Dashboard: guardar jueces/canal y cancelar votacion activa.
+- Redeploy Render completo.
+- Captura real de mensajes borrados en Discord (MessageDelete/MessageBulkDelete).
+- Resolucion de ejecutor via audit log (puede fallar si el bot no ve el audit log o rate limit).
+- Dashboard con datos reales.
+- La purga automatica cada 1h.
+- Filtros en el dashboard (authorId, channelId, fechas, saved, kind).
 
 ## Archivos en vuelo
-- `apps/bot/src/modules/moderation/BanVoteService.ts`
-- `apps/bot/src/commands/banVote.ts`
-- `apps/bot/src/banVote.ts`
-- `apps/web/src/pages/ModeracionPage.tsx`
-- `packages/db/prisma/schema*.prisma`
-- migraciones `20260824000000_ban_vote`
+- `packages/db/prisma/schema.prisma` — modelo DeletedMessage + relation en Guild
+- `packages/db/prisma/schema.postgres.prisma` — idem
+- `packages/db/prisma/migrations/20260825000000_deleted_messages/migration.sql`
+- `packages/db/prisma/migrations-postgres/20260825000000_deleted_messages/migration.sql`
+- `packages/shared/src/constants.ts` — DELETED_MESSAGES_RETENTION_DAYS
+- `packages/shared/src/types.ts` — DTOs DeletedMessage*
+- `apps/bot/src/modules/deletedMessages/DeletedMessageService.ts` — servicio principal
+- `apps/bot/src/services.ts` — import + singleton
+- `apps/bot/src/events/index.ts` — cableado
+- `apps/bot/src/env.ts` — flag
+- `apps/bot/src/boot.ts` — start purge
+- `apps/api/src/routes/deletedMessages.ts` — rutas API
+- `apps/api/src/routes/index.ts` — registro
+- `apps/web/src/pages/DeletedMessagesPage.tsx` — dashboard
+- `apps/web/src/App.tsx` — ruta
+- `apps/web/src/components/DashboardLayout.tsx` — nav
 
 ## Cambios de sesion
-- Feature voto-ban end-to-end (bot + API + dashboard).
+- Sistema completo de mensajes borrados con captura, DB, API, dashboard y purga.
+- 14 archivos modificados + 4 archivos nuevos.
 
 ## Intentos fallidos
-- `pnpm db:generate` desde scripts root no emitio salida; prisma directo desde root si funciono.
+- (ninguno)
 
 ## Siguiente paso
-Aplicar schema en Supabase prod, redeploy, probar `/voto-ban` y tab Voto ban del dashboard.
+Redeploy Render (push a main), hard refresh dashboard, probar que los mensajes borrados aparezcan y funcionen los botones Guardar/Eliminar/Vaciar.

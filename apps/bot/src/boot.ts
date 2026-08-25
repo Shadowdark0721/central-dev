@@ -16,6 +16,7 @@ import {
   forcedNickService,
   messageMonitorService,
   ghostPingService,
+  deletedMessagesService,
 } from "./services.js";
 
 const FIXED_GATEWAY = {
@@ -95,6 +96,9 @@ export async function startBot(): Promise<void> {
   }
   if (config.backupsEnabled) {
     backupScheduleService.start();
+  }
+  if (config.deletedMessagesEnabled) {
+    void deletedMessagesService.start();
   }
   logger.info("Bot listo");
 }

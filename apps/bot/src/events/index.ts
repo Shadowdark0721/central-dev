@@ -38,6 +38,7 @@ import {
   pollService,
   forcedNickService,
   messageMonitorService,
+  deletedMessagesService,
 } from "../services.js";
 import { logger } from "../logger.js";
 import { devLog } from "../devLog.js";
@@ -500,6 +501,7 @@ export function registerEvents(client: Client): void {
   });
 
   client.on(Events.MessageCreate, (message) => {
+    deletedMessagesService.onMessageCreate(message);
     if (messageMonitorService.isWatched(message)) return;
     activityService
       .onMessage(message)
@@ -523,12 +525,18 @@ export function registerEvents(client: Client): void {
   });
 
   client.on(Events.MessageDelete, (message) => {
+    deletedMessagesService
+      .onMessageDelete(message)
+      .catch((err) => logger.error(err, "Fallo el registro de mensaje borrado"));
     messageLogService
       .onMessageDelete(message)
       .catch((err) => logger.error(err, "Fallo el log de mensaje borrado"));
   });
 
   client.on(Events.MessageBulkDelete, (messages) => {
+    deletedMessagesService
+      .onMessageBulkDelete(messages)
+      .catch((err) => logger.error(err, "Fallo el registro de borrado masivo"));
     messageLogService
       .onMessageBulkDelete(messages)
       .catch((err) => logger.error(err, "Fallo el log de borrado masivo"));

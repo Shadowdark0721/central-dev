@@ -120,6 +120,7 @@ model Guild {
   ticketBlacklist            TicketBlacklist[]
   messageMonitors            MessageMonitor[]
   ghostPings                 GhostPing[]
+  deletedMessages            DeletedMessage[]
 }
 
 model AdminRole {
@@ -1248,5 +1249,34 @@ model VoiceCounter {
 
   @@unique([guildId, channelId])
   @@index([guildId, enabled])
+}
+
+model DeletedMessage {
+  id                 String   @id @default(cuid())
+  guildId            String
+  guild              Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  channelId          String
+  messageId          String?
+  kind               String   @default("SINGLE")
+  bulkCount          Int?
+  authorId           String?
+  authorName         String?
+  authorAvatarUrl    String?
+  deletedById        String?
+  deletedByName      String?
+  deletedByAvatarUrl String?
+  content            String?
+  attachmentsJson    Json?
+  embedsJson         Json?
+  stickersJson       Json?
+  messageCreatedAt   DateTime?
+  createdAt          DateTime @default(now())
+  expiresAt          DateTime
+  saved              Boolean  @default(false)
+
+  @@index([guildId, createdAt])
+  @@index([guildId, channelId, createdAt])
+  @@index([guildId, authorId, createdAt])
+  @@index([saved])
 }
 

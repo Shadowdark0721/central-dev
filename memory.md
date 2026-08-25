@@ -183,3 +183,15 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - Dashboard: `BienvenidasPage` (tabs Bienvenida/Despedida) + `BoostPage`, rutas `bienvenidas`/`boost`, nav "Comunidad". `MessageEventEditor` agrupa los controles por evento; `MessageStylePicker`/`EmbedBuilderFields`/`CardStyleEditor` (preview CSS) editan cada estilo; `MessageTestPanel` = boton "Enviar prueba".
 - Sim (`scripts/simulateFlow.ts`): secciones `bienvenida` (CARD genera `.png`), `despedida` (EMBED con placeholders), `boost` (TEXT + no reenvio), `preview` (ok + error si desactivado). `--filter=bienvenidas` = 13/13. El mock de miembro ahora expone `user.username`/`displayAvatarURL`/`premiumSince` y el guild `memberCount`/`premiumSubscriptionCount`. Nota: el FAIL preexistente del sim completo esta en la seccion `close` (boton de link a transcripcion web), es ajeno a esta fase.
 - OJO deploy: los nuevos campos `*IgnoreBots/Style/EmbedJson/CardJson` + `boost*` NO estaban en prod tras el push (500 en `GET /api/guilds/:id/config`). Aplicado 2026-08-10 via Management API: 15 `ALTER TABLE "Guild" ADD COLUMN IF NOT EXISTS ...` (idempotente). Siempre aplicar el diff de schema a prod tras agregar columnas.
+- OJO deploy: `DeletedMessage` con columnas nuevas en prod: aplicar `ALTER TABLE` via Management API o esperar migracion. La tabla NO esta en prod aun.
+
+## Mensajes borrados (2026-08-25)
+
+- `DeletedMessageService` (apps/bot/src/modules/deletedMessages/): cache de mensajes en memoria (MessageCreate, TTL 10min, tope 600), captura en MessageDelete/MessageBulkDelete, resuelve ejecutor via audit log (throttle 2s por guild), purga cada 1h (DELETE WHERE saved=false AND expiresAt < now). Gateado por `DELETED_MESSAGES_ENABLED` env (default true).
+- Cache guarda: text, attachments (id/name/url/contentType/size), embeds (simplificados: title, description, url, color, timestamp, author, thumb, image, video, footer, provider, fields), stickers (id/name/url). Reconstruye de la cache o del mensaje parcial en el evento.
+- DB: `DeletedMessage` con authorName/authorAvatarUrl/deletedById/... snapshoteados al capturar (no necesita bot para mostrar).
+- Purga: `DELETED_MESSAGES_RETENTION_DAYS = 3` (shared constant). Cada registro tiene `expiresAt`. Purga cada 1h.
+- API `GET /guilds/:guildId/deleted-messages`: filtros authorId, channelId, from, to, saved, kind. Paginado 20. Resuelve channelName via bot. Requiere `requireGuildAdmin`.
+- Dashboard `DeletedMessagesPage` ruta `deleted-messages`, nav `Módulos > Mensajes borrados`. Filtros y botones Guardar siempre/Eliminar registro/Vaciar no guardados (confirmacion).
+- Sin seccion en simulateFlow (no agregada).
+- Sin campos en Guild config (usa solo env flag global).

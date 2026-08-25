@@ -37,6 +37,7 @@ const TICKETS_NAV = [
 const MODULES_NAV = [
   { to: "autoroles", label: "Autoroles", end: false, key: "autoroles" },
   { to: "auditoria", label: "Auditoria", end: false, key: "auditoria" },
+  { to: "deleted-messages", label: "Mensajes borrados", end: false, key: "deleted-messages" },
   { to: "backups", label: "Backups", end: false, key: "backups" },
 ] as const;
 

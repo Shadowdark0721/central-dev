@@ -116,3 +116,5 @@ export const RARITY_COLORS: Record<Rarity, number> = {
   LEGENDARY: 0xf1c40f,
   MYTHIC: 0xe74c3c,
 };
+
+export const DELETED_MESSAGES_RETENTION_DAYS = 3;
