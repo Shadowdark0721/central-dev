@@ -91,13 +91,17 @@ export async function deletedMessagesRoutes(
       }
       const from = query.from ? new Date(query.from) : null;
       const to = query.to ? new Date(query.to) : null;
+      const createdAt: Prisma.DateTimeFilter = {};
       if (from && !Number.isNaN(from.getTime())) {
-        where.createdAt = { ...(where.createdAt ?? {}), gte: from };
+        createdAt.gte = from;
       }
       if (to && !Number.isNaN(to.getTime())) {
         const end = new Date(to);
         end.setHours(23, 59, 59, 999);
-        where.createdAt = { ...(where.createdAt ?? {}), lte: end };
+        createdAt.lte = end;
+      }
+      if (createdAt.gte || createdAt.lte) {
+        where.createdAt = createdAt;
       }
 
       const [items, total] = await Promise.all([
@@ -154,7 +158,7 @@ export async function deletedMessagesRoutes(
         guildId: string;
         id: string;
       };
-      const actorId = request.session.sub;
+      const actorId = request.session?.sub ?? null;
       const existing = await prisma.deletedMessage.findFirst({
         where: { id, guildId },
         select: { id: true, channelId: true, authorId: true, messageId: true },
@@ -190,7 +194,7 @@ export async function deletedMessagesRoutes(
         guildId: string;
         id: string;
       };
-      const actorId = request.session.sub;
+      const actorId = request.session?.sub ?? null;
       const body = (request.body ?? {}) as { saved?: boolean };
       const saved = body.saved === true;
       const existing = await prisma.deletedMessage.findFirst({
@@ -236,7 +240,7 @@ export async function deletedMessagesRoutes(
     { preHandler: [requireGuildAdmin] },
     async (request, reply) => {
       const { guildId } = request.params as { guildId: string };
-      const actorId = request.session.sub;
+      const actorId = request.session?.sub ?? null;
       const result = await prisma.deletedMessage.deleteMany({
         where: { guildId, saved: false },
       });
