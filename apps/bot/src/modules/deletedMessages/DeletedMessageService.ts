@@ -263,7 +263,7 @@ export class DeletedMessagesService {
       }
       const resolved: DeleterSnapshot = {
         id: executor.id,
-        name: executor.globalName ?? executor.username,
+        name: executor.globalName ?? executor.username ?? executor.id,
         avatarUrl: executor.displayAvatarURL({ size: 64 }),
       };
       this.deleterCache.set(cacheKey, resolved);
