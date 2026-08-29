@@ -511,8 +511,8 @@ export const moderationCommands = [
           .setDescription("Forzar y restaurar nombres de foros o hilos")
           .addSubcommand((sub) =>
             sub
-              .setName("forzar")
-              .setDescription("Fija el nombre de un foro o hilo para que nadie lo cambie")
+              .setName("forzar-canal")
+              .setDescription("Fija el nombre de un foro o hilo especifico para que nadie lo cambie")
               .addChannelOption((option) =>
                 option
                   .setName("canal")
@@ -529,8 +529,8 @@ export const moderationCommands = [
           )
           .addSubcommand((sub) =>
             sub
-              .setName("liberar")
-              .setDescription("Quita el nombre forzado del foro o hilo")
+              .setName("liberar-canal")
+              .setDescription("Quita el nombre forzado de un foro o hilo especifico")
               .addChannelOption((option) =>
                 option
                   .setName("canal")
@@ -540,8 +540,42 @@ export const moderationCommands = [
           )
           .addSubcommand((sub) =>
             sub
-              .setName("listar")
-              .setDescription("Lista nombres forzados activos en foros e hilos"),
+              .setName("listar-canales")
+              .setDescription("Lista nombres forzados activos en foros e hilos especificos"),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("forzar-usuario")
+              .setDescription("Fuerza el nombre de TODOS los foros e hilos creados por un usuario")
+              .addUserOption((option) =>
+                option
+                  .setName("usuario")
+                  .setDescription("Usuario objetivo")
+                  .setRequired(true),
+              )
+              .addStringOption((option) =>
+                option
+                  .setName("nombre")
+                  .setDescription("Nombre forzado que tendran sus foros")
+                  .setRequired(true)
+                  .setMaxLength(100),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("liberar-usuario")
+              .setDescription("Quita el nombre forzado de foros para un usuario")
+              .addUserOption((option) =>
+                option
+                  .setName("usuario")
+                  .setDescription("Usuario objetivo")
+                  .setRequired(true),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("listar-usuarios")
+              .setDescription("Lista usuarios con nombre forzado en sus foros"),
           ),
       )
       .addSubcommandGroup((group) =>
@@ -756,10 +790,10 @@ export const moderationCommands = [
         }
         const forumAction = interaction.options.getSubcommand();
         await interaction.deferReply({ flags: "Ephemeral" });
-        if (forumAction === "forzar") {
+        if (forumAction === "forzar-canal") {
           const channel = interaction.options.getChannel("canal", true);
           const name = interaction.options.getString("nombre", true);
-          const result = await forcedForumService.force(
+          const result = await forcedForumService.forceChannel(
             interaction.guild!,
             member.id,
             channel.id,
@@ -768,9 +802,9 @@ export const moderationCommands = [
           await interaction.editReply({ content: result.message });
           return;
         }
-        if (forumAction === "liberar") {
+        if (forumAction === "liberar-canal") {
           const channel = interaction.options.getChannel("canal", true);
-          const result = await forcedForumService.release(
+          const result = await forcedForumService.releaseChannel(
             interaction.guild!,
             member.id,
             channel.id,
@@ -778,22 +812,64 @@ export const moderationCommands = [
           await interaction.editReply({ content: result.message });
           return;
         }
-        const rows = await forcedForumService.list(interaction.guildId!);
-        if (rows.length === 0) {
+        if (forumAction === "listar-canales") {
+          const rows = await forcedForumService.listChannels(interaction.guildId!);
+          if (rows.length === 0) {
+            await interaction.editReply({
+              content: "No hay nombres forzados de foros/hilos puntuales en este servidor.",
+            });
+            return;
+          }
           await interaction.editReply({
-            content: "No hay nombres forzados de foros/hilos en este servidor.",
+            content: rows
+              .map(
+                (row: { channelId: string; name: string; updatedAt: Date }) =>
+                  `<#${row.channelId}>: **${row.name}** (desde ${row.updatedAt.toLocaleString("es")})`,
+              )
+              .join("\n"),
           });
           return;
         }
-        await interaction.editReply({
-          content: rows
-            .map(
-              (row: { channelId: string; name: string; updatedAt: Date }) =>
-                `<#${row.channelId}>: **${row.name}** (desde ${row.updatedAt.toLocaleString("es")})`,
-            )
-            .join("\n"),
-        });
-        return;
+        if (forumAction === "forzar-usuario") {
+          const target = interaction.options.getUser("usuario", true);
+          const name = interaction.options.getString("nombre", true);
+          const result = await forcedForumService.forceUser(
+            interaction.guild!,
+            member.id,
+            target.id,
+            name,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        if (forumAction === "liberar-usuario") {
+          const target = interaction.options.getUser("usuario", true);
+          const result = await forcedForumService.releaseUser(
+            interaction.guild!,
+            member.id,
+            target.id,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        if (forumAction === "listar-usuarios") {
+          const rows = await forcedForumService.listUsers(interaction.guildId!);
+          if (rows.length === 0) {
+            await interaction.editReply({
+              content: "No hay usuarios con nombres forzados en sus foros.",
+            });
+            return;
+          }
+          await interaction.editReply({
+            content: rows
+              .map(
+                (row: { userId: string; name: string; updatedAt: Date }) =>
+                  `<@${row.userId}>: **${row.name}** (desde ${row.updatedAt.toLocaleString("es")})`,
+              )
+              .join("\n"),
+          });
+          return;
+        }
       }
       if (groupName === "foropurge") {
         if (!(await isGuildAdmin(member))) {

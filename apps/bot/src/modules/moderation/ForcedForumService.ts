@@ -1,17 +1,18 @@
 import { type Guild, type GuildChannel, type ThreadChannel, ChannelType } from "discord.js";
 import { prisma } from "@central-dev/db";
 import { logger } from "../../logger.js";
+import { isOwnerUser } from "../../util/admin.js";
 
 const RESTORE_REASON = "Forced forum name restore";
 
 export class ForcedForumService {
   private inFlight = new Set<string>();
 
-  private key(guildId: string, channelId: string): string {
-    return `${guildId}:${channelId}`;
+  private key(guildId: string, id: string): string {
+    return `${guildId}:${id}`;
   }
 
-  async getForcedName(guildId: string, channelId: string): Promise<string | null> {
+  async getForcedChannelName(guildId: string, channelId: string): Promise<string | null> {
     const row = await prisma.forcedForumName.findUnique({
       where: { guildId_channelId: { guildId, channelId } },
       select: { name: true },
@@ -19,14 +20,29 @@ export class ForcedForumService {
     return row?.name ?? null;
   }
 
-  async list(guildId: string) {
+  async getForcedUserName(guildId: string, userId: string): Promise<string | null> {
+    const row = await prisma.forcedUserForumName.findUnique({
+      where: { guildId_userId: { guildId, userId } },
+      select: { name: true },
+    });
+    return row?.name ?? null;
+  }
+
+  async listChannels(guildId: string) {
     return prisma.forcedForumName.findMany({
       where: { guildId },
       orderBy: { updatedAt: "desc" },
     });
   }
 
-  async force(
+  async listUsers(guildId: string) {
+    return prisma.forcedUserForumName.findMany({
+      where: { guildId },
+      orderBy: { updatedAt: "desc" },
+    });
+  }
+
+  async forceChannel(
     guild: Guild,
     actorId: string,
     channelId: string,
@@ -108,7 +124,7 @@ export class ForcedForumService {
     };
   }
 
-  async release(
+  async releaseChannel(
     guild: Guild,
     actorId: string,
     channelId: string,
@@ -142,6 +158,90 @@ export class ForcedForumService {
     };
   }
 
+  async forceUser(
+    guild: Guild,
+    actorId: string,
+    userId: string,
+    name: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    if (isOwnerUser(userId)) {
+      return { ok: false, message: "No puedes forzar nombres de foros al dueno del bot." };
+    }
+    const trimmed = name.trim();
+    if (!trimmed) {
+      return { ok: false, message: "El nombre no puede estar vacio." };
+    }
+    if (trimmed.length > 100) {
+      return { ok: false, message: "El nombre no puede superar 100 caracteres." };
+    }
+
+    await prisma.forcedUserForumName.upsert({
+      where: { guildId_userId: { guildId: guild.id, userId } },
+      create: {
+        guildId: guild.id,
+        userId,
+        name: trimmed,
+        setById: actorId,
+      },
+      update: {
+        name: trimmed,
+        setById: actorId,
+      },
+    });
+
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: guild.id,
+          actorId,
+          action: "FORCED_USER_FORUM_NAME_SET",
+          targetType: "USER",
+          targetId: userId,
+          details: { name: trimmed },
+        },
+      })
+      .catch(() => undefined);
+
+    return {
+      ok: true,
+      message: `Todos los foros e hilos creados por <@${userId}> tendran el nombre forzado: **${trimmed}**`,
+    };
+  }
+
+  async releaseUser(
+    guild: Guild,
+    actorId: string,
+    userId: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const existing = await prisma.forcedUserForumName.findUnique({
+      where: { guildId_userId: { guildId: guild.id, userId } },
+    });
+    if (!existing) {
+      return { ok: false, message: "Ese usuario no tiene un nombre forzado para sus foros." };
+    }
+
+    await prisma.forcedUserForumName.delete({
+      where: { guildId_userId: { guildId: guild.id, userId } },
+    });
+
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: guild.id,
+          actorId,
+          action: "FORCED_USER_FORUM_NAME_REMOVED",
+          targetType: "USER",
+          targetId: userId,
+        },
+      })
+      .catch(() => undefined);
+
+    return {
+      ok: true,
+      message: `Nombre forzado de foros liberado para <@${userId}>.`,
+    };
+  }
+
   async onChannelUpdate(
     oldChannel: GuildChannel,
     newChannel: GuildChannel,
@@ -150,10 +250,10 @@ export class ForcedForumService {
     const lockKey = this.key(newChannel.guild.id, newChannel.id);
     if (this.inFlight.has(lockKey)) return;
 
-    const forcedName = await this.getForcedName(newChannel.guild.id, newChannel.id);
-    if (!forcedName || newChannel.name === forcedName) return;
-
-    await this.restoreName(newChannel, forcedName);
+    const forcedName = await this.getForcedChannelName(newChannel.guild.id, newChannel.id);
+    if (forcedName && newChannel.name !== forcedName) {
+      await this.restoreName(newChannel, forcedName);
+    }
   }
 
   async onThreadUpdate(
@@ -164,10 +264,36 @@ export class ForcedForumService {
     const lockKey = this.key(newThread.guild.id, newThread.id);
     if (this.inFlight.has(lockKey)) return;
 
-    const forcedName = await this.getForcedName(newThread.guild.id, newThread.id);
-    if (!forcedName || newThread.name === forcedName) return;
+    const forcedChannelName = await this.getForcedChannelName(newThread.guild.id, newThread.id);
+    if (forcedChannelName && newThread.name !== forcedChannelName) {
+      await this.restoreName(newThread, forcedChannelName);
+      return;
+    }
 
-    await this.restoreName(newThread, forcedName);
+    const ownerId = newThread.ownerId;
+    if (ownerId) {
+      const forcedUserName = await this.getForcedUserName(newThread.guild.id, ownerId);
+      if (forcedUserName && newThread.name !== forcedUserName) {
+        await this.restoreName(newThread, forcedUserName);
+      }
+    }
+  }
+
+  async onThreadCreate(thread: ThreadChannel): Promise<void> {
+    let ownerId = thread.ownerId;
+    if (!ownerId) {
+      try {
+        const fetched = await thread.fetch();
+        ownerId = fetched.ownerId;
+      } catch {
+      }
+    }
+    if (!ownerId) return;
+
+    const forcedUserName = await this.getForcedUserName(thread.guild.id, ownerId);
+    if (forcedUserName && thread.name !== forcedUserName) {
+      await this.restoreName(thread, forcedUserName);
+    }
   }
 
   private async restoreName(

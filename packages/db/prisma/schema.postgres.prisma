@@ -123,6 +123,7 @@ model Guild {
   deletedMessages            DeletedMessage[]
   forcedMutes                ForcedMute[]
   forcedForumNames           ForcedForumName[]
+  forcedUserForumNames       ForcedUserForumName[]
   forumPurgeTargets          ForumPurgeTarget[]
 }
 
@@ -1310,6 +1311,20 @@ model ForcedForumName {
   updatedAt DateTime @updatedAt
 
   @@unique([guildId, channelId])
+  @@index([guildId])
+}
+
+model ForcedUserForumName {
+  id        String   @id @default(cuid())
+  guildId   String
+  guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId    String
+  name      String
+  setById   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([guildId, userId])
   @@index([guildId])
 }
 

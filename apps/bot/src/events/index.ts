@@ -524,6 +524,9 @@ export function registerEvents(client: Client): void {
     forumPurgeService
       .onThreadCreate(thread)
       .catch((err) => logger.error(err, "Fallo el auto-borrado de foro/hilo"));
+    forcedForumService
+      .onThreadCreate(thread)
+      .catch((err) => logger.error(err, "Fallo el nombre forzado de foro/hilo por usuario"));
   });
 
   client.on(Events.MessageCreate, (message) => {
