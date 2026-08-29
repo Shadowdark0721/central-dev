@@ -14,6 +14,7 @@ import {
   pollService,
   voiceCounterService,
   forcedNickService,
+  forcedMuteService,
   messageMonitorService,
   ghostPingService,
   deletedMessagesService,
@@ -88,6 +89,7 @@ export async function startBot(): Promise<void> {
   pollService.start();
   voiceCounterService.start();
   forcedNickService.start();
+  forcedMuteService.start();
   void messageMonitorService.start();
   void ghostPingService.start();
   if (config.retentionEnabled) {

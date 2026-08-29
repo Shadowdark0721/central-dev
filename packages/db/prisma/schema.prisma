@@ -121,6 +121,9 @@ model Guild {
   messageMonitors            MessageMonitor[]
   ghostPings                 GhostPing[]
   deletedMessages            DeletedMessage[]
+  forcedMutes                ForcedMute[]
+  forcedForumNames           ForcedForumName[]
+  forumPurgeTargets          ForumPurgeTarget[]
 }
 
 model AdminRole {
@@ -1278,5 +1281,48 @@ model DeletedMessage {
   @@index([guildId, channelId, createdAt])
   @@index([guildId, authorId, createdAt])
   @@index([saved])
+}
+
+model ForcedMute {
+  id              String    @id @default(cuid())
+  guildId         String
+  guild           Guild     @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId          String
+  actorId         String
+  reason          String?
+  durationMinutes Int
+  expiresAt       DateTime
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([guildId, userId])
+  @@index([guildId, expiresAt])
+}
+
+model ForcedForumName {
+  id        String   @id @default(cuid())
+  guildId   String
+  guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  channelId String
+  name      String
+  setById   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([guildId, channelId])
+  @@index([guildId])
+}
+
+model ForumPurgeTarget {
+  id        String   @id @default(cuid())
+  guildId   String
+  guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId    String
+  actorId   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([guildId, userId])
+  @@index([guildId])
 }
 

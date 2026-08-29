@@ -195,3 +195,10 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - Dashboard `DeletedMessagesPage` ruta `deleted-messages`, nav `Módulos > Mensajes borrados`. Filtros y botones Guardar siempre/Eliminar registro/Vaciar no guardados (confirmacion).
 - Sin seccion en simulateFlow (no agregada).
 - Sin campos en Guild config (usa solo env flag global).
+
+## Moderacion avanzada: Force Mute, Foro Forzado y Forum Purge (2026-08-29)
+
+- `ForcedMute` (`modules/moderation/ForcedMuteService.ts`): modelo `ForcedMute` (unique `guildId+userId`, `expiresAt`, `durationMinutes`, `reason`). Subcomandos `/mod forcemute aplicar|liberar|listar`. Si un tercero quita el timeout al usuario, `GuildMemberUpdate` detecta la remocion prematura y vuelve a aplicar el timeout por el tiempo restante. Sweep cada 30s purga registros expirados.
+- `ForcedForumName` (`modules/moderation/ForcedForumService.ts`): modelo `ForcedForumName` (unique `guildId+channelId`, `name`, `setById`). Subcomandos `/mod foroforzado forzar|liberar|listar`. Detecta cambios de nombre en `ChannelUpdate` y `ThreadUpdate` restaurando inmediatamente el nombre configurado con reintentos exponenciales.
+- `ForumPurgeTarget` (`modules/moderation/ForumPurgeService.ts`): modelo `ForumPurgeTarget` (unique `guildId+userId`, `actorId`). Subcomandos `/mod foropurge activar|desactivar|listar`. Detecta `ThreadCreate` y borra de inmediato cualquier post de foro o hilo creado por el usuario objetivo.
+- Tablas `ForcedMute`, `ForcedForumName` y `ForumPurgeTarget` creadas en SQLite local (`db:push`) y Supabase Postgres prod via Management API.

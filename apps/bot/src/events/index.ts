@@ -37,6 +37,9 @@ import {
   automodService,
   pollService,
   forcedNickService,
+  forcedMuteService,
+  forcedForumService,
+  forumPurgeService,
   messageMonitorService,
   deletedMessagesService,
 } from "../services.js";
@@ -498,6 +501,29 @@ export function registerEvents(client: Client): void {
     forcedNickService
       .onMemberUpdate(oldMember as GuildMember, newMember as GuildMember)
       .catch((err) => logger.error(err, "Fallo la restauracion de apodo forzado"));
+    forcedMuteService
+      .onMemberUpdate(oldMember as GuildMember, newMember as GuildMember)
+      .catch((err) => logger.error(err, "Fallo la restauracion de mute forzado"));
+  });
+
+  client.on(Events.ChannelUpdate, (oldChannel, newChannel) => {
+    if ("guild" in newChannel && newChannel.guild && "name" in oldChannel && "name" in newChannel) {
+      forcedForumService
+        .onChannelUpdate(oldChannel as any, newChannel as any)
+        .catch((err) => logger.error(err, "Fallo la restauracion de nombre forzado de canal"));
+    }
+  });
+
+  client.on(Events.ThreadUpdate, (oldThread, newThread) => {
+    forcedForumService
+      .onThreadUpdate(oldThread, newThread)
+      .catch((err) => logger.error(err, "Fallo la restauracion de nombre forzado de hilo"));
+  });
+
+  client.on(Events.ThreadCreate, (thread) => {
+    forumPurgeService
+      .onThreadCreate(thread)
+      .catch((err) => logger.error(err, "Fallo el auto-borrado de foro/hilo"));
   });
 
   client.on(Events.MessageCreate, (message) => {

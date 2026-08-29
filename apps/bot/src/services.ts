@@ -44,6 +44,9 @@ import { TagService } from "./modules/tags/TagService.js";
 import { AppealService } from "./modules/appeals/AppealService.js";
 import { VoiceCounterService } from "./modules/voiceCounters/VoiceCounterService.js";
 import { ForcedNickService } from "./modules/moderation/ForcedNickService.js";
+import { ForcedMuteService } from "./modules/moderation/ForcedMuteService.js";
+import { ForcedForumService } from "./modules/moderation/ForcedForumService.js";
+import { ForumPurgeService } from "./modules/moderation/ForumPurgeService.js";
 import { MessageMonitorService } from "./modules/moderation/MessageMonitorService.js";
 import { GhostPingService } from "./modules/moderation/GhostPingService.js";
 import { BanVoteService } from "./modules/moderation/BanVoteService.js";
@@ -62,6 +65,12 @@ export const moderationService = new ModerationService();
 export const banVoteService = new BanVoteService(moderationService);
 
 export const forcedNickService = new ForcedNickService();
+
+export const forcedMuteService = new ForcedMuteService();
+
+export const forcedForumService = new ForcedForumService();
+
+export const forumPurgeService = new ForumPurgeService();
 
 export const messageMonitorService = new MessageMonitorService();
 

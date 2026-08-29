@@ -14,7 +14,16 @@ import {
   type TextChannel,
   type UserContextMenuCommandInteraction,
 } from "discord.js";
-import { moderationService, forcedNickService, messageMonitorService, ghostPingService, type ModerationAction } from "../services.js";
+import {
+  moderationService,
+  forcedNickService,
+  forcedMuteService,
+  forcedForumService,
+  forumPurgeService,
+  messageMonitorService,
+  ghostPingService,
+  type ModerationAction,
+} from "../services.js";
 import { isGuildAdmin, canAccessDashboardWrites } from "../util/admin.js";
 import { EMBED_COLOR } from "@central-dev/shared";
 
@@ -416,7 +425,8 @@ export const moderationCommands = [
       .addSubcommandGroup((group) =>
         group
           .setName("apodo")
-          .setDescription("Forzar o liberar apodos")          .addSubcommand((sub) =>
+          .setDescription("Forzar o liberar apodos")
+          .addSubcommand((sub) =>
             sub
               .setName("forzar")
               .setDescription("Fuerza un apodo que el usuario no puede cambiar")
@@ -449,6 +459,121 @@ export const moderationCommands = [
             sub
               .setName("listar")
               .setDescription("Lista apodos forzados activos"),
+          ),
+      )
+      .addSubcommandGroup((group) =>
+        group
+          .setName("forcemute")
+          .setDescription("Silencio forzado persistente")
+          .addSubcommand((sub) =>
+            sub
+              .setName("aplicar")
+              .setDescription("Aplica un silencio que no se puede quitar hasta que expire")
+              .addUserOption((option) =>
+                option
+                  .setName("usuario")
+                  .setDescription("Usuario objetivo")
+                  .setRequired(true),
+              )
+              .addIntegerOption((option) =>
+                option
+                  .setName("duracion")
+                  .setDescription("Duracion en minutos (default 60)")
+                  .setRequired(false),
+              )
+              .addStringOption((option) =>
+                option
+                  .setName("razon")
+                  .setDescription("Razon del silencio forzado")
+                  .setRequired(false),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("liberar")
+              .setDescription("Remueve el silencio forzado de un usuario")
+              .addUserOption((option) =>
+                option
+                  .setName("usuario")
+                  .setDescription("Usuario objetivo")
+                  .setRequired(true),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("listar")
+              .setDescription("Lista silencios forzados activos"),
+          ),
+      )
+      .addSubcommandGroup((group) =>
+        group
+          .setName("foroforzado")
+          .setDescription("Forzar y restaurar nombres de foros o hilos")
+          .addSubcommand((sub) =>
+            sub
+              .setName("forzar")
+              .setDescription("Fija el nombre de un foro o hilo para que nadie lo cambie")
+              .addChannelOption((option) =>
+                option
+                  .setName("canal")
+                  .setDescription("Canal de foro o hilo a forzar")
+                  .setRequired(true),
+              )
+              .addStringOption((option) =>
+                option
+                  .setName("nombre")
+                  .setDescription("Nombre forzado a imponer")
+                  .setRequired(true)
+                  .setMaxLength(100),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("liberar")
+              .setDescription("Quita el nombre forzado del foro o hilo")
+              .addChannelOption((option) =>
+                option
+                  .setName("canal")
+                  .setDescription("Canal de foro o hilo a liberar")
+                  .setRequired(true),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("listar")
+              .setDescription("Lista nombres forzados activos en foros e hilos"),
+          ),
+      )
+      .addSubcommandGroup((group) =>
+        group
+          .setName("foropurge")
+          .setDescription("Auto-borrar foros e hilos creados por un usuario")
+          .addSubcommand((sub) =>
+            sub
+              .setName("activar")
+              .setDescription("Borra de inmediato cualquier post de foro o hilo creado por el usuario")
+              .addUserOption((option) =>
+                option
+                  .setName("usuario")
+                  .setDescription("Usuario objetivo")
+                  .setRequired(true),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("desactivar")
+              .setDescription("Deja de auto-borrar foros creados por el usuario")
+              .addUserOption((option) =>
+                option
+                  .setName("usuario")
+                  .setDescription("Usuario objetivo")
+                  .setRequired(true),
+              ),
+          )
+          .addSubcommand((sub) =>
+            sub
+              .setName("listar")
+              .setDescription("Lista usuarios con auto-borrado de foros activo"),
           ),
       ),
     async execute(interaction: ChatInputCommandInteraction) {
@@ -520,8 +645,8 @@ export const moderationCommands = [
         });
         return;
       }
-      const apodoGroup = interaction.options.getSubcommandGroup(false);
-      if (apodoGroup === "apodo") {
+      const groupName = interaction.options.getSubcommandGroup(false);
+      if (groupName === "apodo") {
         if (!(await isGuildAdmin(member))) {
           await interaction.reply({
             content: "No tienes permisos para gestionar apodos forzados.",
@@ -568,6 +693,154 @@ export const moderationCommands = [
             )
             .join("\n"),
         });
+        return;
+      }
+      if (groupName === "forcemute") {
+        if (!(await moderationService.canRun(member, "mute")) && !(await isGuildAdmin(member))) {
+          await interaction.reply({
+            content: "Necesitas el rol de mute (dashboard) o ser administrador para usar silencio forzado.",
+            flags: "Ephemeral",
+          });
+          return;
+        }
+        const forcemuteAction = interaction.options.getSubcommand();
+        await interaction.deferReply({ flags: "Ephemeral" });
+        if (forcemuteAction === "aplicar") {
+          const target = interaction.options.getUser("usuario", true);
+          const duration = interaction.options.getInteger("duracion") ?? 60;
+          const reason = interaction.options.getString("razon");
+          const result = await forcedMuteService.force(
+            interaction.guild!,
+            member.id,
+            target.id,
+            duration,
+            reason,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        if (forcemuteAction === "liberar") {
+          const target = interaction.options.getUser("usuario", true);
+          const result = await forcedMuteService.release(
+            interaction.guild!,
+            member.id,
+            target.id,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        const rows = await forcedMuteService.list(interaction.guildId!);
+        if (rows.length === 0) {
+          await interaction.editReply({
+            content: "No hay silencios forzados activos en este servidor.",
+          });
+          return;
+        }
+        await interaction.editReply({
+          content: rows
+            .map(
+              (row: { userId: string; durationMinutes: number; expiresAt: Date; reason: string | null }) =>
+                `<@${row.userId}>: ${row.durationMinutes} min (hasta ${row.expiresAt.toLocaleString("es")}) — ${row.reason ?? "Sin razon"}`,
+            )
+            .join("\n"),
+        });
+        return;
+      }
+      if (groupName === "foroforzado") {
+        if (!(await isGuildAdmin(member))) {
+          await interaction.reply({
+            content: "No tienes permisos para gestionar nombres forzados de foros.",
+            flags: "Ephemeral",
+          });
+          return;
+        }
+        const forumAction = interaction.options.getSubcommand();
+        await interaction.deferReply({ flags: "Ephemeral" });
+        if (forumAction === "forzar") {
+          const channel = interaction.options.getChannel("canal", true);
+          const name = interaction.options.getString("nombre", true);
+          const result = await forcedForumService.force(
+            interaction.guild!,
+            member.id,
+            channel.id,
+            name,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        if (forumAction === "liberar") {
+          const channel = interaction.options.getChannel("canal", true);
+          const result = await forcedForumService.release(
+            interaction.guild!,
+            member.id,
+            channel.id,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        const rows = await forcedForumService.list(interaction.guildId!);
+        if (rows.length === 0) {
+          await interaction.editReply({
+            content: "No hay nombres forzados de foros/hilos en este servidor.",
+          });
+          return;
+        }
+        await interaction.editReply({
+          content: rows
+            .map(
+              (row: { channelId: string; name: string; updatedAt: Date }) =>
+                `<#${row.channelId}>: **${row.name}** (desde ${row.updatedAt.toLocaleString("es")})`,
+            )
+            .join("\n"),
+        });
+        return;
+      }
+      if (groupName === "foropurge") {
+        if (!(await isGuildAdmin(member))) {
+          await interaction.reply({
+            content: "No tienes permisos para gestionar el auto-borrado de foros.",
+            flags: "Ephemeral",
+          });
+          return;
+        }
+        const purgeAction = interaction.options.getSubcommand();
+        await interaction.deferReply({ flags: "Ephemeral" });
+        if (purgeAction === "activar") {
+          const target = interaction.options.getUser("usuario", true);
+          const result = await forumPurgeService.enable(
+            interaction.guildId!,
+            member.id,
+            target.id,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        if (purgeAction === "desactivar") {
+          const target = interaction.options.getUser("usuario", true);
+          const result = await forumPurgeService.disable(
+            interaction.guildId!,
+            member.id,
+            target.id,
+          );
+          await interaction.editReply({ content: result.message });
+          return;
+        }
+        const rows = await forumPurgeService.list(interaction.guildId!);
+        if (rows.length === 0) {
+          await interaction.editReply({
+            content: "No hay usuarios configurados para auto-borrado de foros.",
+          });
+          return;
+        }
+        await interaction.editReply({
+          content: rows
+            .map(
+              (row: { userId: string; actorId: string; createdAt: Date }) =>
+                `<@${row.userId}> (configurado por <@${row.actorId}> el ${row.createdAt.toLocaleString("es")})`,
+            )
+            .join("\n"),
+        });
+        return;
       }
     },
   },
