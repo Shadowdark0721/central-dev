@@ -531,6 +531,9 @@ export function registerEvents(client: Client): void {
 
   client.on(Events.MessageCreate, (message) => {
     deletedMessagesService.onMessageCreate(message);
+    boostService
+      .onMessage(message)
+      .catch((err) => logger.error(err, "Fallo el mensaje de boost por mensaje de sistema"));
     if (messageMonitorService.isWatched(message)) return;
     activityService
       .onMessage(message)

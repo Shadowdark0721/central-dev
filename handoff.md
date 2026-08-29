@@ -1,40 +1,34 @@
 # Handoff
 
 ## Objetivo
-Implementar soporte dual para forzado de nombres de foros (por canal/hilo puntual y por usuario global), desplegar a produccion y sincronizar comandos Discord.
+Corregir bugs en el sistema de Boosts:
+1. Enviar agradecimiento por cada boost individual (cuando un usuario envía múltiples boosts consecutivos, Discord emite mensajes de tipo `MessageType.UserPremiumGuildSubscription*`).
+2. Reemplazar la imagen recortada de 1 solo gato por la imagen original completa horizontal con los 3 gatos en el embed de boost de producción.
 
 ## Estado actual
 ### Hecho
-- Modelo `ForcedUserForumName` agregado a schemas Prisma y migrado en SQLite local y Supabase Postgres prod.
-- `ForcedForumService` actualizado con metodos para canal puntual (`forceChannel`, `releaseChannel`, `listChannels`) y para usuario (`forceUser`, `releaseUser`, `listUsers`).
-- `onThreadCreate` ahora aplica nombre forzado si el creador tiene un nombre forzado asignado.
-- Subcomandos de `/mod foroforzado` actualizados a:
-  - `forzar-canal`, `liberar-canal`, `listar-canales`
-  - `forzar-usuario`, `liberar-usuario`, `listar-usuarios`
-- `pnpm build` ejecutado exitosamente sin errores.
-- Comandos desplegados y sincronizados en Discord tanto en produccion como en tests (`deployEnv.ts`).
-- `memory.md` actualizado con las decisiones tomadas.
+- `BoostService` actualizado con `onMessage` y `sendBoostMessage` para escuchar mensajes de sistema de boost (`UserPremiumGuildSubscription`, `UserPremiumGuildSubscriptionTier1..3`) y `onMemberUpdate` con debounce de 2.5s para evitar duplicados exactos en el primer boost.
+- Conectado `boostService.onMessage(message)` en el evento `MessageCreate` dentro de `apps/bot/src/events/index.ts`.
+- Subida la imagen original completa horizontal de los 3 gatos (`scripts/rilakkuma-full.jpg`) a Supabase Storage (`guild-assets`) y actualizada la URL en `boostEmbedJson` del servidor de producción.
+- Monorepo compilado limpiamente (`pnpm -r build`).
+- `memory.md` actualizado.
 
 ### No funciona / sin confirmar
-- Confirmacion del usuario en Discord probando ambos modos de forzado de nombres.
+- Confirmación del usuario en Discord al recibir múltiples boosts con la imagen panorámica de los 3 gatos.
 
 ### Sin probar
-- Creacion en vivo de foros por un usuario con nombre forzado asignado.
+- Recepción en vivo de un boost múltiple simultáneo en Discord.
 
 ## Archivos en vuelo
-- `packages/db/prisma/schema.prisma`
-- `packages/db/prisma/schema.postgres.prisma`
-- `apps/bot/src/modules/moderation/ForcedForumService.ts`
+- `apps/bot/src/modules/boost/BoostService.ts`
 - `apps/bot/src/events/index.ts`
-- `apps/bot/src/commands/moderation.ts`
-- `scripts/apply-user-forum-name-prod.mjs`
 - `memory.md` / `handoff.md`
 
 ## Cambios de sesion
-- Soporte simultaneo para forzar nombre a un canal puntual y forzar nombre a todos los foros de un usuario.
+- Manejo de múltiples boosts individuales vía `MessageCreate` (system messages) y actualización de imagen en Supabase prod.
 
 ## Intentos fallidos
 - (ninguno)
 
 ## Siguiente paso
-- Realizar commit y push a `main`.
+- Realizar commit y push a `main` para desplegar la corrección en Render.
