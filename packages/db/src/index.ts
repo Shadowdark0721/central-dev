@@ -65,4 +65,10 @@ export type {
   BanVoteBallot,
   BanVoteJudgeRole,
   BanVoteJudgeUser,
+  ForcedNick,
+  DeletedMessage,
+  ForcedMute,
+  ForcedForumName,
+  ForcedUserForumName,
+  ForumPurgeTarget,
 } from "@prisma/client";
