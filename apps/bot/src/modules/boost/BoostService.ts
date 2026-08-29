@@ -1,5 +1,6 @@
 import { prisma } from "@central-dev/db";
-import { type GuildMember, type Message, MessageType } from "discord.js";
+import { type GuildMember, type Message } from "discord.js";
+import { MessageType } from "discord-api-types/v10";
 import {
   DEFAULT_BOOST_MESSAGE,
   resolveCardStyle,
@@ -8,7 +9,7 @@ import {
 import { logger } from "../../logger.js";
 import { messageStyleBuilder, contextFromGuild } from "../welcome/MessageStyleBuilder.js";
 
-const BOOST_MESSAGE_TYPES = new Set<MessageType>([
+const BOOST_MESSAGE_TYPES = new Set<number>([
   MessageType.UserPremiumGuildSubscription,
   MessageType.UserPremiumGuildSubscriptionTier1,
   MessageType.UserPremiumGuildSubscriptionTier2,
