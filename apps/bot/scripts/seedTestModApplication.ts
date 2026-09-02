@@ -47,7 +47,7 @@ if (reason) {
       label: reason.isApplication ? reason.label : "Postulacion a staff",
       description:
         reason.description ||
-        "Solicita el rol de moderador completando el formulario.",
+        "Solicita el rol de Staff de Soporte completando el formulario.",
     },
   });
   console.log("TEST_FORM_OK", {
@@ -61,7 +61,7 @@ if (reason) {
       guildId,
       label: "Postulacion a staff",
       description:
-        "Solicita el rol de moderador completando el formulario.",
+        "Solicita el rol de Staff de Soporte completando el formulario.",
       emoji: "🛡️",
       isApplication: true,
       enabled: true,
