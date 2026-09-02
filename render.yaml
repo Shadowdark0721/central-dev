@@ -5,7 +5,7 @@ services:
     plan: free
     region: oregon
     branch: main
-    buildCommand: pnpm install --config.ignore-scripts=false && pnpm --filter @central-dev/db generate && pnpm --filter @central-dev/shared build && pnpm --filter @central-dev/db build && pnpm --filter @central-dev/bot build && pnpm --filter @central-dev/api build && pnpm --filter @central-dev/web build
+    buildCommand: sed -i 's/ignore-scripts=true/ignore-scripts=false/' .npmrc && pnpm install && pnpm --filter @central-dev/db generate && pnpm --filter @central-dev/shared build && pnpm --filter @central-dev/db build && pnpm --filter @central-dev/bot build && pnpm --filter @central-dev/api build && pnpm --filter @central-dev/web build
     startCommand: node apps/api/dist/server.js
     healthCheckPath: /api/health
     envVars:
