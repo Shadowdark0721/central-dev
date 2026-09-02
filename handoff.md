@@ -1,34 +1,30 @@
 # Handoff
 
 ## Objetivo
-Corregir bugs en el sistema de Boosts:
-1. Enviar agradecimiento por cada boost individual (cuando un usuario envía múltiples boosts consecutivos, Discord emite mensajes de tipo `MessageType.UserPremiumGuildSubscription*`).
-2. Reemplazar la imagen recortada de 1 solo gato por la imagen original completa horizontal con los 3 gatos en el embed de boost de producción.
+Reemplazar el formulario de postulacion a staff por uno nuevo de "Staff de Soporte" con 24 preguntas organizadas en 6 secciones mas declaracion, y guardar el formulario anterior como plantilla de respaldo.
 
 ## Estado actual
 ### Hecho
-- `BoostService` actualizado con `onMessage` y `sendBoostMessage` para escuchar mensajes de sistema de boost (`UserPremiumGuildSubscription`, `UserPremiumGuildSubscriptionTier1..3`) y `onMemberUpdate` con debounce de 2.5s para evitar duplicados exactos en el primer boost.
-- Conectado `boostService.onMessage(message)` en el evento `MessageCreate` dentro de `apps/bot/src/events/index.ts`.
-- Subida la imagen original completa horizontal de los 3 gatos (`scripts/rilakkuma-full.jpg`) a Supabase Storage (`guild-assets`) y actualizada la URL en `boostEmbedJson` del servidor de producción.
-- Monorepo compilado limpiamente (`pnpm -r build`).
-- `memory.md` actualizado.
+- Creada plantilla de respaldo en `packages/shared/src/templates/application-template-mod.ts` con el formulario original (16 preguntas).
+- `STAFF_MODERATOR_APPLICATION_FORM` (texto que se publica en el canal de Discord) reemplazado con el nuevo formato "CENTRAL DEV / POSTULACION --- STAFF DE SOPORTE" con las 6 secciones.
+- `DEFAULT_MODERATOR_APPLICATION_QUESTIONS` (preguntas estructuradas del dashboard) reemplazado con 24 preguntas nuevas numeradas por seccion.
+- Limite de preguntas en `PostulacionesPage.tsx` subido de 20 a 30 para acomodar el nuevo formulario.
+- Descripcion de "Postulacion a staff" en `DEFAULT_TICKET_REASONS` actualizada a "Staff de Soporte".
+- Seed script `seedTestModApplication.ts` actualizado con la nueva descripcion.
+- Commit `0bf75f3` pusheado a `main`.
 
-### No funciona / sin confirmar
-- Confirmación del usuario en Discord al recibir múltiples boosts con la imagen panorámica de los 3 gatos.
+### Pendiente
+- El usuario debe ir al dashboard (Postulaciones > Configuracion) y hacer clic en "Guardar configuracion" para que las nuevas preguntas se persistan en la DB de produccion (el default solo aplica a guilds nuevos o al hacer seed).
+- Desplegar en Render (el push a main deberia activar deploy automatico).
 
-### Sin probar
-- Recepción en vivo de un boost múltiple simultáneo en Discord.
-
-## Archivos en vuelo
-- `apps/bot/src/modules/boost/BoostService.ts`
-- `apps/bot/src/events/index.ts`
-- `memory.md` / `handoff.md`
-
-## Cambios de sesion
-- Manejo de múltiples boosts individuales vía `MessageCreate` (system messages) y actualización de imagen en Supabase prod.
+## Archivos modificados
+- `packages/shared/src/defaults.ts` -- formulario nuevo + plantilla importada
+- `packages/shared/src/templates/application-template-mod.ts` -- plantilla de respaldo (nuevo)
+- `apps/web/src/pages/PostulacionesPage.tsx` -- limite de preguntas 20 -> 30
+- `apps/bot/scripts/seedTestModApplication.ts` -- descripcion actualizada
 
 ## Intentos fallidos
-- (ninguno)
+- MCP codebase-memory no pudo indexar el proyecto (error de pipeline).
 
 ## Siguiente paso
-- Realizar commit y push a `main` para desplegar la corrección en Render.
+- Confirmar deploy en Render y verificar que el dashboard muestra el nuevo formulario.
