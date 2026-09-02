@@ -217,15 +217,27 @@ export class ApplicationService {
     openerId: string,
   ): Promise<void> {
     await channel.send({
-      content: [
-        `<@${openerId}>`,
-        `${ticket.label} #${ticket.number}`,
-        "Completa el formulario en este canal (copia, responde y envia).",
-        "",
-        STAFF_MODERATOR_APPLICATION_FORM,
-      ].join("\n"),
+      content: `<@${openerId}>\n**${ticket.label} #${ticket.number}**\nCompleta el formulario en este canal (copia, responde y envia):`,
       allowedMentions: { users: [openerId] },
     });
+
+    const lines = STAFF_MODERATOR_APPLICATION_FORM.split("\n");
+    let currentChunk: string[] = [];
+    let currentLen = 0;
+
+    for (const line of lines) {
+      if (currentLen + line.length + 1 > 1900) {
+        await channel.send({ content: currentChunk.join("\n") });
+        currentChunk = [];
+        currentLen = 0;
+      }
+      currentChunk.push(line);
+      currentLen += line.length + 1;
+    }
+
+    if (currentChunk.length > 0) {
+      await channel.send({ content: currentChunk.join("\n") });
+    }
   }
 
   async onStart(interaction: ButtonInteraction): Promise<void> {
