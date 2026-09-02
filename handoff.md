@@ -6,25 +6,12 @@ Reemplazar el formulario de postulacion a staff por uno nuevo de "Staff de Sopor
 ## Estado actual
 ### Hecho
 - Creada plantilla de respaldo en `packages/shared/src/templates/application-template-mod.ts` con el formulario original (16 preguntas).
-- `STAFF_MODERATOR_APPLICATION_FORM` (texto que se publica en el canal de Discord) reemplazado con el nuevo formato "CENTRAL DEV / POSTULACION --- STAFF DE SOPORTE" con las 6 secciones.
-- `DEFAULT_MODERATOR_APPLICATION_QUESTIONS` (preguntas estructuradas del dashboard) reemplazado con 24 preguntas nuevas numeradas por seccion.
-- Limite de preguntas en `PostulacionesPage.tsx` subido de 20 a 30 para acomodar el nuevo formulario.
-- Descripcion de "Postulacion a staff" en `DEFAULT_TICKET_REASONS` actualizada a "Staff de Soporte".
-- Seed script `seedTestModApplication.ts` actualizado con la nueva descripcion.
-- Commit `0bf75f3` pusheado a `main`.
+- `STAFF_MODERATOR_APPLICATION_FORM` y `DEFAULT_MODERATOR_APPLICATION_QUESTIONS` actualizados con las 24 preguntas organizadas en 6 secciones.
+- Limite de preguntas subido a 30 en `PostulacionesPage.tsx`, `packages/shared/src/application.ts` (`normalizeApplicationQuestions`) y `packages/shared/src/validators.ts` (esquema Zod).
+- BD de produccion actualizada directamente con el script para guardar el JSON de las 24 preguntas limpiamente.
+- Arreglado el error de compilación con discord-api-types (`GuildBoost` vs `UserPremiumGuildSubscription`) y dependencia en `apps/bot`.
+- `pnpm build` compila al 100% todos los paquetes (`packages/db`, `packages/shared`, `apps/bot`, `apps/web`, `apps/api`).
+- Cambios pusheados a `main` en commit `87ebcd3`.
 
-### Pendiente
-- El usuario debe ir al dashboard (Postulaciones > Configuracion) y hacer clic en "Guardar configuracion" para que las nuevas preguntas se persistan en la DB de produccion (el default solo aplica a guilds nuevos o al hacer seed).
-- Desplegar en Render (el push a main deberia activar deploy automatico).
-
-## Archivos modificados
-- `packages/shared/src/defaults.ts` -- formulario nuevo + plantilla importada
-- `packages/shared/src/templates/application-template-mod.ts` -- plantilla de respaldo (nuevo)
-- `apps/web/src/pages/PostulacionesPage.tsx` -- limite de preguntas 20 -> 30
-- `apps/bot/scripts/seedTestModApplication.ts` -- descripcion actualizada
-
-## Intentos fallidos
-- MCP codebase-memory no pudo indexar el proyecto (error de pipeline).
-
-## Siguiente paso
-- Confirmar deploy en Render y verificar que el dashboard muestra el nuevo formulario.
+### Siguiente paso
+- Esperar que Render complete el deploy del commit `87ebcd3` y recargar el dashboard.
