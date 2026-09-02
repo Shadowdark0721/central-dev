@@ -82,6 +82,9 @@ importers:
       '@napi-rs/canvas':
         specifier: 1.0.3
         version: 1.0.3
+      discord-api-types:
+        specifier: ^0.38.49
+        version: 0.38.52
       discord.js:
         specifier: ^14.26.0
         version: 14.27.0
