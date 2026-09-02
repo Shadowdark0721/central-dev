@@ -10,10 +10,10 @@ import { logger } from "../../logger.js";
 import { messageStyleBuilder, contextFromGuild } from "../welcome/MessageStyleBuilder.js";
 
 const BOOST_MESSAGE_TYPES = new Set<number>([
-  MessageType.UserPremiumGuildSubscription,
-  MessageType.UserPremiumGuildSubscriptionTier1,
-  MessageType.UserPremiumGuildSubscriptionTier2,
-  MessageType.UserPremiumGuildSubscriptionTier3,
+  MessageType.GuildBoost,
+  MessageType.GuildBoostTier1,
+  MessageType.GuildBoostTier2,
+  MessageType.GuildBoostTier3,
 ]);
 
 export class BoostService {
