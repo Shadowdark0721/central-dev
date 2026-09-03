@@ -1,31 +1,39 @@
 # Handoff
 
 ## Objetivo
-Anadir postulacion para Middleman Department al sistema de tickets: nueva razon (sexta opcion del panel), formulario propio, seccion nueva en el mensaje de tickets, panel de Discord actualizado y deploy en produccion.
+Postulacion middleman con flujo completo paralelo al de staff: intercambio de orden en el panel (middleman donde estaba staff), categoria propia en el dashboard con toggle abrir/cerrar, roles configurables, formulario automatico y deploy en produccion.
 
 ## Estado actual
 ### Hecho
-- `packages/shared/src/defaults.ts`: nuevo `MIDDLEMAN_APPLICATION_FORM` (texto verbatim del usuario, con emojis y acentos), array `.join("\n")` igual que el formulario de staff.
-- `apps/bot/src/modules/applications/ApplicationService.ts`: `start` elige el formulario por label de la razon (`/middleman/i` -> middleman, resto -> staff). Import agregado.
-- `apps/bot/src/modules/tickets/PanelService.ts`: fallback de descripcion del panel ahora incluye seccion "POSTULACIONES ABIERTAS" con staff, academia y middleman (durable: sobrevive a "Actualizar panel" porque `Guild.welcomeMessage` es null en prod).
-- Prod Supabase (via `scripts/apply-middleman-prod.mjs`): upsert de `TicketReason` `middlemanappmain01` ("Postulacion a middleman", emoji 🤝, sortOrder 7, `isApplication` true, enabled) y PATCH 200 del mensaje del panel en Discord (embed con la seccion nueva + select `ticket-panel` con 7 opciones; middleman queda sexta, "Otro" septima).
-- Deploy Render: commit `82249de` LIVE (auto-deploy funciono, no hizo falta trigger manual).
-- Fase anterior (boosts dedupe por message.id) commiteada y pusheada al inicio de la sesion (`6dcb377`).
-- Build de shared y bot OK antes de cada push.
+- FASE ANTERIOR (formulario middleman + seccion en panel + razon en prod) commiteada y pusheada: `d02bb8c`, `82249de`, `76fd202`.
+- Schema (ambos .prisma + migraciones `20260903000000_middleman_applications` en migrations y migrations-postgres): Guild + `middlemanApplicationsOpen` (default true) y `middlemanApplicationRoleId`; tablas nuevas `MiddlemanApplicationReviewRole` y `MiddlemanApplicationAnnounceRole` (unique guildId+roleId, FK cascade).
+- `packages/shared`: `GuildConfigDTO` + `configUpdateSchema` con `middlemanApplicationsOpen`, `middlemanApplicationRoleId`, `middlemanApplicationReviewRoleIds`, `middlemanApplicationAnnounceRoleIds`.
+- API `guilds.ts`: loadConfig mapea las 2 tablas nuevas; ROLE_TABLES + PUT sincronizan `middlemanReview`/`middlemanAnnounce`.
+- API `applications.ts`: query `?kind=staff|middleman` en listado (filtro por reasonLabel contains "iddleman"; staff = NOT) y en announce/terminate (pasa kind al bot).
+- Bot `applications.ts` (bridge): `announceApplications`/`terminateApplications` aceptan kind.
+- Bot `ApplicationService`: helper `applicationKindFilter` + `applicationRoleIdFor` (label /middleman/i -> rol middleman); announce/terminate filtran por kind; titulo del anuncio "Nuevos miembros del Middleman Department" para kind middleman; cancelar decision quita el rol correcto.
+- Bot `TicketService.open`: si el label es middleman usa `middlemanApplicationsOpen`, si no `applicationsOpen` (mismo aviso de cerradas).
+- Bot `util/admin.ts`: `canReviewApplications`/`canAnnounceApplications` aceptan roles de staff O middleman (mismos comandos /postulacion y Apps).
+- Bot `commandPermissions.ts`: los roles middleman entran en reviewPerms y slashPerms del sync.
+- Bot `PanelService.build`: seccion POSTULACIONES ABIERTAS con middleman primero (donde estaba staff).
+- Dashboard `PostulacionesPage`: 4 tabs (Configuracion, Postulaciones, Config Middleman, Postulaciones Middleman). `MiddlemanConfigTab` = toggle abrir/cerrar + rol asignado al aceptar + canal de anuncios (compartido) + roles que revisan + roles que anuncian. `ListTab` parametrizado con kind (staff excluye middleman; batch announce/terminate envia kind).
+- `api-client.ts` mocks y `AuditoriaPage` labels de auditoria actualizados.
+- Build de shared/bot/api/web OK; `pnpm db:push` local OK.
+- Prod Supabase (via `scripts/apply-middleman-swap-prod.mjs`): DDL aplicado (2 columnas + 2 tablas con FK e indexes), swap de sortOrder (`middlemanappmain01` -> 2, `staffappmain01` -> 7) y PATCH 200 del panel (menu: Soporte | Bug | Middleman | Verificacion Dev | Academia | Staff | Otro; descripcion con middleman primero).
+- Push `88f6b2e` y deploy Render disparado (auto-deploy).
 
 ### No hecho / decisiones
-- Dashboard no requeria cambios de codigo: ReasonsTab y PostulacionesPage leen razones/aplicaciones de la DB, ya aparecen solas; el deploy actualizo el dashboard servido.
-- `Guild.welcomeMessage` en prod se dejo en null a proposito: ese campo tambien alimenta el embed de apertura de cada ticket y poner ahi el texto del panel lo corromperia.
-- El formulario del usuario termina en "⚠️ IMPORTANTE" sin texto posterior (asi lo envio el usuario, se respeto verbatim).
-- El emoji del reason es 🤝 (🛡️ ya lo usa "Postulacion a staff").
+- El formulario de middleman sigue siendo texto fijo en `MIDDLEMAN_APPLICATION_FORM` (shared); el editor de "Formulario" del dashboard (applicationQuestions) es solo del flujo modal de staff, que es codigo muerto. No se duplico para middleman.
+- Imagenes de aceptacion/bienvenida/rechazo/recibida y canal de anuncios se comparten con staff (guild-level).
+- canReview/canAnnounce aceptan roles de ambos tipos: un anunciante de staff tambien puede disparar el batch de middleman y viceversa; el batch filtra por kind del tab donde se pulse.
 
 ## Intentos fallidos
-- Primer INSERT en Supabase fallo con 23502 (null en `updatedAt`): la columna no tiene default en Postgres, Prisma la setea a nivel cliente. Solucion: incluir `"updatedAt" = now()` en el INSERT.
+- (Fase anterior) INSERT sin `updatedAt` en Supabase -> 23502; siempre incluir `"updatedAt" = now()` en SQL directo.
+- Ninguno en esta fase; builds y push a la primera.
 
 ## Archivos en vuelo
-- Sin cambios sin commitear relevantes. Scripts de sesion sin trackear en `scripts/` (patron ya existente): `apply-middleman-prod.mjs` (idempotente, re-ejecutable), `check-prod-state-middleman.mjs`.
-- Sin trackear de sesiones previas: `.freebuff/`, `prisma-engines-6.19.3.tgz`, otros `scripts/*.mjs`, imagenes png/jpg.
+- Sin cambios sin commitear relevantes. Scripts de sesion sin trackear: `apply-middleman-prod.mjs`, `apply-middleman-swap-prod.mjs` (idempotentes), `check-prod-state-middleman.mjs`.
 
 ## Siguiente paso
-- Probar en el servidor real: abrir ticket "Postulacion a middleman" y verificar que llega el formulario de middleman (no el de staff), y que el panel muestra la seccion POSTULACIONES ABIERTAS con las 7 opciones.
-- Si el usuario quiere completar el bloque "⚠️ IMPORTANTE" del formulario, editar `MIDDLEMAN_APPLICATION_FORM` en shared, pushear y republicar panel si hace falta.
+- Verificar deploy `88f6b2e` LIVE y probar en Discord: abrir ticket "Postulacion a middleman" (tercera opcion del panel) -> debe llegar el formulario de middleman; cerrar postulaciones middleman desde dashboard (Config Middleman) -> al elegirla en el panel debe salir el aviso de cerradas.
+- Configurar en dashboard (Config Middleman): rol asignado al aceptar, roles que revisan y roles que anuncian (requiere re-login OAuth para el sync de comandos).
