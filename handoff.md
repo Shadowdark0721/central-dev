@@ -5,7 +5,11 @@ Moderacion por chat exclusiva del dueno (1451323308871254138) con burlas del bot
 
 ## Estado actual
 ### Funciona
-- Compila y esta pusheado: `fdfcb32` en main (deploy Render automatico).
+- Compila y esta pusheado: `167fb08` en main (deploy Render automatico). Cadena de la fase: `fdfcb32` (feature), `11b26bd` (docs), `167fb08` (fix dobles).
+- FIX DOBLES (167fb08): el bot respondia doble (dos strikes con "2 minutos" y frases distintas = dos contadores independientes procesando el mismo evento). Agregado:
+  - Dedup global en events/index.ts: MessageCreate por message.id (TTL 30s) y GuildMemberAdd/Remove por guildId:userId (TTL 30s), con sweepExpiredNumbers (util/expiry). Mata reenvios del gateway y dobles por doble registro en el mismo proceso. Tambien cubre bienvenidas/despedidas dobles.
+  - Anti-ping modo NORMAL: solo cuenta la etiqueta directa `<@OWNER_ID>` en el contenido (regex), NO las respuestas a mensajes del dueno. Modo ESTRICTO (respuestas tambien cuentan) via env `ANTI_PING_STRICT=true` (default false; apps/bot/src/env.ts -> config.antiPingStrict; documentado en .env.example).
+- Si vuelve a duplicar tras este fix: hay DOS procesos con el bot vivo (overlap de deploy de Render, o un bot local corriendo con DISCORD_TOKEN de prod sin BOT_PROFILE=test). Revisar logs de Render y procesos locales.
 - Nuevo `apps/bot/src/modules/moderation/OwnerChatModerationService.ts` (300+ lineas):
   - Comandos por chat del dueno (etiquetando al bot o empezando con "Central"): `mutea a X` (force mute, duracion opcional `por N min`), `desmutea a X`, `banea a X`, `desbanea a X`, `molesta a X [diciendole <texto>]` (ghost ping), `para/deja de molestar a X`, `no dejes hablar a X` (monitor), `deja hablar a X`. Target por mencion o por nombre (exacto o prefijo). Guardas con humor: target inexistente, bot, el propio dueno.
   - No-dueno que intenta cualquiera de esos verbos por chat: burla publica con frase random (pool de 12, sin repetir la anterior) + sticker 1536246207838425098.
@@ -37,4 +41,4 @@ Moderacion por chat exclusiva del dueno (1451323308871254138) con burlas del bot
 - Build 1: falto importar `ownerChatModerationService` en events/index.ts (TS2304 + err implicit any) y el guard `isTextBased()` no excluia PartialGroupDMChannel (sin send). Arreglado con import separado antes de registerEvents y guard `!("send" in channel)`; en el callback del mock hubo que capturar `const channel = message.channel` porque el narrowing no entra en closures.
 
 ## Siguiente paso
-- Probar en Discord tras el deploy: un random ejecuta `/mod forcemute` (burla + perro dormido), vos escribis `Central mutea a X` y `Central desmutea a X`, y alguien te pinga 2 veces para ver el timeout de 2 min con sticker.
+- Tras el deploy `167fb08`: verificar que las respuestas ya no salgan dobles (si duelen, buscar segundo proceso con el token de prod), que responder a un mensaje del dueno NO cuente como ping, y que etiquetarlo directo si dispare el anti-ping (aviso en la 1ra, timeout 2 min en la 2da).
