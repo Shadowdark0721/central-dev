@@ -91,6 +91,10 @@ export async function startBot(): Promise<void> {
   forcedNickService.start();
   forcedMuteService.start();
   void messageMonitorService.start();
+  const monitorResync = setInterval(() => {
+    void messageMonitorService.start();
+  }, 60000);
+  monitorResync.unref();
   void ghostPingService.start();
   if (config.retentionEnabled) {
     giveawayService.start();

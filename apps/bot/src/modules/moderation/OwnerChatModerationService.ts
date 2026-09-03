@@ -32,6 +32,13 @@ const STRIKE_PHRASES = [
 ];
 
 const ANTI_PING_BASE_MINUTES = 2;
+
+const SILENCE_ON_PHRASES = [
+  (who: string) => `Hecho. Lo que escriba <@${who}> va directo a la nada.`,
+  (who: string) => `Listo. <@${who}> puede hablar todo lo que quiera. Nadie lo va a leer.`,
+  (who: string) => `Ok. <@${who}> escribe para el vacio desde ahora.`,
+];
+const SILENCE_OFF_PHRASE = "Ok, lo dejo hablar... por ahora.";
 const ANTI_PING_MAX_MINUTES = 10080;
 const ANTI_PING_WARNING =
   "Spameas y te muteo. Ese al que pingueaste es el dueno del bot. Primer y unico aviso.";
@@ -187,9 +194,9 @@ export class OwnerChatModerationService {
       [/^desmutea\s+a\s+([\s\S]+)$/i, "desmutea"],
       [/^desbanea\s+a\s+([\s\S]+)$/i, "desbanea"],
       [/^(?:para|deja)\s+de\s+molestar\s+a\s+([\s\S]+)$/i, "molestar-off"],
-      [/^deja\s+hablar\s+a\s+([\s\S]+)$/i, "hablar-off"],
+      [/^deja\s+(?:a\s+)?hablar\s+a\s+([\s\S]+)$/i, "hablar-off"],
       [/^deja\s+de\s+vigilar\s+a\s+([\s\S]+)$/i, "hablar-off"],
-      [/^no\s+dejes\s+hablar\s+a\s+([\s\S]+)$/i, "hablar-on"],
+      [/^no\s+dejes\s+(?:a\s+)?hablar\s+a\s+([\s\S]+)$/i, "hablar-on"],
       [/^molesta\s+a\s+([\s\S]+)$/i, "molesta"],
       [/^mutea\s+a\s+([\s\S]+)$/i, "mutea"],
       [/^banea\s+a\s+([\s\S]+)$/i, "banea"],
@@ -314,7 +321,13 @@ export class OwnerChatModerationService {
           message.author.id,
           target.id,
         );
-        await this.replyResult(message, result.message);
+        const phrase = SILENCE_ON_PHRASES[
+          Math.floor(Math.random() * SILENCE_ON_PHRASES.length)
+        ](target.id);
+        await this.replyResult(
+          message,
+          result.ok ? phrase : "Ese ya estaba en la lista. Cero cambios.",
+        );
         return;
       }
       case "hablar-off": {
@@ -323,7 +336,10 @@ export class OwnerChatModerationService {
           message.author.id,
           target.id,
         );
-        await this.replyResult(message, result.message);
+        await this.replyResult(
+          message,
+          result.ok ? SILENCE_OFF_PHRASE : "Ese no estaba en la lista. Ya hablaba libre.",
+        );
         return;
       }
     }
