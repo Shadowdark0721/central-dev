@@ -160,7 +160,14 @@ export class PanelService {
       .setTitle("Abrir un ticket")
       .setDescription(
         guildRow.welcomeMessage ??
-          "Elige una razon para abrir un ticket y el equipo te atendera.",
+          [
+            "Elige una razon para abrir un ticket y el equipo te atendera.",
+            "",
+            "POSTULACIONES ABIERTAS",
+            "- Postulacion a staff: forma parte del Staff de Soporte.",
+            "- Postulacion a la academia: unete a la academia de Central Dev.",
+            "- Postulacion a middleman: forma parte del Middleman Department.",
+          ].join("\n"),
       );
 
     if (reasons.length === 0) {
