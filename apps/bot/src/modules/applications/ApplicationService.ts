@@ -625,6 +625,7 @@ export class ApplicationService {
   async convertByChannel(
     channelId: string,
     _actorId: string,
+    kind: "staff" | "middleman" = "staff",
   ): Promise<{ ok: boolean; message: string }> {
     const ticket = await prisma.ticket.findUnique({
       where: { channelId },
@@ -643,7 +644,7 @@ export class ApplicationService {
       return { ok: false, message: "Este ticket ya es una postulacion." };
     }
 
-    const reason = await prisma.ticketReason.findFirst({
+    const candidates = await prisma.ticketReason.findMany({
       where: {
         guildId: ticket.guildId,
         isApplication: true,
@@ -651,11 +652,18 @@ export class ApplicationService {
       },
       orderBy: { sortOrder: "asc" },
     });
+    const reason = candidates.find((candidate) =>
+      kind === "middleman"
+        ? /middleman/i.test(candidate.label)
+        : !/middleman/i.test(candidate.label),
+    );
     if (!reason) {
       return {
         ok: false,
         message:
-          "No hay una razon de postulacion habilitada. Configurala en el dashboard.",
+          kind === "middleman"
+            ? "No hay una razon de postulacion middleman habilitada. Configurala en el dashboard."
+            : "No hay una razon de postulacion staff habilitada. Configurala en el dashboard.",
       };
     }
 

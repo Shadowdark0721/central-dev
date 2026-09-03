@@ -157,6 +157,7 @@ async function runConvertInChannel(
   interaction:
     | ChatInputCommandInteraction
     | MessageContextMenuCommandInteraction,
+  kind: "staff" | "middleman" = "staff",
 ): Promise<void> {
   if (!interaction.inGuild() || !interaction.member) {
     await interaction.reply({
@@ -188,6 +189,7 @@ async function runConvertInChannel(
   const result = await applicationService.convertByChannel(
     interaction.channelId,
     member.id,
+    kind,
   );
   await interaction.editReply({ content: result.message });
 }
@@ -236,7 +238,7 @@ export const applicationCommands = [
     name: "postulacion",
     builder: new SlashCommandBuilder()
       .setName("postulacion")
-      .setDescription("Gestion de postulaciones a staff")
+      .setDescription("Gestion de postulaciones (staff y middleman)")
       .setDefaultMemberPermissions(0n)
       .addSubcommand((sub) =>
         sub
@@ -270,7 +272,14 @@ export const applicationCommands = [
         sub
           .setName("convertir")
           .setDescription(
-            "Convierte este ticket normal en una postulacion",
+            "Convierte este ticket normal en una postulacion de staff",
+          ),
+      )
+      .addSubcommand((sub) =>
+        sub
+          .setName("convertir-middleman")
+          .setDescription(
+            "Convierte este ticket normal en una postulacion de middleman",
           ),
       )
       .addSubcommand((sub) =>
@@ -303,7 +312,11 @@ export const applicationCommands = [
         return;
       }
       if (subcommand === "convertir") {
-        await runConvertInChannel(interaction);
+        await runConvertInChannel(interaction, "staff");
+        return;
+      }
+      if (subcommand === "convertir-middleman") {
+        await runConvertInChannel(interaction, "middleman");
         return;
       }
       if (subcommand === "anunciar" || subcommand === "terminar") {
