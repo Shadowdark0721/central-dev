@@ -3,6 +3,7 @@ import type { ModerationService } from "./ModerationService.js";
 import type { ForcedMuteService } from "./ForcedMuteService.js";
 import type { GhostPingService } from "./GhostPingService.js";
 import type { MessageMonitorService } from "./MessageMonitorService.js";
+import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
 import { isOwnerUser } from "../../util/admin.js";
 
 export const OWNER_MOCK_STICKER_ID = "1536246207838425098";
@@ -53,6 +54,7 @@ interface OwnerChatDeps {
   forcedMuteService: ForcedMuteService;
   ghostPingService: GhostPingService;
   messageMonitorService: MessageMonitorService;
+  strictReplies: boolean;
 }
 
 let lastMockIndex = -1;
@@ -87,10 +89,12 @@ export async function sendOwnerMock(
 
 export class OwnerChatModerationService {
   private readonly deps: OwnerChatDeps;
+  private readonly strictReplies: boolean;
   private readonly strikes = new Map<string, { count: number; lastAt: number }>();
 
   constructor(deps: OwnerChatDeps) {
     this.deps = deps;
+    this.strictReplies = deps.strictReplies;
   }
 
   async onMessage(message: Message, client: Client): Promise<void> {
@@ -112,12 +116,7 @@ export class OwnerChatModerationService {
   private async handleOwnerPing(message: Message): Promise<void> {
     const guild = message.guild;
     if (!guild) return;
-    const mentionsOwner =
-      message.mentions.users.some((user) => isOwnerUser(user.id)) ||
-      (message.mentions.repliedUser
-        ? isOwnerUser(message.mentions.repliedUser.id)
-        : false);
-    if (!mentionsOwner) return;
+    if (!this.isOwnerPinged(message)) return;
     if (!message.channel.isTextBased() || !("send" in message.channel)) return;
     const key = `${guild.id}:${message.author.id}`;
     const current = this.strikes.get(key) ?? { count: 0, lastAt: 0 };
@@ -148,6 +147,17 @@ export class OwnerChatModerationService {
     } catch {
       await message.channel.send({ content }).catch(() => undefined);
     }
+  }
+
+  private isOwnerPinged(message: Message): boolean {
+    const content = message.content ?? "";
+    const direct = OWNER_DISCORD_USER_IDS.some((ownerId) =>
+      new RegExp(`<@!?${ownerId}>`).test(content),
+    );
+    if (direct) return true;
+    if (!this.strictReplies) return false;
+    const replied = message.mentions.repliedUser;
+    return replied ? isOwnerUser(replied.id) : false;
   }
 
   private async handleCommandish(

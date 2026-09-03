@@ -60,6 +60,10 @@ function closeConfirmRow() {
 }
 
 import { ownerChatModerationService } from "../services.js";
+import { sweepExpiredNumbers } from "../util/expiry.js";
+
+const processedMessages = new Map<string, number>();
+const processedMemberChanges = new Map<string, number>();
 
 export function registerEvents(client: Client): void {
   client.once(Events.ClientReady, (readyClient) => {
@@ -479,6 +483,10 @@ export function registerEvents(client: Client): void {
   });
 
   client.on(Events.GuildMemberAdd, (member) => {
+    const joinKey = `${member.guild.id}:${member.id}`;
+    if (processedMemberChanges.has(joinKey)) return;
+    processedMemberChanges.set(joinKey, Date.now());
+    sweepExpiredNumbers(processedMemberChanges, 30000);
     joinRoleService
       .apply(member)
       .catch((err) => logger.error(err, "Fallo el autorol de entrada"));
@@ -491,6 +499,10 @@ export function registerEvents(client: Client): void {
   });
 
   client.on(Events.GuildMemberRemove, (member) => {
+    const leaveKey = `${member.guild.id}:${member.id}`;
+    if (processedMemberChanges.has(leaveKey)) return;
+    processedMemberChanges.set(leaveKey, Date.now());
+    sweepExpiredNumbers(processedMemberChanges, 30000);
     welcomeService
       .onMemberRemove(member as GuildMember)
       .catch((err) => logger.error(err, "Fallo la despedida"));
@@ -532,6 +544,9 @@ export function registerEvents(client: Client): void {
   });
 
   client.on(Events.MessageCreate, (message) => {
+    if (processedMessages.has(message.id)) return;
+    processedMessages.set(message.id, Date.now());
+    sweepExpiredNumbers(processedMessages, 30000);
     ownerChatModerationService
       .onMessage(message, client)
       .catch((err) => logger.error(err, "Fallo la moderacion por chat del dueno"));

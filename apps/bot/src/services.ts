@@ -50,6 +50,7 @@ import { ForumPurgeService } from "./modules/moderation/ForumPurgeService.js";
 import { MessageMonitorService } from "./modules/moderation/MessageMonitorService.js";
 import { GhostPingService } from "./modules/moderation/GhostPingService.js";
 import { OwnerChatModerationService } from "./modules/moderation/OwnerChatModerationService.js";
+import { config } from "./env.js";
 import { BanVoteService } from "./modules/moderation/BanVoteService.js";
 import { DeletedMessagesService } from "./modules/deletedMessages/DeletedMessageService.js";
 
@@ -82,6 +83,7 @@ export const ownerChatModerationService = new OwnerChatModerationService({
   forcedMuteService,
   ghostPingService,
   messageMonitorService,
+  strictReplies: config.antiPingStrict,
 });
 
 export const reviewService = new ReviewService();
