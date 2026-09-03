@@ -270,7 +270,7 @@ export const applicationCommands = [
       )
       .addSubcommand((sub) =>
         sub
-          .setName("convertir")
+          .setName("convertir-staff")
           .setDescription(
             "Convierte este ticket normal en una postulacion de staff",
           ),
@@ -311,7 +311,7 @@ export const applicationCommands = [
         await runAcknowledgeInChannel(interaction);
         return;
       }
-      if (subcommand === "convertir") {
+      if (subcommand === "convertir-staff") {
         await runConvertInChannel(interaction, "staff");
         return;
       }
