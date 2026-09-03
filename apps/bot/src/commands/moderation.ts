@@ -24,7 +24,11 @@ import {
   ghostPingService,
   type ModerationAction,
 } from "../services.js";
-import { isGuildAdmin, canAccessDashboardWrites } from "../util/admin.js";
+import {
+  isGuildAdmin,
+  isOwnerUser,
+  canAccessDashboardWrites,
+} from "../util/admin.js";
 import { EMBED_COLOR } from "@central-dev/shared";
 
 type ContextInteraction =
@@ -730,9 +734,9 @@ export const moderationCommands = [
         return;
       }
       if (groupName === "forcemute") {
-        if (!(await moderationService.canRun(member, "mute")) && !(await isGuildAdmin(member))) {
+        if (!isOwnerUser(member.id)) {
           await interaction.reply({
-            content: "Necesitas el rol de mute (dashboard) o ser administrador para usar silencio forzado.",
+            content: "Solo el propietario del bot puede usar el silencio forzado.",
             flags: "Ephemeral",
           });
           return;
@@ -781,9 +785,9 @@ export const moderationCommands = [
         return;
       }
       if (groupName === "foroforzado") {
-        if (!(await isGuildAdmin(member))) {
+        if (!isOwnerUser(member.id)) {
           await interaction.reply({
-            content: "No tienes permisos para gestionar nombres forzados de foros.",
+            content: "Solo el propietario del bot puede gestionar los nombres forzados de foros.",
             flags: "Ephemeral",
           });
           return;
@@ -872,9 +876,9 @@ export const moderationCommands = [
         }
       }
       if (groupName === "foropurge") {
-        if (!(await isGuildAdmin(member))) {
+        if (!isOwnerUser(member.id)) {
           await interaction.reply({
-            content: "No tienes permisos para gestionar el auto-borrado de foros.",
+            content: "Solo el propietario del bot puede gestionar el auto-borrado de foros.",
             flags: "Ephemeral",
           });
           return;
