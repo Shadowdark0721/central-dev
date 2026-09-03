@@ -17,7 +17,8 @@ const BOOST_MESSAGE_TYPES = new Set<number>([
 ]);
 
 export class BoostService {
-  private recentBoostTimestamps = new Map<string, number>();
+  private processedMessageIds = new Set<string>();
+  private recentMemberUpdates = new Map<string, number>();
 
   private async loadConfig(guildId: string) {
     return prisma.guild.upsert({
@@ -25,22 +26,6 @@ export class BoostService {
       update: {},
       create: { id: guildId },
     });
-  }
-
-  private isDuplicate(guildId: string, userId: string): boolean {
-    const key = `${guildId}:${userId}`;
-    const last = this.recentBoostTimestamps.get(key);
-    const now = Date.now();
-    if (last && now - last < 2500) {
-      return true;
-    }
-    this.recentBoostTimestamps.set(key, now);
-    setTimeout(() => {
-      if (this.recentBoostTimestamps.get(key) === now) {
-        this.recentBoostTimestamps.delete(key);
-      }
-    }, 5000);
-    return false;
   }
 
   async sendBoostMessage(member: GuildMember): Promise<void> {
@@ -63,22 +48,22 @@ export class BoostService {
     }
     const built = await messageStyleBuilder.build(
       {
-        content: raw.boostMessage?.trim() || DEFAULT_BOOST_MESSAGE,
         style,
+        content: raw.boostMessage ?? DEFAULT_BOOST_MESSAGE,
         embed: resolveEmbedStyle(raw.boostEmbedJson),
         card: resolveCardStyle(raw.boostCardJson),
       },
       {
-        ...contextFromGuild(member.guild, member.guild.memberCount),
-        user: member.displayName,
+        user: member.user.username,
         userMention: `<@${member.id}>`,
         username: member.user.username,
-        avatarUrl: member.user.displayAvatarURL({ size: 256 }),
+        avatarUrl: member.user.displayAvatarURL({ extension: "png", size: 512 }),
+        ...contextFromGuild(member.guild, member.guild.memberCount),
       },
     );
-    await channel
-      .send({ content: built.content, embeds: built.embeds, files: built.files })
-      .catch((err) => logger.error(err, "No se pudo enviar el mensaje de boost"));
+    await channel.send(built).catch((err) => {
+      logger.error(err, "No se pudo enviar mensaje de boost");
+    });
   }
 
   async onMemberUpdate(oldMember: GuildMember, newMember: GuildMember): Promise<void> {
@@ -86,9 +71,17 @@ export class BoostService {
     if (!becameBooster) {
       return;
     }
-    if (this.isDuplicate(newMember.guild.id, newMember.id)) {
+    const key = `${newMember.guild.id}:${newMember.id}`;
+    const last = this.recentMemberUpdates.get(key);
+    if (last && Date.now() - last < 5000) {
       return;
     }
+    this.recentMemberUpdates.set(key, Date.now());
+    setTimeout(() => {
+      if (this.recentMemberUpdates.get(key) === last) {
+        this.recentMemberUpdates.delete(key);
+      }
+    }, 10000);
     await this.sendBoostMessage(newMember);
   }
 
@@ -96,15 +89,24 @@ export class BoostService {
     if (!message.guild || !BOOST_MESSAGE_TYPES.has(message.type)) {
       return;
     }
-    const member =
-      message.member ??
-      (await message.guild.members.fetch(message.author.id).catch(() => null));
+    if (this.processedMessageIds.has(message.id)) {
+      return;
+    }
+    this.processedMessageIds.add(message.id);
+    setTimeout(() => {
+      this.processedMessageIds.delete(message.id);
+    }, 60000);
+    let member = message.member;
+    if (!member && message.author) {
+      member = await message.guild.members
+        .fetch(message.author.id)
+        .catch(() => null);
+    }
     if (!member) {
       return;
     }
-    if (this.isDuplicate(message.guild.id, member.id)) {
-      return;
-    }
+    const key = `${message.guild.id}:${member.id}`;
+    this.recentMemberUpdates.set(key, Date.now());
     await this.sendBoostMessage(member);
   }
 }
