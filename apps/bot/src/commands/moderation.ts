@@ -29,6 +29,7 @@ import {
   isOwnerUser,
   canAccessDashboardWrites,
 } from "../util/admin.js";
+import { sendOwnerMock } from "../modules/moderation/OwnerChatModerationService.js";
 import { EMBED_COLOR } from "@central-dev/shared";
 
 type ContextInteraction =
@@ -735,10 +736,10 @@ export const moderationCommands = [
       }
       if (groupName === "forcemute") {
         if (!isOwnerUser(member.id)) {
-          await interaction.reply({
-            content: "Solo el propietario del bot puede usar el silencio forzado.",
-            flags: "Ephemeral",
-          });
+          await sendOwnerMock(
+            (payload) => interaction.reply(payload),
+            "El silencio forzado es cosa del dueno.",
+          );
           return;
         }
         const forcemuteAction = interaction.options.getSubcommand();
@@ -786,10 +787,10 @@ export const moderationCommands = [
       }
       if (groupName === "foroforzado") {
         if (!isOwnerUser(member.id)) {
-          await interaction.reply({
-            content: "Solo el propietario del bot puede gestionar los nombres forzados de foros.",
-            flags: "Ephemeral",
-          });
+          await sendOwnerMock(
+            (payload) => interaction.reply(payload),
+            "Los nombres forzados de foros son cosa del dueno.",
+          );
           return;
         }
         const forumAction = interaction.options.getSubcommand();
@@ -877,10 +878,10 @@ export const moderationCommands = [
       }
       if (groupName === "foropurge") {
         if (!isOwnerUser(member.id)) {
-          await interaction.reply({
-            content: "Solo el propietario del bot puede gestionar el auto-borrado de foros.",
-            flags: "Ephemeral",
-          });
+          await sendOwnerMock(
+            (payload) => interaction.reply(payload),
+            "El auto-borrado de foros es cosa del dueno.",
+          );
           return;
         }
         const purgeAction = interaction.options.getSubcommand();

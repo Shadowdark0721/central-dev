@@ -59,6 +59,8 @@ function closeConfirmRow() {
   );
 }
 
+import { ownerChatModerationService } from "../services.js";
+
 export function registerEvents(client: Client): void {
   client.once(Events.ClientReady, (readyClient) => {
     logger.info(`Conectado como ${readyClient.user.tag}`);
@@ -530,6 +532,9 @@ export function registerEvents(client: Client): void {
   });
 
   client.on(Events.MessageCreate, (message) => {
+    ownerChatModerationService
+      .onMessage(message, client)
+      .catch((err) => logger.error(err, "Fallo la moderacion por chat del dueno"));
     deletedMessagesService.onMessageCreate(message);
     boostService
       .onMessage(message)

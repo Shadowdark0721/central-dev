@@ -49,6 +49,7 @@ import { ForcedForumService } from "./modules/moderation/ForcedForumService.js";
 import { ForumPurgeService } from "./modules/moderation/ForumPurgeService.js";
 import { MessageMonitorService } from "./modules/moderation/MessageMonitorService.js";
 import { GhostPingService } from "./modules/moderation/GhostPingService.js";
+import { OwnerChatModerationService } from "./modules/moderation/OwnerChatModerationService.js";
 import { BanVoteService } from "./modules/moderation/BanVoteService.js";
 import { DeletedMessagesService } from "./modules/deletedMessages/DeletedMessageService.js";
 
@@ -75,6 +76,13 @@ export const forumPurgeService = new ForumPurgeService();
 export const messageMonitorService = new MessageMonitorService();
 
 export const ghostPingService = new GhostPingService();
+
+export const ownerChatModerationService = new OwnerChatModerationService({
+  moderationService,
+  forcedMuteService,
+  ghostPingService,
+  messageMonitorService,
+});
 
 export const reviewService = new ReviewService();
 
