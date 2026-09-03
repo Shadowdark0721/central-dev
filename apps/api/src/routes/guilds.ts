@@ -24,6 +24,8 @@ async function loadConfig(guildId: string) {
     closeRoles,
     applicationReviewRoles,
     applicationAnnounceRoles,
+    middlemanApplicationReviewRoles,
+    middlemanApplicationAnnounceRoles,
     suggestionReviewRoles,
     banRoles,
     kickRoles,
@@ -37,6 +39,8 @@ async function loadConfig(guildId: string) {
     prisma.closeRole.findMany({ where: { guildId } }),
     prisma.applicationReviewRole.findMany({ where: { guildId } }),
     prisma.applicationAnnounceRole.findMany({ where: { guildId } }),
+    prisma.middlemanApplicationReviewRole.findMany({ where: { guildId } }),
+    prisma.middlemanApplicationAnnounceRole.findMany({ where: { guildId } }),
     prisma.suggestionReviewRole.findMany({ where: { guildId } }),
     prisma.banRole.findMany({ where: { guildId } }),
     prisma.kickRole.findMany({ where: { guildId } }),
@@ -90,6 +94,12 @@ async function loadConfig(guildId: string) {
     applicationAnnounceRoleIds: applicationAnnounceRoles.map(
       (role) => role.roleId,
     ),
+    middlemanApplicationReviewRoleIds: middlemanApplicationReviewRoles.map(
+      (role) => role.roleId,
+    ),
+    middlemanApplicationAnnounceRoleIds: middlemanApplicationAnnounceRoles.map(
+      (role) => role.roleId,
+    ),
     suggestionReviewRoleIds: suggestionReviewRoles.map((role) => role.roleId),
     banRoleIds: banRoles.map((role) => role.roleId),
     kickRoleIds: kickRoles.map((role) => role.roleId),
@@ -120,6 +130,8 @@ const ROLE_TABLES = {
   close: prisma.closeRole,
   applicationReview: prisma.applicationReviewRole,
   applicationAnnounce: prisma.applicationAnnounceRole,
+  middlemanReview: prisma.middlemanApplicationReviewRole,
+  middlemanAnnounce: prisma.middlemanApplicationAnnounceRole,
   suggestionReview: prisma.suggestionReviewRole,
   ban: prisma.banRole,
   kick: prisma.kickRole,
@@ -132,6 +144,8 @@ const ROLE_TABLES = {
   | "close"
   | "applicationReview"
   | "applicationAnnounce"
+  | "middlemanReview"
+  | "middlemanAnnounce"
   | "suggestionReview"
   | "ban"
   | "kick"
@@ -196,6 +210,8 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
         closeRoleIds,
         applicationReviewRoleIds,
         applicationAnnounceRoleIds,
+        middlemanApplicationReviewRoleIds,
+        middlemanApplicationAnnounceRoleIds,
         suggestionReviewRoleIds,
         banRoleIds,
         kickRoleIds,
@@ -220,6 +236,18 @@ export async function guildRoutes(app: FastifyInstance): Promise<void> {
           "applicationAnnounce",
           guildId,
           applicationAnnounceRoleIds,
+        );
+      if (middlemanApplicationReviewRoleIds)
+        await syncRoleTable(
+          "middlemanReview",
+          guildId,
+          middlemanApplicationReviewRoleIds,
+        );
+      if (middlemanApplicationAnnounceRoleIds)
+        await syncRoleTable(
+          "middlemanAnnounce",
+          guildId,
+          middlemanApplicationAnnounceRoleIds,
         );
       if (suggestionReviewRoleIds)
         await syncRoleTable(

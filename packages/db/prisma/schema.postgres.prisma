@@ -33,9 +33,13 @@ model Guild {
   applicationReceivedImageUrl  String?
   applicationWelcomeImageUrl   String?
   applicationsOpen             Boolean  @default(true)
+  middlemanApplicationsOpen    Boolean  @default(true)
+  middlemanApplicationRoleId   String?
   applications           Application[]
   applicationReviewRoles ApplicationReviewRole[]
   applicationAnnounceRoles ApplicationAnnounceRole[]
+  middlemanApplicationReviewRoles MiddlemanApplicationReviewRole[]
+  middlemanApplicationAnnounceRoles MiddlemanApplicationAnnounceRole[]
   channelStyle           Json?
   suggestionChannelId    String?
   suggestionPanelChannelId String?
@@ -164,6 +168,24 @@ model ApplicationReviewRole {
 }
 
 model ApplicationAnnounceRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
+}
+
+model MiddlemanApplicationReviewRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
+}
+
+model MiddlemanApplicationAnnounceRole {
   id      String @id @default(cuid())
   guildId String
   guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)

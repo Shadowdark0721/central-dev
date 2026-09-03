@@ -81,8 +81,12 @@ export class TicketService {
     }
 
     const isAppReason = reason.isApplication || /postulaci/i.test(reason.label);
+    const isMiddlemanApp = /middleman/i.test(reason.label);
     const guildRow = await this.ensureGuild(guild.id);
-    if (isAppReason && !guildRow.applicationsOpen) {
+    if (
+      isAppReason &&
+      !(isMiddlemanApp ? guildRow.middlemanApplicationsOpen : guildRow.applicationsOpen)
+    ) {
       await this.replyApplicationsClosed(reply, guildRow.applicationReceivedImageUrl);
       return;
     }

@@ -71,20 +71,34 @@ export async function canReviewApplications(
   member: GuildMember,
 ): Promise<boolean> {
   if (isOwnerUser(member.id)) return true;
-  const roles = await prisma.applicationReviewRole.findMany({
-    where: { guildId: member.guild.id },
-  });
-  return roles.some((role) => member.roles.cache.has(role.roleId));
+  const [roles, middlemanRoles] = await Promise.all([
+    prisma.applicationReviewRole.findMany({
+      where: { guildId: member.guild.id },
+    }),
+    prisma.middlemanApplicationReviewRole.findMany({
+      where: { guildId: member.guild.id },
+    }),
+  ]);
+  return [...roles, ...middlemanRoles].some((role) =>
+    member.roles.cache.has(role.roleId),
+  );
 }
 
 export async function canAnnounceApplications(
   member: GuildMember,
 ): Promise<boolean> {
   if (isOwnerUser(member.id)) return true;
-  const roles = await prisma.applicationAnnounceRole.findMany({
-    where: { guildId: member.guild.id },
-  });
-  return roles.some((role) => member.roles.cache.has(role.roleId));
+  const [roles, middlemanRoles] = await Promise.all([
+    prisma.applicationAnnounceRole.findMany({
+      where: { guildId: member.guild.id },
+    }),
+    prisma.middlemanApplicationAnnounceRole.findMany({
+      where: { guildId: member.guild.id },
+    }),
+  ]);
+  return [...roles, ...middlemanRoles].some((role) =>
+    member.roles.cache.has(role.roleId),
+  );
 }
 
 export async function canReviewSuggestions(

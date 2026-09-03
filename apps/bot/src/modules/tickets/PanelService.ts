@@ -164,9 +164,9 @@ export class PanelService {
             "Elige una razon para abrir un ticket y el equipo te atendera.",
             "",
             "POSTULACIONES ABIERTAS",
-            "- Postulacion a staff: forma parte del Staff de Soporte.",
-            "- Postulacion a la academia: unete a la academia de Central Dev.",
             "- Postulacion a middleman: forma parte del Middleman Department.",
+            "- Postulacion a la academia: unete a la academia de Central Dev.",
+            "- Postulacion a staff: forma parte del Staff de Soporte.",
           ].join("\n"),
       );
 

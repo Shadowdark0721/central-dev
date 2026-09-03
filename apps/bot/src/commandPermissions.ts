@@ -86,6 +86,8 @@ export async function syncApplicationCommandPermissions(
   const [
     reviewRoles,
     announceRoles,
+    middlemanReviewRoles,
+    middlemanAnnounceRoles,
     suggestionReviewRoles,
     banRoles,
     kickRoles,
@@ -96,6 +98,8 @@ export async function syncApplicationCommandPermissions(
   ] = await Promise.all([
     prisma.applicationReviewRole.findMany({ where: { guildId } }),
     prisma.applicationAnnounceRole.findMany({ where: { guildId } }),
+    prisma.middlemanApplicationReviewRole.findMany({ where: { guildId } }),
+    prisma.middlemanApplicationAnnounceRole.findMany({ where: { guildId } }),
     prisma.suggestionReviewRole.findMany({ where: { guildId } }),
     prisma.banRole.findMany({ where: { guildId } }),
     prisma.kickRole.findMany({ where: { guildId } }),
@@ -116,12 +120,15 @@ export async function syncApplicationCommandPermissions(
   const reviewPerms = uniquePermissions([
     ...ownerPerms,
     ...rolePerms(reviewRoles.map((role) => role.roleId)),
+    ...rolePerms(middlemanReviewRoles.map((role) => role.roleId)),
   ]);
 
   const slashPerms = uniquePermissions([
     ...ownerPerms,
     ...rolePerms(reviewRoles.map((role) => role.roleId)),
     ...rolePerms(announceRoles.map((role) => role.roleId)),
+    ...rolePerms(middlemanReviewRoles.map((role) => role.roleId)),
+    ...rolePerms(middlemanAnnounceRoles.map((role) => role.roleId)),
   ]);
 
   const suggestionReviewPerms = uniquePermissions([

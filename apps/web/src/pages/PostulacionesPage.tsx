@@ -18,11 +18,13 @@ import { EmptyState } from "../components/EmptyState";
 import { DiscordUser } from "../components/DiscordUser";
 import { useToast } from "../lib/toast";
 
-type PageTab = "config" | "list";
+type PageTab = "config" | "list" | "middlemanConfig" | "middlemanList";
 
 const PAGE_TABS: TabItem<PageTab>[] = [
   { id: "config", label: "Configuracion" },
   { id: "list", label: "Postulaciones" },
+  { id: "middlemanConfig", label: "Config Middleman" },
+  { id: "middlemanList", label: "Postulaciones Middleman" },
 ];
 
 const STATUS_TABS: TabItem<ApplicationStatusValue | "">[] = [
@@ -52,10 +54,10 @@ export function PostulacionesPage() {
     <div className="app-stack">
       <header className="app-stack" style={{ gap: 4 }}>
         <p className="text-meta">Postulaciones</p>
-        <h1 className="text-h1">Postulacion a staff</h1>
+        <h1 className="text-h1">Postulaciones</h1>
         <p className="text-body">
           Configura el formulario, aprueba o rechaza postulaciones y anuncia a
-          los nuevos miembros del equipo.
+          los nuevos miembros del equipo (Staff y Middleman Department).
         </p>
       </header>
       <Tabs
@@ -66,7 +68,13 @@ export function PostulacionesPage() {
       />
       <div>
         {tab === "config" && <ConfigTab guildId={guildId ?? ""} />}
-        {tab === "list" && <ListTab guildId={guildId ?? ""} />}
+        {tab === "list" && <ListTab guildId={guildId ?? ""} kind="staff" />}
+        {tab === "middlemanConfig" && (
+          <MiddlemanConfigTab guildId={guildId ?? ""} />
+        )}
+        {tab === "middlemanList" && (
+          <ListTab guildId={guildId ?? ""} kind="middleman" />
+        )}
       </div>
     </div>
   );
@@ -414,7 +422,165 @@ function ConfigTab({ guildId }: { guildId: string }) {
   );
 }
 
-function ListTab({ guildId }: { guildId: string }) {
+function MiddlemanConfigTab({ guildId }: { guildId: string }) {
+  const toast = useToast();
+  const [config, setConfig] = useState<GuildConfigDTO | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async () => {
+    try {
+      const data = await api.get<GuildConfigDTO>(
+        `/api/guilds/${guildId}/config`,
+      );
+      setConfig(data);
+    } catch (err) {
+      toast.error(
+        "No se pudo cargar la configuracion",
+        String((err as Error).message),
+      );
+    }
+  }, [guildId, toast]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  if (!config) {
+    return <Spinner />;
+  }
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const updated = await api.put<GuildConfigDTO>(
+        `/api/guilds/${guildId}/config`,
+        config,
+      );
+      setConfig(updated);
+      toast.success("Configuracion guardada");
+    } catch (err) {
+      toast.error("No se pudo guardar", String((err as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="app-stack">
+      <Card
+        title="Estado de postulaciones middleman"
+        subtitle="Mientras esten abiertas, quien elija Postulacion a middleman en el panel recibe el formulario automaticamente. Al cerrarlas, vera un aviso y no podra abrir el ticket."
+      >
+        <div className="app-row" style={{ gap: 12, flexWrap: "wrap" }}>
+          <Button
+            variant={config.middlemanApplicationsOpen ? "primary" : "ghost"}
+            onClick={() =>
+              setConfig({ ...config, middlemanApplicationsOpen: true })
+            }
+            disabled={busy}
+          >
+            Postulaciones abiertas
+          </Button>
+          <Button
+            variant={!config.middlemanApplicationsOpen ? "danger" : "ghost"}
+            onClick={() =>
+              setConfig({ ...config, middlemanApplicationsOpen: false })
+            }
+            disabled={busy}
+          >
+            Postulaciones cerradas
+          </Button>
+        </div>
+        <p
+          className="text-meta"
+          style={{ marginTop: 8, fontSize: 12 }}
+        >
+          {config.middlemanApplicationsOpen
+            ? "Activas: los postulantes pueden abrir su ticket y responder el formulario de middleman."
+            : "Cerradas: la opcion del panel avisara que no hay postulaciones activas."}
+        </p>
+      </Card>
+
+      <Card
+        title="Roles de middleman"
+        subtitle="Mismo flujo que staff: quien revisa, quien anuncia y el rol que se asigna al aceptar. El formulario se envia automaticamente al abrir el ticket."
+      >
+        <div className="app-grid app-grid--2">
+          <Field label="Rol asignado al aceptar">
+            <DiscordPicker
+              guildId={guildId}
+              kind="role"
+              value={config.middlemanApplicationRoleId ?? ""}
+              onChange={(value) =>
+                setConfig({
+                  ...config,
+                  middlemanApplicationRoleId: value || null,
+                })
+              }
+              placeholder="Elegir rol..."
+            />
+          </Field>
+          <Field label="Canal de anuncios" hint="Compartido con el anuncio de nuevos staff.">
+            <DiscordPicker
+              guildId={guildId}
+              kind="channel"
+              channelTypes={["text", "news"]}
+              value={config.announcementChannelId ?? ""}
+              onChange={(value) =>
+                setConfig({ ...config, announcementChannelId: value || null })
+              }
+              placeholder="Elegir canal..."
+            />
+          </Field>
+          <Field label="Roles que revisan" hint="Unicos que ven y usan aprobar/rechazar/recibida (Apps y slash) en tickets de middleman.">
+            <DiscordPicker
+              guildId={guildId}
+              kind="role"
+              multiple
+              value={config.middlemanApplicationReviewRoleIds ?? []}
+              onChange={(value) =>
+                setConfig({
+                  ...config,
+                  middlemanApplicationReviewRoleIds: value,
+                })
+              }
+              placeholder="Elegir roles..."
+            />
+          </Field>
+          <Field label="Roles que anuncian" hint="Unicos que ven y usan anunciar/terminar para middleman. Al guardar se sincroniza quien ve los comandos en Discord.">
+            <DiscordPicker
+              guildId={guildId}
+              kind="role"
+              multiple
+              value={config.middlemanApplicationAnnounceRoleIds ?? []}
+              onChange={(value) =>
+                setConfig({
+                  ...config,
+                  middlemanApplicationAnnounceRoleIds: value,
+                })
+              }
+              placeholder="Elegir roles..."
+            />
+          </Field>
+        </div>
+      </Card>
+
+      <div className="app-row" style={{ justifyContent: "flex-end" }}>
+        <Button variant="primary" onClick={save} loading={busy}>
+          Guardar configuracion
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ListTab({
+  guildId,
+  kind,
+}: {
+  guildId: string;
+  kind?: "staff" | "middleman";
+}) {
   const toast = useToast();
   const [status, setStatus] = useState<ApplicationStatusValue | "">("");
   const [data, setData] = useState<ApplicationListDTO | null>(null);
@@ -422,10 +588,13 @@ function ListTab({ guildId }: { guildId: string }) {
 
   const reload = useCallback(async () => {
     if (!guildId) return;
-    const query = status ? `?status=${status}` : "";
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    if (kind) params.set("kind", kind);
+    const query = params.toString();
     try {
       const result = await api.get<ApplicationListDTO>(
-        `/api/guilds/${guildId}/applications${query}`,
+        `/api/guilds/${guildId}/applications${query ? `?${query}` : ""}`,
       );
       setData(result);
     } catch (err) {
@@ -434,7 +603,7 @@ function ListTab({ guildId }: { guildId: string }) {
         String((err as Error).message),
       );
     }
-  }, [guildId, status, toast]);
+  }, [guildId, kind, status, toast]);
 
   useEffect(() => {
     void reload();
@@ -460,7 +629,7 @@ function ListTab({ guildId }: { guildId: string }) {
     setBusy(true);
     try {
       const result = await api.post<ApplicationBatchResultDTO>(
-        `/api/guilds/${guildId}/applications/${action}`,
+        `/api/guilds/${guildId}/applications/${action}${kind ? `?kind=${kind}` : ""}`,
       );
       if (!result.ok) {
         toast.error("No se pudo completar", String(result.reason ?? "desconocido"));

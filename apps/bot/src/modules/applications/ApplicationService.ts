@@ -34,6 +34,27 @@ const EMBED_TOTAL_LIMIT = 6000;
 const EMBED_SAFE_TOTAL = EMBED_TOTAL_LIMIT - 500;
 const MODAL_PAGE_SIZE = 5;
 
+const MIDDLEMAN_LABEL_FILTER = { reasonLabel: { contains: "iddleman" } };
+
+function applicationKindFilter(kind?: string) {
+  if (kind === "middleman") return { ...MIDDLEMAN_LABEL_FILTER };
+  if (kind === "staff") return { NOT: { ...MIDDLEMAN_LABEL_FILTER } };
+  return {};
+}
+
+function applicationRoleIdFor(
+  guildRow: {
+    applicationRoleId: string | null;
+    middlemanApplicationRoleId: string | null;
+  } | null,
+  reasonLabel: string | null | undefined,
+): string | null {
+  if (!guildRow) return null;
+  return /middleman/i.test(reasonLabel ?? "")
+    ? guildRow.middlemanApplicationRoleId
+    : guildRow.applicationRoleId;
+}
+
 type DraftAnswer = { label: string; answer: string };
 const formDrafts = new Map<string, DraftAnswer[]>();
 
@@ -516,12 +537,13 @@ export class ApplicationService {
       const guildRow = await prisma.guild.findUnique({
         where: { id: ticket.guildId },
       });
-      if (guildRow?.applicationRoleId) {
+      const roleId = applicationRoleIdFor(guildRow, application.reasonLabel);
+      if (roleId) {
         try {
           const guild = await getClient().guilds.fetch(ticket.guildId);
           const member = await guild.members.fetch(application.userId);
           await member.roles.remove(
-            guildRow.applicationRoleId,
+            roleId,
             "Decision de postulacion cancelada",
           );
           notes.push("se quito el rol de postulacion");
@@ -769,15 +791,25 @@ export class ApplicationService {
     };
   }
 
-  async announce(guildId: string): Promise<ApplicationBatchResultDTO> {
+  async announce(guildId: string, kind?: string): Promise<ApplicationBatchResultDTO> {
     const guildRow = await prisma.guild.findUnique({ where: { id: guildId } });
     const images = resolveApplicationImageUrls(guildRow ?? {});
     const applications = await prisma.application.findMany({
-      where: { guildId, status: "ACCEPTED", announced: false },
+      where: {
+        guildId,
+        status: "ACCEPTED",
+        announced: false,
+        ...applicationKindFilter(kind),
+      },
       include: { ticket: true },
     });
     const rejected = await prisma.application.findMany({
-      where: { guildId, status: "REJECTED", notified: false },
+      where: {
+        guildId,
+        status: "REJECTED",
+        notified: false,
+        ...applicationKindFilter(kind),
+      },
       include: { ticket: true },
     });
     let assigned = 0;
@@ -811,11 +843,12 @@ export class ApplicationService {
         try {
           try {
             const member = await guild.members.fetch(application.userId);
-            if (guildRow?.applicationRoleId) {
-              await member.roles.add(
-                guildRow.applicationRoleId,
-                "Postulacion aceptada",
-              );
+            const roleId = applicationRoleIdFor(
+              guildRow,
+              application.reasonLabel,
+            );
+            if (roleId) {
+              await member.roles.add(roleId, "Postulacion aceptada");
               assigned += 1;
             }
           } catch (roleErr) {
@@ -823,7 +856,6 @@ export class ApplicationService {
               {
                 err: roleErr,
                 applicationId: application.id,
-                roleId: guildRow?.applicationRoleId,
               },
               "No se pudo asignar el rol de postulacion (jerarquia o permisos del bot)",
             );
@@ -926,7 +958,11 @@ export class ApplicationService {
         if (channel?.isTextBased()) {
           const announceEmbed = new EmbedBuilder()
             .setColor(SUCCESS_COLOR)
-            .setTitle("Nuevos miembros del staff")
+            .setTitle(
+              kind === "middleman"
+                ? "Nuevos miembros del Middleman Department"
+                : "Nuevos miembros del staff",
+            )
             .setDescription(
               [
                 `Se sumaron ${acceptedMentions.length} nuevo${acceptedMentions.length === 1 ? "" : "s"} miembro${acceptedMentions.length === 1 ? "" : "s"} al equipo:`,
@@ -963,11 +999,16 @@ export class ApplicationService {
     };
   }
 
-  async terminate(guildId: string): Promise<ApplicationBatchResultDTO> {
+  async terminate(guildId: string, kind?: string): Promise<ApplicationBatchResultDTO> {
     const guildRow = await prisma.guild.findUnique({ where: { id: guildId } });
     const images = resolveApplicationImageUrls(guildRow ?? {});
     const applications = await prisma.application.findMany({
-      where: { guildId, status: "REJECTED", notified: false },
+      where: {
+        guildId,
+        status: "REJECTED",
+        notified: false,
+        ...applicationKindFilter(kind),
+      },
       include: { ticket: true },
     });
     let dmSent = 0;

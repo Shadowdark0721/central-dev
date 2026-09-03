@@ -13,6 +13,14 @@ const STATUSES: ApplicationStatusValue[] = [
   "REJECTED",
 ];
 
+const MIDDLEMAN_LABEL_FILTER = { reasonLabel: { contains: "iddleman" } };
+
+function applicationKindFilter(kind: string | undefined) {
+  if (kind === "middleman") return { ...MIDDLEMAN_LABEL_FILTER };
+  if (kind === "staff") return { NOT: { ...MIDDLEMAN_LABEL_FILTER } };
+  return {};
+}
+
 async function enrichApplications<
   T extends { ticketId: string; userId: string },
 >(items: T[]): Promise<
@@ -78,13 +86,14 @@ export async function applicationRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [requireGuildAdmin] },
     async (request) => {
       const { guildId } = request.params as { guildId: string };
-      const query = request.query as { status?: string };
+      const query = request.query as { status?: string; kind?: string };
       const status = STATUSES.includes(query.status as ApplicationStatusValue)
         ? (query.status as ApplicationStatusValue)
         : undefined;
       const where = {
         guildId,
         ...(status ? { status } : {}),
+        ...applicationKindFilter(query.kind),
       };
       const [rawItems, total] = await Promise.all([
         prisma.application.findMany({
@@ -175,11 +184,12 @@ export async function applicationRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [requireGuildAdmin] },
     async (request, reply) => {
       const { guildId } = request.params as { guildId: string };
+      const query = request.query as { kind?: string };
       try {
         const { announceApplications } = await import(
           "@central-dev/bot/applications"
         );
-        return await announceApplications(guildId);
+        return await announceApplications(guildId, query.kind);
       } catch (err) {
         const reason =
           err instanceof Error ? err.message : "El bot no esta disponible";
@@ -193,11 +203,12 @@ export async function applicationRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [requireGuildAdmin] },
     async (request, reply) => {
       const { guildId } = request.params as { guildId: string };
+      const query = request.query as { kind?: string };
       try {
         const { terminateApplications } = await import(
           "@central-dev/bot/applications"
         );
-        return await terminateApplications(guildId);
+        return await terminateApplications(guildId, query.kind);
       } catch (err) {
         const reason =
           err instanceof Error ? err.message : "El bot no esta disponible";

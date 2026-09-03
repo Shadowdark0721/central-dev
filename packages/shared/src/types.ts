@@ -89,6 +89,10 @@ export interface GuildConfigDTO {
   applicationReviewRoleIds: string[];
   applicationAnnounceRoleIds: string[];
   applicationsOpen: boolean;
+  middlemanApplicationsOpen: boolean;
+  middlemanApplicationRoleId: string | null;
+  middlemanApplicationReviewRoleIds: string[];
+  middlemanApplicationAnnounceRoleIds: string[];
   channelStyle: GuildChannelStyle | null;
   suggestionChannelId: string | null;
   suggestionPanelChannelId: string | null;
