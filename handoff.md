@@ -1,37 +1,40 @@
 # Handoff
 
 ## Objetivo
-Sistemas de moderacion avanzada del plan (Force Mute, Foro Forzado, Auto-Borrado de Foros) restringidos a un unico usuario: el dueno del bot (OWNER_DISCORD_USER_IDS = 1451323308871254138). Nadie mas puede usarlos, sin importar roles.
+Moderacion por chat exclusiva del dueno (1451323308871254138) con burlas del bot (sticker perro durmiendo 1536246207838425098), anti-ping escalando contra quien mencione al dueno (sticker 1535107751452213308) y gates owner-only burletones en /mod.
 
 ## Estado actual
 ### Funciona
-- Los 3 sistemas del plan ya existian completos (servicios, eventos, sweeps, tablas en SQLite y Supabase prod, subcomandos en /mod).
-- Nuevo en esta sesion: gate runtime owner-only en los 3 grupos del comando /mod (apps/bot/src/commands/moderation.ts):
-  - `/mod forcemute aplicar|liberar|listar` era `canRun(member,"mute") || isGuildAdmin` -> ahora solo `isOwnerUser(member.id)`.
-  - `/mod foroforzado ...` era `isGuildAdmin` -> ahora solo `isOwnerUser`.
-  - `/mod foropurge ...` era `isGuildAdmin` -> ahora solo `isOwnerUser`.
-  - Mensajes de rechazo: "Solo el propietario del bot puede ...".
-- `isOwnerUser` (apps/bot/src/util/admin.ts) compara contra `OWNER_DISCORD_USER_IDS` (packages/shared/src/constants.ts:36) que contiene 1451323308871254138. El grupo `apodo` (apodos forzados, fase anterior) sigue con isGuildAdmin: NO se toco.
-- Verificado: `pnpm db:generate` OK, `pnpm build` OK (5 paquetes), tablas prod confirmadas via Management API (ForcedMute, ForcedForumName, ForcedUserForumName, ForumPurgeTarget con todas sus columnas), wiring OK (boot.ts:92 sweep forcemute; events/index.ts:504/511/518/524/527 hooks).
-- Commit `4b5ee23` pusheado a main (deploy Render automatico disparado).
+- Compila y esta pusheado: `fdfcb32` en main (deploy Render automatico).
+- Nuevo `apps/bot/src/modules/moderation/OwnerChatModerationService.ts` (300+ lineas):
+  - Comandos por chat del dueno (etiquetando al bot o empezando con "Central"): `mutea a X` (force mute, duracion opcional `por N min`), `desmutea a X`, `banea a X`, `desbanea a X`, `molesta a X [diciendole <texto>]` (ghost ping), `para/deja de molestar a X`, `no dejes hablar a X` (monitor), `deja hablar a X`. Target por mencion o por nombre (exacto o prefijo). Guardas con humor: target inexistente, bot, el propio dueno.
+  - No-dueno que intenta cualquiera de esos verbos por chat: burla publica con frase random (pool de 12, sin repetir la anterior) + sticker 1536246207838425098.
+  - Anti-ping: quien mencione al dueno -> 1ra vez advertencia "Spameas y te muteo..."; 2da vez etiqueta + sticker 1535107751452213308 + timeout 2 min; escala 2 x (strikes - 1) min, tope 7 dias. Strikes en memoria por guildId:userId, poda a 512. Bots y dueno exentos.
+- `apps/bot/src/commands/moderation.ts`: los 3 gates owner-only (`/mod forcemute|foroforzado|foropurge`) ahora responden con `sendOwnerMock` (publica, con frase random + sticker perro durmiendo) en vez del mensaje aburrido.
+- `apps/bot/src/services.ts`: instancia `ownerChatModerationService` con deps inyectadas (moderationService, forcedMuteService, ghostPingService, messageMonitorService) para no duplicar memoria del monitor.
+- `apps/bot/src/events/index.ts`: MessageCreate llama `ownerChatModerationService.onMessage(message, client)` primero (import agregado antes de registerEvents).
+- Walkthrough del feature: `C:\Users\Usuario\.gemini\antigravity-ide\brain\da0bd441-06f2-42ae-9386-b213446a9cb0\walkthrough.md` (con la regla de codebase-memory MCP, cero lectura manual de codigo).
+- Verificado: `pnpm build` limpio (5 paquetes). La fase anterior (`4b5ee23` gate owner-only + `56e204c` docs) ya estaba pusheada.
 
 ### No funciona
-- Nada conocido. Deploy de Render pendiente de confirmar en el dashboard de Render.
+- Nada conocido. Deploy de Render pendiente de confirmar.
 
 ### Sin probar
-- En Discord real: que un admin con rol mute/intento de isGuildAdmin reciba el rechazo en /mod forcemute|foroforzado|foropurge, y que el owner (1451323308871254138) siga pudiendo usarlos. La restauracion automatica (re-mute al quitar timeout, restaurar nombre de foro, borrar foros del usuario) no se toco esta sesion.
+- TODO en Discord real: burlas de slash y chat, sticker (si el sticker no es del guild donde se usa, el helper cae a texto), comandos por chat del dueno (mutea/desmutea/banea/desbanea/molesta/no dejes hablar), anti-ping (aviso 1, timeout 2 min en la 2da, escala).
 
 ## Archivos en vuelo
-- apps/bot/src/commands/moderation.ts (commiteado, sin cambios pendientes).
-- Scripts sueltos sin trackear en scripts/ (de sesiones anteriores, no tocar).
+- Sin cambios sin commitear relevantes (scripts/ sueltos de sesiones viejas siguen sin trackear).
 
 ## Cambios de sesion
-- apps/bot/src/commands/moderation.ts — import de isOwnerUser + reemplazo de los 3 gates (forcemute/foroforzado/foropurge) por owner-only.
-- memory.md — nota del gate owner-only en la seccion de moderacion avanzada.
-- handoff.md — este archivo.
+- apps/bot/src/modules/moderation/OwnerChatModerationService.ts — nuevo servicio completo (burlas, anti-ping, comandos por chat).
+- apps/bot/src/services.ts — import + instancia del servicio nuevo.
+- apps/bot/src/events/index.ts — hook en MessageCreate + import.
+- apps/bot/src/commands/moderation.ts — 3 gates ahora se burlan via sendOwnerMock.
+- walkthrough.md (brain antigravity) — spec + reglas para retomar.
+- memory.md — seccion nueva del sistema.
 
-## Intentos fallidos
-- Ninguno: build y push a la primera. Los search_code con file_pattern sobre events/index.ts devolvian 0 hits (quirk del MCP al filtrar por archivo); se valido el wiring con busquedas sin filtro.
+## Intentos falidos
+- Build 1: falto importar `ownerChatModerationService` en events/index.ts (TS2304 + err implicit any) y el guard `isTextBased()` no excluia PartialGroupDMChannel (sin send). Arreglado con import separado antes de registerEvents y guard `!("send" in channel)`; en el callback del mock hubo que capturar `const channel = message.channel` porque el narrowing no entra en closures.
 
 ## Siguiente paso
-- Probar en Discord (tras el deploy): un admin cualquiera ejecuta /mod forcemute aplicar y debe recibir "Solo el propietario del bot puede usar el silencio forzado"; tu (1451323308871254138) ejecutas los 3 grupos y deben responder normal.
+- Probar en Discord tras el deploy: un random ejecuta `/mod forcemute` (burla + perro dormido), vos escribis `Central mutea a X` y `Central desmutea a X`, y alguien te pinga 2 veces para ver el timeout de 2 min con sticker.
