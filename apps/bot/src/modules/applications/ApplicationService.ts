@@ -15,6 +15,7 @@ import {
 import {
   EMBED_COLOR,
   SUCCESS_COLOR,
+  MIDDLEMAN_APPLICATION_FORM,
   normalizeApplicationAnswers,
   normalizeApplicationQuestions,
   resolveApplicationImageUrls,
@@ -221,7 +222,10 @@ export class ApplicationService {
       allowedMentions: { users: [openerId] },
     });
 
-    const lines = STAFF_MODERATOR_APPLICATION_FORM.split("\n");
+    const formText = /middleman/i.test(ticket.label)
+      ? MIDDLEMAN_APPLICATION_FORM
+      : STAFF_MODERATOR_APPLICATION_FORM;
+    const lines = formText.split("\n");
     let currentChunk: string[] = [];
     let currentLen = 0;
 

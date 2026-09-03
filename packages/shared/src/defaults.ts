@@ -187,6 +187,40 @@ export const STAFF_MODERATOR_APPLICATION_FORM = [
   "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
 ].join("\n");
 
+export const MIDDLEMAN_APPLICATION_FORM = [
+  "🛡️ CENTRAL DEV — POSTULACIÓN MIDDLEMAN",
+  "",
+  "Nombre / Alias, ID de Discord y edad:",
+  "",
+  "«»",
+  "",
+  "¿Cuánto tiempo llevas en Central Dev y cuál es tu disponibilidad?",
+  "",
+  "«»",
+  "",
+  "¿Por qué quieres formar parte del Middleman Department y qué puedes aportar?",
+  "",
+  "«»",
+  "",
+  "¿Qué experiencia tienes en moderación, mediación, atención al cliente o manejo de conflictos?",
+  "",
+  "«»",
+  "",
+  "¿Qué significa para ti ser imparcial y cómo actuarías si una de las partes involucradas fuera tu amigo?",
+  "",
+  "«»",
+  "",
+  "Caso: Un cliente y un desarrollador tienen versiones diferentes sobre un acuerdo y ambos presentan pruebas contradictorias. ¿Cómo actuarías?",
+  "",
+  "«»",
+  "",
+  "¿Aceptas mantener la confidencialidad de los casos, actuar profesionalmente y seguir las normas del departamento?",
+  "",
+  "«Sí / No»",
+  "",
+  "⚠️ IMPORTANTE",
+].join("\n");
+
 export const DEFAULT_MODERATOR_APPLICATION_QUESTIONS: ApplicationQuestionDTO[] =
   [
     {
