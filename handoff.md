@@ -5,7 +5,11 @@ Moderacion por chat exclusiva del dueno (1451323308871254138) con burlas del bot
 
 ## Estado actual
 ### Funciona
-- Compila y esta pusheado: `167fb08` en main (deploy Render automatico). Cadena de la fase: `fdfcb32` (feature), `11b26bd` (docs), `167fb08` (fix dobles).
+- Compila y esta pusheado: `efed8af` en main. Cadena: `fdfcb32` (feature), `167fb08` (fix dobles), `efed8af` (fix monitor fantasma + frases covert).
+- FIX MONITOR FANTASMA (efed8af): "deja hablar a X" decia ok y borraba la fila DB, pero el proceso viejo seguia borrando mensajes porque MessageMonitorService mantiene set en memoria `active` que se carga solo en start() y nunca re-sincroniza. Ahora boot.ts re-carga el set desde la DB cada 60s (setInterval con unref) — el estado fantasma se autodestruye en menos de un minuto. El deploy de este fix tambien limpia el monitor fantasma actual (reload desde DB vacia).
+- Frases covert en chat para "no dejes hablar"/"deja hablar": NUNCA dicen "monitor" ni "vigilar". On: pool ("Lo que escriba va directo a la nada", "puede hablar todo lo que quiera, nadie lo va a leer", "escribe para el vacio"). Off: "Ok, lo dejo hablar... por ahora." Errores covert: "Ese ya estaba en la lista. Cero cambios." / "Ese no estaba en la lista. Ya hablaba libre." Las respuestas del slash /monitor siguen tecnicas (es visible solo para owner/FULL).
+- Regex de chat mas permisivos: acepta "deja a hablar a X" y "no dejes a hablar a X" (con "a" interpolado).
+- FIX DOBLES (167fb08): dedup MessageCreate por message.id y GuildMemberAdd/Remove por guildId:userId (TTL 30s). Anti-ping modo NORMAL solo etiqueta directa en contenido; ESTRICTO (respuestas) via env ANTI_PING_STRICT=true (default false).
 - FIX DOBLES (167fb08): el bot respondia doble (dos strikes con "2 minutos" y frases distintas = dos contadores independientes procesando el mismo evento). Agregado:
   - Dedup global en events/index.ts: MessageCreate por message.id (TTL 30s) y GuildMemberAdd/Remove por guildId:userId (TTL 30s), con sweepExpiredNumbers (util/expiry). Mata reenvios del gateway y dobles por doble registro en el mismo proceso. Tambien cubre bienvenidas/despedidas dobles.
   - Anti-ping modo NORMAL: solo cuenta la etiqueta directa `<@OWNER_ID>` en el contenido (regex), NO las respuestas a mensajes del dueno. Modo ESTRICTO (respuestas tambien cuentan) via env `ANTI_PING_STRICT=true` (default false; apps/bot/src/env.ts -> config.antiPingStrict; documentado en .env.example).
