@@ -35,5 +35,8 @@ Postulacion middleman con flujo completo paralelo al de staff: intercambio de or
 - Sin cambios sin commitear relevantes. Scripts de sesion sin trackear: `apply-middleman-prod.mjs`, `apply-middleman-swap-prod.mjs` (idempotentes), `check-prod-state-middleman.mjs`.
 
 ## Siguiente paso
-- Verificar deploy `88f6b2e` LIVE y probar en Discord: abrir ticket "Postulacion a middleman" (tercera opcion del panel) -> debe llegar el formulario de middleman; cerrar postulaciones middleman desde dashboard (Config Middleman) -> al elegirla en el panel debe salir el aviso de cerradas.
+- Verificar en Discord (tras deploy `bad5429`): `/postulacion convertir` convierte a postulacion de staff y `/postulacion convertir-middleman` a middleman (cada uno toma su razon por label, no por sortOrder). Probar tambien abrir ticket "Postulacion a middleman" y el toggle de Config Middleman.
 - Configurar en dashboard (Config Middleman): rol asignado al aceptar, roles que revisan y roles que anuncian (requiere re-login OAuth para el sync de comandos).
+
+## Correccion posterior (2026-09-03, `bad5429`)
+- `convertByChannel` seleccionaba la primera razon isApplication por sortOrder; tras el swap ese orden ponia middleman primero y convertir mandaba middleman en vez de staff. Ahora `convertByChannel(channelId, actorId, kind)`: kind staff busca razon isApplication SIN /middleman/i, kind middleman la que SI matchea. Slash nuevo `/postulacion convertir-middleman`; `convertir` dice "de staff". Mensajes de error diferenciados.
