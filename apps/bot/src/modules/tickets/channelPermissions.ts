@@ -282,6 +282,16 @@ export function ticketMemberAllow() {
   } as const;
 }
 
+export function ticketMemberDeny() {
+  return {
+    ViewChannel: false,
+    SendMessages: false,
+    ReadMessageHistory: false,
+    AttachFiles: false,
+    EmbedLinks: false,
+  } as const;
+}
+
 export function suggestionReviewOverwrites(
   guild: Guild,
   accessRoleIds: string[],

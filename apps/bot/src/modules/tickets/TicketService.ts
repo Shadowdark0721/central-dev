@@ -29,6 +29,7 @@ import {
   resolveTicketCategoryId,
   setChannelOverwrites,
   ticketMemberAllow,
+  ticketMemberDeny,
   ticketOverwrites,
 } from "./channelPermissions.js";
 import { isGuildAdmin } from "../../util/admin.js";
@@ -401,7 +402,7 @@ export class TicketService {
       };
     }
 
-    await channel.permissionOverwrites.delete(targetId);
+    await channel.permissionOverwrites.edit(targetId, ticketMemberDeny());
 
     await prisma.auditLog
       .create({
