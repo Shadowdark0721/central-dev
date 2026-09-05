@@ -73,15 +73,16 @@ export class BoostService {
     }
     const key = `${newMember.guild.id}:${newMember.id}`;
     const last = this.recentMemberUpdates.get(key);
-    if (last && Date.now() - last < 5000) {
+    if (last && Date.now() - last < 10000) {
       return;
     }
-    this.recentMemberUpdates.set(key, Date.now());
+    const now = Date.now();
+    this.recentMemberUpdates.set(key, now);
     setTimeout(() => {
-      if (this.recentMemberUpdates.get(key) === last) {
+      if (this.recentMemberUpdates.get(key) === now) {
         this.recentMemberUpdates.delete(key);
       }
-    }, 10000);
+    }, 15000);
     await this.sendBoostMessage(newMember);
   }
 
@@ -106,7 +107,17 @@ export class BoostService {
       return;
     }
     const key = `${message.guild.id}:${member.id}`;
-    this.recentMemberUpdates.set(key, Date.now());
+    const last = this.recentMemberUpdates.get(key);
+    if (last && Date.now() - last < 10000) {
+      return;
+    }
+    const now = Date.now();
+    this.recentMemberUpdates.set(key, now);
+    setTimeout(() => {
+      if (this.recentMemberUpdates.get(key) === now) {
+        this.recentMemberUpdates.delete(key);
+      }
+    }, 15000);
     await this.sendBoostMessage(member);
   }
 }
