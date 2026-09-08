@@ -15,6 +15,7 @@ import {
   voiceCounterService,
   forcedNickService,
   forcedMuteService,
+  forumDeleteWarningService,
   messageMonitorService,
   ghostPingService,
   deletedMessagesService,
@@ -90,6 +91,7 @@ export async function startBot(): Promise<void> {
   voiceCounterService.start();
   forcedNickService.start();
   forcedMuteService.start();
+  forumDeleteWarningService.start();
   void messageMonitorService.start();
   const monitorResync = setInterval(() => {
     void messageMonitorService.start();

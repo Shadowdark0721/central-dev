@@ -47,6 +47,7 @@ import { ForcedNickService } from "./modules/moderation/ForcedNickService.js";
 import { ForcedMuteService } from "./modules/moderation/ForcedMuteService.js";
 import { ForcedForumService } from "./modules/moderation/ForcedForumService.js";
 import { ForumPurgeService } from "./modules/moderation/ForumPurgeService.js";
+import { ForumDeleteWarningService } from "./modules/moderation/ForumDeleteWarningService.js";
 import { MessageMonitorService } from "./modules/moderation/MessageMonitorService.js";
 import { GhostPingService } from "./modules/moderation/GhostPingService.js";
 import { OwnerChatModerationService } from "./modules/moderation/OwnerChatModerationService.js";
@@ -73,6 +74,8 @@ export const forcedMuteService = new ForcedMuteService();
 export const forcedForumService = new ForcedForumService();
 
 export const forumPurgeService = new ForumPurgeService();
+
+export const forumDeleteWarningService = new ForumDeleteWarningService();
 
 export const messageMonitorService = new MessageMonitorService();
 

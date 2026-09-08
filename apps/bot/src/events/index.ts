@@ -40,6 +40,7 @@ import {
   forcedMuteService,
   forcedForumService,
   forumPurgeService,
+  forumDeleteWarningService,
   messageMonitorService,
   deletedMessagesService,
 } from "../services.js";
@@ -236,6 +237,13 @@ export function registerEvents(client: Client): void {
             return;
           }
           await pollService.onButton(interaction);
+          return;
+        }
+        if (forumDeleteWarningService.isCancelButton(customId)) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await forumDeleteWarningService.onCancelButton(interaction);
           return;
         }
         if (customId.startsWith("review-rate:")) {
@@ -550,6 +558,9 @@ export function registerEvents(client: Client): void {
     ownerChatModerationService
       .onMessage(message, client)
       .catch((err) => logger.error(err, "Fallo la moderacion por chat del dueno"));
+    forumDeleteWarningService
+      .onOwnerMessage(message)
+      .catch((err) => logger.error(err, "Fallo la cancelacion de aviso de foro por mensaje"));
     deletedMessagesService.onMessageCreate(message);
     boostService
       .onMessage(message)

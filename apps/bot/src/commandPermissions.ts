@@ -25,6 +25,7 @@ const DASHBOARD_ONLY_COMMAND_NAMES = new Set([
   "monitor",
   "purge",
   "limpiar",
+  "foro-aviso",
 ]);
 
 const MOD_STAFF_COMMAND_NAMES = new Set([

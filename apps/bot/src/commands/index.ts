@@ -33,6 +33,7 @@ import { gameCommands } from "./games.js";
 import { retentionCommands } from "./retention.js";
 import { communityCommands } from "./community.js";
 import { banVoteCommands } from "./banVote.js";
+import { foroAvisoCommands } from "./foroAviso.js";
 import { config } from "../env.js";
 
 export interface CommandHandler {
@@ -60,6 +61,7 @@ for (const command of [
   ...suggestionCommands,
   ...moderationCommands,
   ...banVoteCommands,
+  ...foroAvisoCommands,
   ...activityCommands,
   ...(config.economyEnabled
     ? [...economiaCommands, ...economiaAdminCommands, ...gameCommands]

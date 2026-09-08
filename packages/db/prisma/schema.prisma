@@ -129,6 +129,7 @@ model Guild {
   forcedForumNames           ForcedForumName[]
   forcedUserForumNames       ForcedUserForumName[]
   forumPurgeTargets          ForumPurgeTarget[]
+  forumDeleteWarnings        ForumDeleteWarning[]
 }
 
 model AdminRole {
@@ -1361,5 +1362,34 @@ model ForumPurgeTarget {
 
   @@unique([guildId, userId])
   @@index([guildId])
+}
+
+enum ForumDeleteWarningStatus {
+  ACTIVE
+  CANCELLED
+  RESPONDED
+  DELETED
+}
+
+model ForumDeleteWarning {
+  id               String                    @id @default(cuid())
+  guildId          String
+  guild            Guild                     @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  threadId         String
+  parentChannelId  String?
+  ownerId          String
+  actorId          String
+  reason           String?
+  warningMessageId String?
+  durationSeconds  Int
+  expiresAt        DateTime
+  status           ForumDeleteWarningStatus  @default(ACTIVE)
+  cancelledById    String?
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
+
+  @@unique([guildId, threadId])
+  @@index([guildId, status, expiresAt])
+  @@index([threadId, status])
 }
 
