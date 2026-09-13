@@ -7,6 +7,7 @@ import type {
 } from "@central-dev/db";
 import { ACHIEVEMENT_CATALOG } from "@central-dev/shared";
 import type { EconomyService } from "../economy/EconomyService.js";
+import { communityFeedService } from "../community/feed.js";
 
 export interface AchievementCheckContext {
   memberStats: MemberStats | null;
@@ -161,6 +162,14 @@ export class AchievementService {
           })
           .catch(() => undefined);
       }
+      await communityFeedService
+        .achievement(guildId, userId, {
+          name: achievement.name,
+          description: achievement.description,
+          rewardCoins: achievement.rewardCoins,
+          rewardGems: achievement.rewardGems,
+        })
+        .catch(() => undefined);
     }
     return fresh;
   }

@@ -30,8 +30,10 @@ services:
       - key: START_BOT
         value: "true"
       - key: ECONOMY_ENABLED
-        value: "false"
+        value: "true"
       - key: RETENTION_ENABLED
-        value: "false"
+        value: "true"
+      - key: REPUTATION_ENABLED
+        value: "true"
       - key: BACKUPS_ENABLED
         value: "false"

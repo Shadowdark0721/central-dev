@@ -1,7 +1,8 @@
 import { prisma } from "@central-dev/db";
-import type { GuildMember, Message } from "discord.js";
+import type { Message } from "discord.js";
 import { getClient } from "../../clientStore.js";
 import { logger } from "../../logger.js";
+import { communityFeedService } from "../community/feed.js";
 
 const XP_PER_MESSAGE = 15;
 const FLOOD_LIMIT = 40;
@@ -108,6 +109,22 @@ export class XpService {
         })
         .catch(() => undefined);
       await this.checkLevelRoles(message.guildId, message.author.id, level);
+      const rank = await this.rank(message.guildId, message.author.id).catch(
+        () => null,
+      );
+      await communityFeedService.levelUp(
+        message.guildId,
+        message.author.id,
+        level,
+        rank
+          ? {
+              xp: rank.xp,
+              xpNeeded: rank.xpNeeded,
+              position: rank.position,
+              total: rank.total,
+            }
+          : undefined,
+      );
     }
   }
 
@@ -145,32 +162,8 @@ export class XpService {
             },
           })
           .catch(() => undefined);
-        await this.announceLevel(guildId, member, level);
       }
     }
-  }
-
-  private async announceLevel(
-    guildId: string,
-    member: GuildMember,
-    level: number,
-  ): Promise<void> {
-    const config = await this.loadConfig(guildId);
-    if (!config.announceChannelId) {
-      return;
-    }
-    const channel = await member.guild.channels
-      .fetch(config.announceChannelId)
-      .catch(() => null);
-    if (!channel?.isTextBased()) {
-      return;
-    }
-    await channel
-      .send({
-        content: `<@${member.id}> subio al nivel ${level}.`,
-        allowedMentions: { users: [member.id] },
-      })
-      .catch(() => undefined);
   }
 
   async rank(
@@ -199,6 +192,61 @@ export class XpService {
       xpNeeded: xpNeededForLevel(stats.level),
       position: better + 1,
       total,
+    };
+  }
+
+  async progress(
+    guildId: string,
+    userId: string,
+  ): Promise<{
+    enabled: boolean;
+    level: number;
+    xp: number;
+    xpNeeded: number;
+    position: number;
+    total: number;
+    totalMessages: number;
+    currentStreak: number;
+    longestStreak: number;
+  }> {
+    const config = await this.loadConfig(guildId);
+    const stats = await prisma.memberStats.findUnique({
+      where: { guildId_userId: { guildId, userId } },
+    });
+    if (!stats) {
+      const total = await prisma.memberStats.count({ where: { guildId } });
+      return {
+        enabled: config.enabled,
+        level: 1,
+        xp: 0,
+        xpNeeded: xpNeededForLevel(1),
+        position: total + 1,
+        total,
+        totalMessages: 0,
+        currentStreak: 0,
+        longestStreak: 0,
+      };
+    }
+    const better = await prisma.memberStats.count({
+      where: {
+        guildId,
+        OR: [
+          { level: { gt: stats.level } },
+          { level: stats.level, xp: { gt: stats.xp } },
+        ],
+      },
+    });
+    const total = await prisma.memberStats.count({ where: { guildId } });
+    return {
+      enabled: config.enabled,
+      level: stats.level,
+      xp: stats.xp,
+      xpNeeded: xpNeededForLevel(stats.level),
+      position: better + 1,
+      total,
+      totalMessages: stats.totalMessages,
+      currentStreak: stats.currentStreak,
+      longestStreak: stats.longestStreak,
     };
   }
 

@@ -20,9 +20,11 @@ import { getClient } from "../../clientStore.js";
 import { config as envConfig } from "../../env.js";
 import { logger } from "../../logger.js";
 import { achievementService } from "../../services.js";
+import { communityFeedService } from "../community/feed.js";
 
 const FLUSH_INTERVAL_MS = 60_000;
 const STREAK_LOOKBACK_DAYS = 60;
+const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100];
 
 function dayKey(date: Date): string {
   const year = date.getFullYear();
@@ -608,6 +610,20 @@ export class ActivityService {
     return { streak, lastActive };
   }
 
+  private async announceStreakMilestone(
+    guildId: string,
+    userId: string,
+    streak: number,
+    isRecord: boolean,
+  ): Promise<void> {
+    if (!isRecord || !STREAK_MILESTONES.includes(streak)) {
+      return;
+    }
+    await communityFeedService
+      .streak(guildId, userId, { days: streak, milestone: streak })
+      .catch(() => undefined);
+  }
+
   private async checkStreakRoles(
     guildId: string,
     userId: string,
@@ -703,6 +719,12 @@ export class ActivityService {
         })
         .catch(() => undefined);
       await this.checkStreakRoles(guildId, stat.userId, streak);
+      await this.announceStreakMilestone(
+        guildId,
+        stat.userId,
+        streak,
+        streak > stat.longestStreak,
+      );
     }
     return { ok: true };
   }
@@ -738,6 +760,12 @@ export class ActivityService {
           })
           .catch(() => undefined);
         await this.checkStreakRoles(guild.id, stat.userId, streak);
+        await this.announceStreakMilestone(
+          guild.id,
+          stat.userId,
+          streak,
+          streak > stat.longestStreak,
+        );
       }
     }
   }

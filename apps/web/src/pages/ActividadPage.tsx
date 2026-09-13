@@ -544,7 +544,10 @@ function RolesTab({ guildId }: { guildId: string }) {
                 {config.activityEnabled ? "Activado" : "Desactivado"}
               </Button>
             </Field>
-            <Field label="Canal de anuncios" hint="Donde se avisa cuando alguien desbloquea un rol por actividad.">
+            <Field
+              label="Canal de anuncios de la comunidad"
+              hint="Aqui caen los avisos publicos: subidas de nivel, logros, rachas, dias perfectos y roles de actividad. Elige un canal que la gente mire."
+            >
               <DiscordPicker
                 guildId={guildId}
                 kind="channel"

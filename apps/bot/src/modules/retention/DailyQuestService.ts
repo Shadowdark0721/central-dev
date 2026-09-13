@@ -5,6 +5,7 @@ import type {
 } from "@central-dev/db";
 import { QUEST_REWARD_CONFIG, type RetentionQuestType } from "@central-dev/shared";
 import type { EconomyService } from "../economy/EconomyService.js";
+import { communityFeedService } from "../community/feed.js";
 
 const QUEST_TYPES: RetentionQuestType[] = [
   "MESSAGES",
@@ -181,6 +182,15 @@ export class DailyQuestService {
         "QUEST_REWARD",
         { questId: quest.id, date: today },
       );
+    }    const quests = await this.listWithProgress(guildId, userId);
+    if (quests.length > 0 && quests.every((row) => row.claimed)) {
+      await communityFeedService
+        .perfectDay(guildId, userId, {
+          quests: quests.length,
+          coins: quests.reduce((sum, row) => sum + row.rewardCoins, 0),
+          gems: quests.reduce((sum, row) => sum + row.rewardGems, 0),
+        })
+        .catch(() => undefined);
     }
     return {
       ok: true,
@@ -189,5 +199,4 @@ export class DailyQuestService {
       rewardGems: quest.rewardGems,
     };
   }
-
 }
