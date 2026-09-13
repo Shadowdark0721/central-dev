@@ -27,6 +27,7 @@ export const config = {
   retentionEnabled: (process.env.RETENTION_ENABLED ?? "true") === "true",
   backupsEnabled: (process.env.BACKUPS_ENABLED ?? "true") === "true",
   deletedMessagesEnabled: (process.env.DELETED_MESSAGES_ENABLED ?? "true") === "true",
+  reputationEnabled: (process.env.REPUTATION_ENABLED ?? "true") === "true",
   antiPingStrict: (process.env.ANTI_PING_STRICT ?? "false") === "true",
   publicUrl: process.env.PUBLIC_URL ?? "",
 };

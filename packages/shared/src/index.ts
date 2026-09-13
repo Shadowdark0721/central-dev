@@ -9,3 +9,4 @@ export * from "./channelStyle.js";
 export * from "./messageStyle.js";
 export * from "./templates.js";
 export * from "./retention.js";
+export * from "./reputation.js";

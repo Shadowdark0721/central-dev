@@ -19,6 +19,7 @@ import {
   messageMonitorService,
   ghostPingService,
   deletedMessagesService,
+  reputationService,
 } from "./services.js";
 
 const FIXED_GATEWAY = {
@@ -107,6 +108,9 @@ export async function startBot(): Promise<void> {
   }
   if (config.deletedMessagesEnabled) {
     void deletedMessagesService.start();
+  }
+  if (config.reputationEnabled) {
+    reputationService.start();
   }
   logger.info("Bot listo");
 }

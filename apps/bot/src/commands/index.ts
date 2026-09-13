@@ -34,6 +34,12 @@ import { retentionCommands } from "./retention.js";
 import { communityCommands } from "./community.js";
 import { banVoteCommands } from "./banVote.js";
 import { foroAvisoCommands } from "./foroAviso.js";
+import {
+  reputationCommands,
+  reputationContextMenus,
+  type ReputationContextMenuHandler,
+} from "./reputation.js";
+import { perfilCommands } from "./perfil.js";
 import { config } from "../env.js";
 
 export interface CommandHandler {
@@ -49,7 +55,8 @@ export type ContextMenuHandler =
   | TicketContextMenuHandler
   | ApplicationContextMenuHandler
   | ModerationContextMenuHandler
-  | SuggestionContextMenuHandler;
+  | SuggestionContextMenuHandler
+  | ReputationContextMenuHandler;
 
 export const commands = new Map<string, CommandHandler>();
 
@@ -67,6 +74,8 @@ for (const command of [
     ? [...economiaCommands, ...economiaAdminCommands, ...gameCommands]
     : []),
   ...(config.retentionEnabled ? retentionCommands : []),
+  ...(config.reputationEnabled ? reputationCommands : []),
+  ...(config.economyEnabled || config.retentionEnabled ? perfilCommands : []),
   ...communityCommands,
 ]) {
   commands.set(command.name, command);
@@ -77,4 +86,5 @@ export const contextMenuCommands: ContextMenuHandler[] = [
   ...applicationContextMenus,
   ...moderationContextMenus,
   ...suggestionContextMenus,
+  ...(config.reputationEnabled ? reputationContextMenus : []),
 ];

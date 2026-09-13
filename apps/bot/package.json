@@ -22,7 +22,8 @@
     "./devLog": "./dist/devLog.js",
     "./guildResources": "./dist/guildResources.js",
     "./forcedNick": "./dist/forcedNick.js",
-    "./banVote": "./dist/banVote.js"
+    "./banVote": "./dist/banVote.js",
+    "./reputation": "./dist/reputation.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

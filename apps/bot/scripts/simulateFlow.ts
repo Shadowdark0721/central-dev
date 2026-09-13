@@ -35,6 +35,8 @@ const {
   tagService,
   appealService,
   voiceCounterService,
+  reputationService,
+  communityFeedService,
 } = await import("../src/services.js");
 const { isCronDue } = await import("../src/modules/backups/BackupService.js");
 const { registerEvents } = await import("../src/events/index.js");
@@ -43,7 +45,7 @@ const { sendPreview } = await import("../src/messages.js");
 const { buildTranscriptHtml, buildTranscriptTxt } = await import(
   "@central-dev/shared"
 );
-const { Events, PermissionFlagsBits } = await import("discord.js");
+const { Events, PermissionFlagsBits, EmbedBuilder } = await import("discord.js");
 const { EventEmitter } = await import("node:events");
 
 const GUILD_ID = "g-sim-001";
@@ -80,6 +82,8 @@ const SIM_AREAS: Record<string, string[]> = {
     "retencion",
     "backups",
     "sistemas",
+    "reputacion",
+    "comunidadviva",
   ],
   tickets: [
     "setup",
@@ -97,11 +101,13 @@ const SIM_AREAS: Record<string, string[]> = {
   ],
   autoroles: ["setup", "autoroles", "autorol-entrada"],
   postulaciones: ["setup", "setup-idempotente", "postulaciones"],
-  economia: ["economia-seed", "economia-ledger", "economia-shop", "negocios", "leaderboard"],
-  minijuegos: ["minijuegos"],
-  retencion: ["retencion"],
-  backups: ["backups"],
+  economia: ["setup", "economia-seed", "economia-ledger", "economia-shop", "negocios", "leaderboard"],
+  retencion: ["setup", "retencion"],
+  backups: ["setup", "backups"],
+  minijuegos: ["setup", "minijuegos"],
   bienvenidas: ["bienvenida", "despedida", "boost", "preview"],
+  reputacion: ["setup", "reputacion"],
+  comunidadviva: ["comunidadviva"],
 };
 
 const filterArg = process.argv.find((arg) => arg.startsWith("--filter="));
@@ -176,6 +182,11 @@ async function resetDb() {
   await prisma.$executeRawUnsafe(`DELETE FROM "GuildTag";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "Appeal";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "VoiceCounter";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "ReputationEvidence";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "ReputationEntry";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "Vouch";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "ReputationRole";`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "ReputationReviewRole";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "AuditLog";`);
   await prisma.$executeRawUnsafe(`DELETE FROM "Guild";`);
 }
@@ -2607,6 +2618,490 @@ async function secPreview() {
   });
 }
 
+async function secComunidadViva() {
+  console.log("=== COMUNIDAD VIVA: FEED PUBLICO ===");
+  const feedChannel = makeTextChannel(nextId("ch"), "anuncios-comunidad");
+  const feedUser = "u-feed-001";
+  makeMember(feedUser, "Usuario Feed");
+
+  await prisma.guild.upsert({
+    where: { id: GUILD_ID },
+    update: {
+      activityAnnounceChannelId: feedChannel.id,
+      xpAnnounceChannelId: feedChannel.id,
+    },
+    create: {
+      id: GUILD_ID,
+      activityAnnounceChannelId: feedChannel.id,
+      xpAnnounceChannelId: feedChannel.id,
+    },
+  });
+  communityFeedService.invalidate();
+
+  const embedsOf = (channel: any) =>
+    String(
+      JSON.stringify(channel.sent.map((item: any) => item.payload.embeds ?? [])),
+    );
+
+  const levelOk = await communityFeedService.levelUp(GUILD_ID, feedUser, 5, {
+    xp: 20,
+    xpNeeded: 500,
+    position: 3,
+    total: 40,
+  });
+  check("publica subida de nivel", levelOk === true);
+  check("el aviso llega al canal", embedsOf(feedChannel).includes("Subida de nivel"));
+
+  const duplicated = await communityFeedService.levelUp(GUILD_ID, feedUser, 5);
+  check("no repite el mismo aviso", duplicated === false);
+
+  const achievementOk = await communityFeedService.achievement(GUILD_ID, feedUser, {
+    name: "Primer mensaje",
+    description: "Escribiste por primera vez.",
+    rewardCoins: 100,
+  });
+  check("publica logro", achievementOk === true);
+
+  const perfectOk = await communityFeedService.perfectDay(GUILD_ID, feedUser, {
+    quests: 5,
+    coins: 1150,
+    gems: 15,
+  });
+  check("publica dia perfecto", perfectOk === true);
+  check("el dia perfecto lista recompensas", embedsOf(feedChannel).includes("perfecto"));
+
+  const streakOk = await communityFeedService.streak(GUILD_ID, feedUser, {
+    days: 7,
+    milestone: 7,
+  });
+  check("publica hito de racha", streakOk === true);
+
+  await prisma.guild.create({ data: { id: "g-sim-sin-canal" } });
+  communityFeedService.invalidate();
+  const silent = await communityFeedService.publish("g-sim-sin-canal", {
+    embeds: [new EmbedBuilder().setTitle("sin canal")],
+  });
+  check("sin canal configurado no publica nada", silent === false);
+
+  await prisma.memberStats.upsert({
+    where: { guildId_userId: { guildId: GUILD_ID, userId: feedUser } },
+    update: { totalMessages: 50 },
+    create: { guildId: GUILD_ID, userId: feedUser, totalMessages: 50 },
+  });
+  const sentBefore = feedChannel.sent.length;
+  const fresh = await achievementService.checkUnlocks(GUILD_ID, feedUser);
+  check(
+    "el logro real se anuncia solo",
+    fresh.length >= 1 && feedChannel.sent.length > sentBefore,
+    `fresh ${fresh.length} sent ${feedChannel.sent.length} -> ${sentBefore}`,
+  );
+
+  const stats = await prisma.memberStats.findUnique({
+    where: { guildId_userId: { guildId: GUILD_ID, userId: feedUser } },
+  });
+  check(
+    "el logro pago la recompensa",
+    Boolean(stats) && (await prisma.economyTransaction.count({
+      where: { guildId: GUILD_ID, userId: feedUser, type: "ACHIEVEMENT_REWARD" },
+    })) >= 1,
+  );
+}
+
+async function secReputacion() {
+  console.log("=== REPUTACION: REGISTROS, VOUCHES, RED Y AVISOS ===");
+  const alertChannel = makeTextChannel(nextId("ch"), "avisos-reputacion");
+  const logChannel = makeTextChannel(nextId("ch"), "logs-reputacion");
+  const repUser = "u-rep-001";
+  const repOther = "u-rep-002";
+  const repTemp = "u-rep-003";
+  const otherGuildId = "g-sim-002";
+  makeMember(repUser, "Usuario Reportado");
+  makeMember(repOther, "Usuario Ejemplo");
+  makeMember(repTemp, "Usuario Temporal");
+
+  const settings = await reputationService.updateSettings(
+    GUILD_ID,
+    {
+      enabled: true,
+      networkEnabled: true,
+      alertOnTicket: true,
+      logChannelId: logChannel.id,
+      roleIds: [STAFF_ROLE_ID],
+      reviewRoleIds: [ADMIN_ROLE_ID],
+    },
+    ADMIN_ID,
+  );
+  check("settings enabled", settings.enabled === true);
+  check("settings red activada", settings.networkEnabled === true);
+  check(
+    "settings roles de registro",
+    settings.roleIds.includes(STAFF_ROLE_ID),
+    JSON.stringify(settings.roleIds),
+  );
+  check(
+    "settings roles de revision",
+    settings.reviewRoleIds.includes(ADMIN_ROLE_ID),
+    JSON.stringify(settings.reviewRoleIds),
+  );
+  const guildRow = await prisma.guild.findUnique({ where: { id: GUILD_ID } });
+  check("guild guarda el flag", guildRow?.reputationEnabled === true);
+
+  const entry1 = await reputationService.createEntry(
+    {
+      guildId: GUILD_ID,
+      userId: repUser,
+      actorId: ADMIN_ID,
+      kind: "BLACKLIST",
+      severity: "MEDIUM",
+      reason: "No pago la comision acordada",
+      publicSummary: "No cumplio con el pago acordado",
+      internalNote: "Confirmado con capturas del chat",
+      tags: ["No-Pago", "no-pago"],
+      evidence: [
+        {
+          kind: "LINK",
+          label: "Captura",
+          url: "https://example.com/captura.png",
+        },
+      ],
+    },
+    guildRef,
+  );
+  check(
+    "registro activo creado",
+    entry1.status === "ACTIVE" && entry1.kind === "BLACKLIST",
+    `${entry1.status} ${entry1.kind}`,
+  );
+  check(
+    "etiquetas normalizadas",
+    entry1.tags.length === 1 && entry1.tags[0] === "no-pago",
+    JSON.stringify(entry1.tags),
+  );
+  check(
+    "evidencia enlazada",
+    entry1.evidence.length === 1 &&
+      entry1.evidence[0]!.url === "https://example.com/captura.png",
+  );
+
+  const entry1b = await reputationService.createEntry(
+    {
+      guildId: GUILD_ID,
+      userId: repUser,
+      actorId: ADMIN_ID,
+      kind: "BLACKLIST",
+      severity: "CRITICAL",
+      reason: "No pago la comision acordada (reincidente)",
+    },
+    guildRef,
+  );
+  const blacklistCount = await prisma.reputationEntry.count({
+    where: { guildId: GUILD_ID, userId: repUser, kind: "BLACKLIST" },
+  });
+  check("upsert no duplica el registro", blacklistCount === 1, `got ${blacklistCount}`);
+  check(
+    "upsert actualiza severidad",
+    entry1b.id === entry1.id && entry1b.severity === "CRITICAL",
+    `${entry1b.id} ${entry1b.severity}`,
+  );
+
+  const watchEntry = await reputationService.createEntry(
+    {
+      guildId: GUILD_ID,
+      userId: repUser,
+      actorId: ADMIN_ID,
+      kind: "WATCHLIST",
+      severity: "LOW",
+      reason: "Sospecha de multicuenta",
+    },
+    guildRef,
+  );
+  await reputationService.createEntry(
+    {
+      guildId: GUILD_ID,
+      userId: repOther,
+      actorId: ADMIN_ID,
+      kind: "SCAM",
+      severity: "CRITICAL",
+      reason: "Estafa verificada por el staff",
+      tags: ["estafa"],
+    },
+    guildRef,
+  );
+
+  const audits = await prisma.auditLog.count({
+    where: { guildId: GUILD_ID, action: "REPUTATION_ENTRY_SAVED" },
+  });
+  check("auditoria de registros", audits >= 4, `got ${audits}`);
+
+  const profileBefore = await reputationService.profileForGuild(
+    GUILD_ID,
+    repUser,
+    guildRef,
+  );
+  check("perfil en modo red", profileBefore.scope === "network", profileBefore.scope);
+  check(
+    "perfil cuenta blacklist",
+    profileBefore.counts.blacklist === 1,
+    `got ${profileBefore.counts.blacklist}`,
+  );
+  check(
+    "perfil cuenta vigilancia",
+    profileBefore.counts.watchlist === 1,
+    `got ${profileBefore.counts.watchlist}`,
+  );
+  check("score castigado", profileBefore.score < 50, `score ${profileBefore.score}`);
+  check(
+    "perfil expone resumen publico",
+    profileBefore.entries.some(
+      (entry) => entry.publicSummary === "No cumplio con el pago acordado",
+    ),
+  );
+  const scamProfile = await reputationService.profileForGuild(
+    GUILD_ID,
+    repOther,
+    guildRef,
+  );
+  check(
+    "estafa deja el perfil al minimo",
+    scamProfile.score === 0 && scamProfile.counts.scam === 1,
+    `${scamProfile.score} scam ${scamProfile.counts.scam}`,
+  );
+
+  const expiring = await reputationService.createEntry(
+    {
+      guildId: GUILD_ID,
+      userId: repTemp,
+      actorId: ADMIN_ID,
+      kind: "BLACKLIST",
+      severity: "LOW",
+      reason: "Suspension temporal",
+      expiresAt: new Date(Date.now() - 3_600_000),
+    },
+    guildRef,
+  );
+  const expiredCount = await reputationService.expireDue();
+  const expiredRow = await prisma.reputationEntry.findUnique({
+    where: { id: expiring.id },
+  });
+  check(
+    "sweep expira registros vencidos",
+    expiredCount >= 1 && expiredRow?.status === "REVOKED",
+    `count ${expiredCount} status ${expiredRow?.status}`,
+  );
+
+  const selfVouch = await reputationService.createVouch(
+    {
+      guildId: GUILD_ID,
+      fromUserId: repUser,
+      toUserId: repUser,
+      actorId: repUser,
+      rating: 5,
+    },
+    guildRef,
+  );
+  check("vouch propio rechazado", selfVouch.ok === false, selfVouch.message);
+
+  const vouch = await reputationService.createVouch(
+    {
+      guildId: GUILD_ID,
+      fromUserId: ADMIN_ID,
+      toUserId: repUser,
+      actorId: ADMIN_ID,
+      rating: 5,
+      comment: "Entrego a tiempo y sin problemas",
+    },
+    guildRef,
+  );
+  check("vouch creado", vouch.ok === true && vouch.vouch?.rating === 5);
+  const profileAfter = await reputationService.profileForGuild(
+    GUILD_ID,
+    repUser,
+    guildRef,
+  );
+  check(
+    "vouch suma al promedio",
+    profileAfter.vouchSummary.total === 1 && profileAfter.vouchSummary.average === 5,
+    JSON.stringify(profileAfter.vouchSummary),
+  );
+  check(
+    "vouch mejora el score",
+    profileAfter.score > profileBefore.score,
+    `${profileBefore.score} -> ${profileAfter.score}`,
+  );
+
+  const revokedVouch = await reputationService.revokeVouch(
+    GUILD_ID,
+    vouch.vouch!.id,
+    ADMIN_ID,
+  );
+  const profileRevoked = await reputationService.profileForGuild(
+    GUILD_ID,
+    repUser,
+    guildRef,
+  );
+  check(
+    "revocar vouch lo saca del promedio",
+    revokedVouch === true && profileRevoked.vouchSummary.total === 0,
+    `total ${profileRevoked.vouchSummary.total}`,
+  );
+
+  const evidenceOk = await reputationService.addEvidence(
+    GUILD_ID,
+    watchEntry.id,
+    { kind: "TEXT", content: "Transcripcion del ticket de soporte" },
+    ADMIN_ID,
+  );
+  const evidenceRow = await prisma.reputationEvidence.findFirst({
+    where: { entryId: watchEntry.id, kind: "TEXT" },
+  });
+  check("agregar evidencia", evidenceOk === true && Boolean(evidenceRow));
+  const evidenceDeleted = await reputationService.deleteEvidence(
+    GUILD_ID,
+    evidenceRow!.id,
+    ADMIN_ID,
+  );
+  check("eliminar evidencia", evidenceDeleted === true);
+
+  await reputationService.createVouch(
+    {
+      guildId: GUILD_ID,
+      fromUserId: ADMIN_ID,
+      toUserId: repUser,
+      actorId: ADMIN_ID,
+      rating: 4,
+    },
+    guildRef,
+  );
+  const board = await reputationService.leaderboard(GUILD_ID, 10, true);
+  check(
+    "ranking por vouches",
+    board.items.length >= 1 &&
+      board.items[0]!.userId === repUser &&
+      board.items[0]!.rank === 1,
+    JSON.stringify(board.items[0]),
+  );
+
+  await prisma.guild.upsert({
+    where: { id: otherGuildId },
+    update: { reputationEnabled: true, reputationNetworkEnabled: true },
+    create: {
+      id: otherGuildId,
+      reputationEnabled: true,
+      reputationNetworkEnabled: true,
+    },
+  });
+  await reputationService.createEntry(
+    {
+      guildId: otherGuildId,
+      userId: repUser,
+      actorId: ADMIN_ID,
+      kind: "BLACKLIST",
+      severity: "HIGH",
+      reason: "Deuda pendiente en otra comunidad",
+      publicSummary: "Deuda pendiente en otra comunidad",
+    },
+    null,
+  );
+  const profileNetwork = await reputationService.profileForGuild(
+    GUILD_ID,
+    repUser,
+    guildRef,
+  );
+  check(
+    "la red suma registros de otras comunidades",
+    profileNetwork.counts.blacklist === 2,
+    `got ${profileNetwork.counts.blacklist}`,
+  );
+  check(
+    "perfil lista comunidades",
+    profileNetwork.communities.length >= 2,
+    JSON.stringify(profileNetwork.communities),
+  );
+
+  const publicProfile = await reputationService.publicProfile(repUser);
+  check(
+    "perfil publico usa el resumen publico",
+    publicProfile.entries.some(
+      (entry) => entry.summary === "No cumplio con el pago acordado",
+    ),
+  );
+  check(
+    "perfil publico no filtra notas internas",
+    publicProfile.entries.every((entry) => !("internalNote" in entry)),
+  );
+  check(
+    "perfil publico solo expone activos de la red",
+    publicProfile.entries.length === 3 && publicProfile.counts.watchlist === 1,
+    `entries ${publicProfile.entries.length} watch ${publicProfile.counts.watchlist}`,
+  );
+  check(
+    "perfil publico cuenta estafas de la red",
+    publicProfile.counts.blacklist === 2,
+    `got ${publicProfile.counts.blacklist}`,
+  );
+
+  await reputationService.alertOnTicketOpen(guildRef, alertChannel, repUser);
+  check(
+    "aviso automatico al abrir ticket",
+    String(
+      JSON.stringify(alertChannel.sent.map((item: any) => item.payload.embeds ?? [])),
+    ).includes("Aviso de reputacion"),
+    `sent ${alertChannel.sent.length}`,
+  );
+  await reputationService.notifyEntry(guildRef, repUser, "Admin", "BLACKLIST");
+  check(
+    "aviso al canal de registros",
+    logChannel.sent.length >= 1 &&
+      String(
+        JSON.stringify(logChannel.sent.map((item: any) => item.payload.embeds ?? [])),
+      ).includes("Blacklist registrada"),
+    `sent ${logChannel.sent.length}`,
+  );
+
+  const found = await reputationService.searchMembers(guildRef, "Reportado");
+  check(
+    "busqueda por nombre",
+    found.some((member) => member.id === repUser),
+    JSON.stringify(found),
+  );
+
+  const revokedEntry = await reputationService.revokeEntry(
+    GUILD_ID,
+    entry1.id,
+    ADMIN_ID,
+  );
+  const revokedRow = await prisma.reputationEntry.findUnique({
+    where: { id: entry1.id },
+  });
+  check(
+    "revocar registro",
+    revokedEntry === true && revokedRow?.status === "REVOKED",
+    revokedRow?.status,
+  );
+  const deletedEntry = await reputationService.deleteEntry(
+    GUILD_ID,
+    entry1.id,
+    ADMIN_ID,
+  );
+  const deletedRow = await prisma.reputationEntry.findUnique({
+    where: { id: entry1.id },
+  });
+  check(
+    "eliminar registro",
+    deletedEntry === true && deletedRow === null,
+    JSON.stringify(deletedRow),
+  );
+  check(
+    "revocados y eliminados quedan auditados",
+    (await prisma.auditLog.count({
+      where: { guildId: GUILD_ID, action: "REPUTATION_ENTRY_REVOKED" },
+    })) >= 1 &&
+      (await prisma.auditLog.count({
+        where: { guildId: GUILD_ID, action: "REPUTATION_ENTRY_DELETED" },
+      })) >= 1,
+  );
+}
+
 async function main() {
   const startedAt = Date.now();
   const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -2660,6 +3155,8 @@ async function main() {
   if (section("despedida")) await secDespedida();
   if (section("boost")) await secBoost();
   if (section("preview")) await secPreview();
+  if (section("reputacion")) await secReputacion();
+  if (section("comunidadviva")) await secComunidadViva();
 
   const totalPass = Object.values(sections).reduce(
     (acc, current) => acc + current.pass,

@@ -36,6 +36,8 @@ import { BoostPage } from "./pages/BoostPage";
 import { DevPage } from "./pages/DevPage";
 import { AccessPage } from "./pages/AccessPage";
 import { TicketBlacklistPage } from "./pages/TicketBlacklistPage";
+import { ReputacionPage } from "./pages/ReputacionPage";
+import { PublicReputationPage } from "./pages/PublicReputationPage";
 
 const PREVIEW_USER: SessionUserDTO = {
   sub: "000000000000000000",
@@ -95,6 +97,7 @@ export default function App() {
           element={user ? <Navigate to="/" replace /> : <LoginPage />}
         />
         <Route path="/t/:ticketId" element={<PublicTranscriptPage />} />
+        <Route path="/r/:userId" element={<PublicReputationPage />} />
         <Route
           path="/"
           element={user ? <GuildsPage user={user} /> : <Navigate to="/login" replace />}
@@ -118,6 +121,7 @@ export default function App() {
           <Route path="sugerencias" element={<SuggestionsPage />} />
           <Route path="moderacion" element={<ModeracionPage />} />
           <Route path="staff" element={<StaffPage />} />
+          <Route path="reputacion" element={<ReputacionPage />} />
           <Route path="actividad" element={<ActividadPage />} />
           <Route path="auditoria" element={<AuditoriaPage />} />
           <Route path="deleted-messages" element={<DeletedMessagesPage />} />

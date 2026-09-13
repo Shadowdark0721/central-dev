@@ -873,6 +873,165 @@ function previewJson(rawPath: string, method: string): unknown | undefined {
   if (path.match(/^\/api\/guilds\/[^/]+\/assets$/)) {
     return { url: "https://example.com/guilds/" + guildId + "/asset.png" };
   }
+  if (path.match(/^\/api\/guilds\/[^/]+\/reputation\/settings$/)) {
+    return {
+      guildId,
+      enabled: true,
+      networkEnabled: false,
+      alertOnTicket: true,
+      logChannelId: "2000002",
+      roleIds: ["r-mod"],
+      reviewRoleIds: ["r-admin"],
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/reputation\/lookup/)) {
+    return {
+      items: [
+        { id: "444444444444444444", username: "Cliente Ejemplo", avatar: null },
+        { id: "555555555555555555", username: "Developer Ejemplo", avatar: null },
+      ],
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/reputation\/profile\/[^/]+$/)) {
+    const userId = path.split("/").pop() ?? "444444444444444444";
+    return {
+      userId,
+      scope: "guild",
+      score: 62,
+      tier: "NEUTRO",
+      tierLabel: "Neutro",
+      hasData: true,
+      positivePoints: 24,
+      negativePoints: 12,
+      counts: { blacklist: 1, watchlist: 0, scam: 0, revoked: 1, pending: 0 },
+      user: { username: "Cliente Ejemplo", avatar: null },
+      entries: [
+        {
+          id: "e-1",
+          guildId,
+          guildName: "Servidor de Prueba",
+          userId,
+          kind: "BLACKLIST",
+          status: "ACTIVE",
+          severity: "MEDIUM",
+          reason: "No pago una comision acordada de 250 robux",
+          publicSummary: "No cumplio con el pago acordado",
+          internalNote: "Confirmado con capturas del chat",
+          tags: ["no-pago"],
+          addedById: "000000000000000000",
+          addedBy: { username: "Admin", avatar: null },
+          reviewedById: null,
+          reviewedAt: null,
+          expiresAt: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          evidence: [
+            { id: "ev-1", kind: "LINK", label: "Captura del chat", url: "https://example.com/captura.png", content: null, addedById: null, createdAt: new Date().toISOString() },
+          ],
+        },
+      ],
+      vouches: [
+        { id: "v-1", guildId, guildName: "Servidor de Prueba", fromUserId: "555555555555555555", fromUser: { username: "Developer Ejemplo", avatar: null }, toUserId: userId, ticketId: null, rating: 5, comment: "Entrego todo a tiempo", source: "DISCORD", revokedAt: null, createdAt: new Date().toISOString() },
+      ],
+      vouchSummary: { total: 4, average: 4.5, distribution: { "1": 0, "2": 0, "3": 0, "4": 2, "5": 2 } },
+      reviewSummary: { total: 3, average: 4, distribution: { "1": 0, "2": 0, "3": 1, "4": 1, "5": 1 } },
+      sanctions: { warnings: 2, activeWarnings: 1, ticketsOpened: 7, ticketsAttended: 0, messages: 320 },
+      communities: [{ id: guildId, name: "Servidor de Prueba", entries: 1 }],
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/reputation\/entries$/)) {
+    if (method === "POST") {
+      return { id: "e-new" };
+    }
+    return {
+      items: [
+        {
+          id: "e-1",
+          guildId,
+          guildName: "Servidor de Prueba",
+          userId: "444444444444444444",
+          kind: "BLACKLIST",
+          status: "ACTIVE",
+          severity: "HIGH",
+          reason: "No pago una comision de 250 robux",
+          publicSummary: "No cumplio con el pago acordado",
+          internalNote: null,
+          tags: ["no-pago", "estafa"],
+          addedById: "000000000000000000",
+          addedBy: { username: "Admin", avatar: null },
+          reviewedById: null,
+          reviewedAt: null,
+          expiresAt: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          evidence: [],
+        },
+        {
+          id: "e-2",
+          guildId,
+          guildName: "Servidor de Prueba",
+          userId: "666666666666666666",
+          kind: "SCAM",
+          status: "PENDING",
+          severity: "CRITICAL",
+          reason: "Reporte de estafa con multicuenta",
+          publicSummary: null,
+          internalNote: null,
+          tags: ["multicuenta"],
+          addedById: "000000000000000000",
+          addedBy: null,
+          reviewedById: null,
+          reviewedAt: null,
+          expiresAt: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          evidence: [],
+        },
+      ],
+      total: 2,
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/reputation\/vouches$/)) {
+    if (method === "POST") {
+      return { id: "v-new" };
+    }
+    return {
+      items: [
+        { id: "v-1", guildId, guildName: "Servidor de Prueba", fromUserId: "555555555555555555", fromUser: { username: "Developer Ejemplo", avatar: null }, toUserId: "444444444444444444", ticketId: null, rating: 5, comment: "Entrego todo a tiempo", source: "DISCORD", revokedAt: null, createdAt: new Date().toISOString() },
+        { id: "v-2", guildId, guildName: "Servidor de Prueba", fromUserId: "777777777777777777", fromUser: { username: "Otro cliente", avatar: null }, toUserId: "444444444444444444", ticketId: null, rating: 4, comment: null, source: "DASHBOARD", revokedAt: null, createdAt: new Date().toISOString() },
+      ],
+      total: 2,
+    };
+  }
+  if (path.match(/^\/api\/guilds\/[^/]+\/reputation\/leaderboard$/)) {
+    return {
+      items: [
+        { userId: "555555555555555555", userName: "Developer Ejemplo", userAvatarUrl: null, vouchCount: 12, average: 4.8, score: 88, tier: "EXCELENTE", rank: 1 },
+        { userId: "444444444444444444", userName: "Cliente Ejemplo", userAvatarUrl: null, vouchCount: 4, average: 4.5, score: 62, tier: "NEUTRO", rank: 2 },
+      ],
+    };
+  }
+  if (path.match(/^\/api\/reputation\/[^/]+$/)) {
+    const userId = decodeURIComponent(path.split("/").pop() ?? "444444444444444444");
+    return {
+      userId,
+      user: { username: "Cliente Ejemplo", avatar: null },
+      score: 62,
+      tier: "NEUTRO",
+      tierLabel: "Neutro",
+      hasData: true,
+      counts: { blacklist: 1, watchlist: 0, scam: 0, revoked: 0, pending: 0 },
+      vouchSummary: { total: 4, average: 4.5, distribution: { "1": 0, "2": 0, "3": 0, "4": 2, "5": 2 } },
+      reviewSummary: { total: 3, average: 4, distribution: { "1": 0, "2": 0, "3": 1, "4": 1, "5": 1 } },
+      communities: [{ id: guildId, name: "Servidor de Prueba", entries: 1 }],
+      entries: [
+        { id: "e-1", kind: "BLACKLIST", severity: "HIGH", summary: "No cumplio con el pago acordado", tags: ["no-pago"], evidence: [{ kind: "LINK", label: "Captura", url: "https://example.com/captura.png" }], createdAt: new Date().toISOString(), guildId, guildName: "Servidor de Prueba" },
+      ],
+      vouches: [
+        { id: "v-1", rating: 5, comment: "Entrego todo a tiempo", createdAt: new Date().toISOString(), guildId, guildName: "Servidor de Prueba", fromUserId: "555555555555555555" },
+      ],
+    };
+  }
   return undefined;
 }
 
@@ -924,6 +1083,11 @@ export const api = {
   put: <T>(path: string, body?: unknown) =>
     request<T>(path, {
       method: "PUT",
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }),
+  patch: <T>(path: string, body?: unknown) =>
+    request<T>(path, {
+      method: "PATCH",
       body: body !== undefined ? JSON.stringify(body) : undefined,
     }),
   del: <T>(path: string) => request<T>(path, { method: "DELETE" }),

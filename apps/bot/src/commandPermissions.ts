@@ -35,6 +35,8 @@ const MOD_STAFF_COMMAND_NAMES = new Set([
   "voto-ban",
 ]);
 
+const REPUTATION_COMMAND_NAMES = new Set(["reputacion", "Ver reputacion"]);
+
 type CommandPermission = {
   id: string;
   type: ApplicationCommandPermissionType;
@@ -95,6 +97,8 @@ export async function syncApplicationCommandPermissions(
     muteRoles,
     warnRoles,
     adminRoles,
+    reputationRoles,
+    reputationReviewRoles,
     dashboardGrants,
   ] = await Promise.all([
     prisma.applicationReviewRole.findMany({ where: { guildId } }),
@@ -107,6 +111,8 @@ export async function syncApplicationCommandPermissions(
     prisma.muteRole.findMany({ where: { guildId } }),
     prisma.warnRole.findMany({ where: { guildId } }),
     prisma.adminRole.findMany({ where: { guildId } }),
+    prisma.reputationRole.findMany({ where: { guildId } }),
+    prisma.reputationReviewRole.findMany({ where: { guildId } }),
     prisma.dashboardAccess.findMany({
       where: { guildId, level: "FULL" },
       select: { userId: true },
@@ -142,6 +148,13 @@ export async function syncApplicationCommandPermissions(
     ...dashboardUserPerms,
   ]);
 
+  const reputationPerms = uniquePermissions([
+    ...ownerPerms,
+    ...dashboardUserPerms,
+    ...rolePerms(reputationRoles.map((role) => role.roleId)),
+    ...rolePerms(reputationReviewRoles.map((role) => role.roleId)),
+  ]);
+
   const modStaffPerms = uniquePermissions([
     ...ownerPerms,
     ...dashboardUserPerms,
@@ -170,6 +183,8 @@ export async function syncApplicationCommandPermissions(
       permissions = dashboardOnlyPerms;
     } else if (MOD_STAFF_COMMAND_NAMES.has(command.name)) {
       permissions = modStaffPerms;
+    } else if (REPUTATION_COMMAND_NAMES.has(command.name)) {
+      permissions = reputationPerms;
     }
     if (!permissions) {
       continue;

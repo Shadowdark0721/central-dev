@@ -23,6 +23,7 @@ import { assetRoutes } from "./assets.js";
 import { messagePreviewRoutes } from "./messagePreview.js";
 import { devRoutes } from "./dev.js";
 import { accessRoutes } from "./access.js";
+import { reputationRoutes } from "./reputation.js";
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/health", async () => ({ status: "ok" }));
@@ -53,6 +54,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       await messagePreviewRoutes(instance);
       await devRoutes(instance);
       await accessRoutes(instance);
+      await reputationRoutes(instance);
     },
     { prefix: "/api" },
   );

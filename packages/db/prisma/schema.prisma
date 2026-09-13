@@ -130,6 +130,14 @@ model Guild {
   forcedUserForumNames       ForcedUserForumName[]
   forumPurgeTargets          ForumPurgeTarget[]
   forumDeleteWarnings        ForumDeleteWarning[]
+  reputationEntries          ReputationEntry[]
+  vouches                    Vouch[]
+  reputationRoles            ReputationRole[]
+  reputationReviewRoles      ReputationReviewRole[]
+  reputationEnabled          Boolean  @default(false)
+  reputationNetworkEnabled   Boolean  @default(false)
+  reputationAlertOnTicket    Boolean  @default(true)
+  reputationLogChannelId     String?
 }
 
 model AdminRole {
@@ -1391,5 +1399,108 @@ model ForumDeleteWarning {
   @@unique([guildId, threadId])
   @@index([guildId, status, expiresAt])
   @@index([threadId, status])
+}
+
+enum ReputationEntryKind {
+  BLACKLIST
+  WATCHLIST
+  SCAM
+}
+
+enum ReputationEntryStatus {
+  PENDING
+  ACTIVE
+  REVOKED
+}
+
+enum ReputationSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ReputationEvidenceKind {
+  LINK
+  IMAGE
+  TEXT
+}
+
+model ReputationEntry {
+  id            String                @id @default(cuid())
+  guildId       String
+  guild         Guild                 @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId        String
+  kind          ReputationEntryKind   @default(BLACKLIST)
+  status        ReputationEntryStatus @default(ACTIVE)
+  severity      ReputationSeverity    @default(MEDIUM)
+  reason        String
+  publicSummary String?
+  internalNote  String?
+  tags          String?
+  addedById     String?
+  reviewedById  String?
+  reviewedAt    DateTime?
+  expiresAt     DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  evidence      ReputationEvidence[]
+
+  @@unique([guildId, userId, kind])
+  @@index([userId, status])
+  @@index([guildId, status])
+  @@index([guildId, userId])
+  @@index([status, expiresAt])
+}
+
+model ReputationEvidence {
+  id        String                 @id @default(cuid())
+  entryId   String
+  entry     ReputationEntry        @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  kind      ReputationEvidenceKind @default(LINK)
+  label     String?
+  url       String?
+  content   String?
+  addedById String?
+  createdAt DateTime               @default(now())
+
+  @@index([entryId])
+}
+
+model Vouch {
+  id          String    @id @default(cuid())
+  guildId     String
+  guild       Guild     @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  fromUserId  String
+  toUserId    String
+  ticketId    String?
+  rating      Int       @default(5)
+  comment     String?
+  source      String    @default("DISCORD")
+  revokedAt   DateTime?
+  revokedById String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([guildId, fromUserId, toUserId])
+  @@index([guildId, toUserId])
+  @@index([toUserId])
+}
+
+model ReputationRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
+}
+
+model ReputationReviewRole {
+  id      String @id @default(cuid())
+  guildId String
+  guild   Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  roleId  String
+
+  @@unique([guildId, roleId])
 }
 

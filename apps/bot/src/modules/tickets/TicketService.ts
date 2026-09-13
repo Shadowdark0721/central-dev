@@ -21,6 +21,7 @@ import {
 import type { TranscriptService } from "./TranscriptService.js";
 import type { ApplicationService } from "../applications/ApplicationService.js";
 import type { ReviewService } from "../reviews/ReviewService.js";
+import type { ReputationService } from "../reputation/ReputationService.js";
 import {
   ensureAccessRoleOverwrites,
   ensureTicketRoleOverwrite,
@@ -53,6 +54,7 @@ export class TicketService {
     private transcriptService?: TranscriptService,
     private applicationService?: ApplicationService,
     private reviewService?: ReviewService,
+    private reputationService?: ReputationService,
   ) {}
 
   async ensureGuild(guildId: string) {
@@ -273,6 +275,17 @@ export class TicketService {
       }
     }
     await channel.send({ components: [this.buildControls("OPEN")] });
+
+    if (this.reputationService) {
+      try {
+        await this.reputationService.alertOnTicketOpen(guild, channel, opener.id);
+      } catch (err) {
+        logger.error(
+          { err, guildId: guild.id, openerId: opener.id },
+          "Fallo el aviso de reputacion al abrir el ticket",
+        );
+      }
+    }
 
     await prisma.auditLog
       .create({

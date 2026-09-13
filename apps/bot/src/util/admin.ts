@@ -111,6 +111,28 @@ export async function canReviewSuggestions(
   return roles.some((role) => member.roles.cache.has(role.roleId));
 }
 
+export async function canManageReputation(
+  member: GuildMember,
+): Promise<boolean> {
+  if (isOwnerUser(member.id)) return true;
+  if (await canAccessDashboardWrites(member)) return true;
+  const roles = await prisma.reputationRole.findMany({
+    where: { guildId: member.guild.id },
+  });
+  return roles.some((role) => member.roles.cache.has(role.roleId));
+}
+
+export async function canReviewReputation(
+  member: GuildMember,
+): Promise<boolean> {
+  if (isOwnerUser(member.id)) return true;
+  if (await canAccessDashboardWrites(member)) return true;
+  const roles = await prisma.reputationReviewRole.findMany({
+    where: { guildId: member.guild.id },
+  });
+  return roles.some((role) => member.roles.cache.has(role.roleId));
+}
+
 export async function canJudgeBanVote(member: GuildMember): Promise<boolean> {
   if (isOwnerUser(member.id)) return true;
   const [roles, users] = await Promise.all([

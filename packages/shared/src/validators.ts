@@ -5,6 +5,12 @@ import {
   embedStyleSchema,
   MESSAGE_STYLE_VALUES,
 } from "./messageStyle.js";
+import {
+  REPUTATION_ENTRY_KINDS,
+  REPUTATION_ENTRY_STATUSES,
+  REPUTATION_EVIDENCE_KINDS,
+  REPUTATION_SEVERITIES,
+} from "./reputation.js";
 
 export const moderationRateLimitsSchema = z.object({
   ban: z.number().int().min(1).max(120).optional(),
@@ -287,3 +293,57 @@ export const economyBusinessDefinitionSchema = z.object({
 
 export const economyBusinessDefinitionUpdateSchema =
   economyBusinessDefinitionSchema.partial();
+
+export const reputationEntrySchema = z.object({
+  userId: z.string().regex(/^\d{17,20}$/),
+  kind: z.enum(REPUTATION_ENTRY_KINDS).optional(),
+  severity: z.enum(REPUTATION_SEVERITIES).optional(),
+  status: z.enum(REPUTATION_ENTRY_STATUSES).optional(),
+  reason: z.string().trim().min(3).max(1000),
+  publicSummary: z.string().trim().max(1000).nullable().optional(),
+  internalNote: z.string().trim().max(2000).nullable().optional(),
+  tags: z.array(z.string().trim().min(1).max(32)).max(10).optional(),
+  expiresAt: z.string().datetime().nullable().optional(),
+  evidence: z
+    .array(
+      z.object({
+        kind: z.enum(REPUTATION_EVIDENCE_KINDS).optional(),
+        label: z.string().trim().max(120).nullable().optional(),
+        url: z.string().trim().max(2000).nullable().optional(),
+        content: z.string().trim().max(2000).nullable().optional(),
+      }),
+    )
+    .max(10)
+    .optional(),
+});
+
+export const reputationEntryUpdateSchema = reputationEntrySchema
+  .omit({ userId: true, evidence: true })
+  .extend({
+    reason: z.string().trim().min(3).max(1000).optional(),
+  })
+  .partial();
+
+export const reputationEvidenceSchema = z.object({
+  kind: z.enum(REPUTATION_EVIDENCE_KINDS).optional(),
+  label: z.string().trim().max(120).nullable().optional(),
+  url: z.string().trim().max(2000).nullable().optional(),
+  content: z.string().trim().max(2000).nullable().optional(),
+});
+
+export const reputationSettingsSchema = z.object({
+  enabled: z.boolean().optional(),
+  networkEnabled: z.boolean().optional(),
+  alertOnTicket: z.boolean().optional(),
+  logChannelId: z.string().nullable().optional(),
+  roleIds: z.array(z.string()).optional(),
+  reviewRoleIds: z.array(z.string()).optional(),
+});
+
+export const vouchSchema = z.object({
+  fromUserId: z.string().regex(/^\d{17,20}$/).optional(),
+  toUserId: z.string().regex(/^\d{17,20}$/),
+  rating: z.number().int().min(1).max(5).optional(),
+  comment: z.string().trim().max(1000).nullable().optional(),
+  ticketId: z.string().max(40).nullable().optional(),
+});

@@ -54,6 +54,7 @@ import { OwnerChatModerationService } from "./modules/moderation/OwnerChatModera
 import { config } from "./env.js";
 import { BanVoteService } from "./modules/moderation/BanVoteService.js";
 import { DeletedMessagesService } from "./modules/deletedMessages/DeletedMessageService.js";
+import { ReputationService } from "./modules/reputation/ReputationService.js";
 
 export type { ModerationAction } from "./modules/moderation/ModerationService.js";
 
@@ -126,10 +127,15 @@ gameManager.register(fishingGame);
 gameManager.register(triviaGame);
 gameManager.register(dungeonGame);
 
+export const reputationService = new ReputationService();
+
+export { communityFeedService } from "./modules/community/feed.js";
+
 export const ticketService = new TicketService(
   new TranscriptService(),
   applicationService,
   reviewService,
+  reputationService,
 );
 
 reviewService.setCloseHandler(async (guild, channel, actor) => {

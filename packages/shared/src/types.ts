@@ -737,3 +737,173 @@ export interface GameResultDTO {
   net: number;
   message: string;
 }
+
+export interface ReputationEvidenceDTO {
+  id: string;
+  kind: "LINK" | "IMAGE" | "TEXT";
+  label: string | null;
+  url: string | null;
+  content: string | null;
+  addedById: string | null;
+  createdAt: string;
+}
+
+export interface ReputationEntryDTO {
+  id: string;
+  guildId: string;
+  guildName: string | null;
+  userId: string;
+  kind: "BLACKLIST" | "WATCHLIST" | "SCAM";
+  status: "PENDING" | "ACTIVE" | "REVOKED";
+  severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  reason: string;
+  publicSummary: string | null;
+  internalNote: string | null;
+  tags: string[];
+  addedById: string | null;
+  addedBy?: WarnUserDTO | null;
+  reviewedById: string | null;
+  reviewedAt: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  evidence: ReputationEvidenceDTO[];
+}
+
+export interface ReputationEntryListDTO {
+  items: ReputationEntryDTO[];
+  total: number;
+}
+
+export interface VouchDTO {
+  id: string;
+  guildId: string;
+  guildName: string | null;
+  fromUserId: string;
+  fromUser?: WarnUserDTO | null;
+  toUserId: string;
+  ticketId: string | null;
+  rating: number;
+  comment: string | null;
+  source: "DISCORD" | "DASHBOARD" | "TICKET";
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export interface VouchListDTO {
+  items: VouchDTO[];
+  total: number;
+}
+
+export interface RatingSummaryDTO {
+  total: number;
+  average: number | null;
+  distribution: Record<string, number>;
+}
+
+export interface ReputationSanctionSummaryDTO {
+  warnings: number;
+  activeWarnings: number;
+  ticketsOpened: number;
+  ticketsAttended: number;
+  messages: number;
+}
+
+export interface ReputationProfileDTO {
+  userId: string;
+  scope: "guild" | "network";
+  score: number;
+  tier: string;
+  tierLabel: string;
+  hasData: boolean;
+  positivePoints: number;
+  negativePoints: number;
+  counts: {
+    blacklist: number;
+    watchlist: number;
+    scam: number;
+    revoked: number;
+    pending: number;
+  };
+  entries: ReputationEntryDTO[];
+  vouches: VouchDTO[];
+  vouchSummary: RatingSummaryDTO;
+  reviewSummary: RatingSummaryDTO;
+  sanctions: ReputationSanctionSummaryDTO;
+  communities: Array<{ id: string; name: string | null; entries: number }>;
+  user: WarnUserDTO | null;
+}
+
+export interface ReputationSettingsDTO {
+  guildId: string;
+  enabled: boolean;
+  networkEnabled: boolean;
+  alertOnTicket: boolean;
+  logChannelId: string | null;
+  roleIds: string[];
+  reviewRoleIds: string[];
+}
+
+export interface ReputationLeaderboardEntryDTO {
+  userId: string;
+  userName: string | null;
+  userAvatarUrl: string | null;
+  vouchCount: number;
+  average: number | null;
+  score: number;
+  tier: string;
+  rank: number;
+}
+
+export interface ReputationLeaderboardDTO {
+  items: ReputationLeaderboardEntryDTO[];
+}
+
+export interface PublicReputationEvidenceDTO {
+  kind: "LINK" | "IMAGE" | "TEXT";
+  label: string | null;
+  url: string | null;
+}
+
+export interface PublicReputationEntryDTO {
+  id: string;
+  kind: "BLACKLIST" | "WATCHLIST" | "SCAM";
+  severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  summary: string;
+  tags: string[];
+  evidence: PublicReputationEvidenceDTO[];
+  createdAt: string;
+  guildId: string;
+  guildName: string | null;
+}
+
+export interface PublicReputationVouchDTO {
+  id: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+  guildId: string;
+  guildName: string | null;
+  fromUserId: string;
+}
+
+export interface PublicReputationDTO {
+  userId: string;
+  user: WarnUserDTO | null;
+  score: number;
+  tier: string;
+  tierLabel: string;
+  hasData: boolean;
+  counts: {
+    blacklist: number;
+    watchlist: number;
+    scam: number;
+    revoked: number;
+    pending: number;
+  };
+  vouchSummary: RatingSummaryDTO;
+  reviewSummary: RatingSummaryDTO;
+  communities: Array<{ id: string; name: string | null; entries: number }>;
+  entries: PublicReputationEntryDTO[];
+  vouches: PublicReputationVouchDTO[];
+}

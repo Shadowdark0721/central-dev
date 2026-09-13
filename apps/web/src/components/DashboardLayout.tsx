@@ -45,6 +45,7 @@ const COMMUNITY_NAV = [
   { to: "sugerencias", label: "Sugerencias", end: false, key: "sugerencias" },
   { to: "moderacion", label: "Moderacion", end: false, key: "moderacion" },
   { to: "staff", label: "Staff", end: false, key: "staff" },
+  { to: "reputacion", label: "Reputacion", end: false, key: "reputacion" },
   { to: "actividad", label: "Actividad", end: false, key: "actividad" },
   { to: "niveles", label: "Niveles y XP", end: false, key: "niveles" },
   { to: "automod", label: "AutoMod", end: false, key: "automod" },
