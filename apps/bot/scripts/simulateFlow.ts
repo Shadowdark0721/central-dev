@@ -438,6 +438,8 @@ botMember.roles.cache.set(ADMIN_ROLE_ID, adminRole);
 botMember.roles.highest = adminRole;
 
 const openerMember = makeMember(OPENER_ID, "Shadow");
+const openerTwoMember = makeMember("u-opener-002", "Shadow Dos");
+const openerThreeMember = makeMember("u-opener-003", "Shadow Tres");
 const adminMember = makeMember(ADMIN_ID, "Admin User", {
   manageGuild: true,
 });
@@ -538,6 +540,8 @@ const targetGuildRef: any = {
 
 botMember.guild = guildRef;
 openerMember.guild = guildRef;
+openerTwoMember.guild = guildRef;
+openerThreeMember.guild = guildRef;
 adminMember.guild = guildRef;
 panelChannel.guild = guildRef;
 ticketChannel.guild = guildRef;
@@ -562,6 +566,25 @@ mockClient.users = {
     };
   },
 };
+const eventHandlers = new Map<string, Array<(...args: any[]) => unknown>>();
+mockClient.on = (event: string, handler: (...args: any[]) => unknown) => {
+  const list = eventHandlers.get(event) ?? [];
+  list.push(handler);
+  eventHandlers.set(event, list);
+  return mockClient;
+};
+mockClient.once = mockClient.on;
+mockClient.emit = async (event: string, ...args: any[]) => {
+  for (const handler of eventHandlers.get(event) ?? []) {
+    try {
+      await handler(...args);
+    } catch (err) {
+      console.error("SIM HANDLER ERROR", event, err);
+    }
+  }
+  return true;
+};
+
 setClient(mockClient);
 registerEvents(mockClient);
 
@@ -626,8 +649,8 @@ async function emitInteraction(partial: any) {
   interaction.followUp = async (p: any) => {
     replies.push(typeof p === "string" ? p : p?.content);
   };
-  mockClient.emit(Events.InteractionCreate, interaction);
-  await wait(250);
+  await mockClient.emit(Events.InteractionCreate, interaction);
+  await wait(50);
   return { interaction, replies };
 }
 
@@ -790,28 +813,51 @@ async function secTickets() {
   );
 }
 
+async function waitForTicketClosed(ticketId: string) {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const row = await prisma.ticket.findUnique({ where: { id: ticketId } });
+    if (row?.status === "CLOSED") {
+      return row;
+    }
+    await wait(100);
+  }
+  return prisma.ticket.findUnique({ where: { id: ticketId } });
+}
+
+async function waitForTicketNumber(number: number) {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const found = await prisma.ticket.findFirst({
+      where: { guildId: GUILD_ID, number },
+      orderBy: { createdAt: "desc" },
+    });
+    if (found) {
+      return found;
+    }
+    await wait(100);
+  }
+  return null;
+}
+
 async function secNumeracion() {
   console.log("=== NUMERACION CONSECUTIVA POR PANEL ===");
-  for (let i = 0; i < 2; i++) {
+  const ticketsNumerados: any[] = [];
+  for (const opener of [openerTwoMember, openerThreeMember]) {
     await emitInteraction({
       customId: "ticket-panel",
       values: [reason.id],
-      member: openerMember,
+      member: opener,
       channel: panelChannel,
       isStringSelectMenu: () => true,
     });
+    ticketsNumerados.push(await waitForTicketNumber(ticketsNumerados.length + 2));
   }
-  t2 = await prisma.ticket.findFirst({
-    where: { guildId: GUILD_ID, number: 2 },
-  });
-  t3 = await prisma.ticket.findFirst({
-    where: { guildId: GUILD_ID, number: 3 },
-  });
+  t2 = ticketsNumerados[0];
+  t3 = ticketsNumerados[1];
   check("segundo ticket numero 2", t2?.number === 2, `got ${t2?.number}`);
   check("tercer ticket numero 3", t3?.number === 3, `got ${t3?.number}`);
   const closeChannel1 = channels.get(ticket1!.channelId);
   await closeTicketViaConfirm(adminMember, closeChannel1);
-  const closed1 = await prisma.ticket.findUnique({ where: { id: ticket1!.id } });
+  const closed1 = await waitForTicketClosed(ticket1!.id);
   check("ticket 1 cerrado", closed1?.status === "CLOSED");
   await emitInteraction({
     customId: "ticket-panel",
@@ -820,9 +866,7 @@ async function secNumeracion() {
     channel: panelChannel,
     isStringSelectMenu: () => true,
   });
-  t4 = await prisma.ticket.findFirst({
-    where: { guildId: GUILD_ID, number: 4 },
-  });
+  t4 = await waitForTicketNumber(4);
   check(
     "sigue en 4 aunque el 1 este cerrado",
     t4?.number === 4,
@@ -1073,21 +1117,28 @@ async function secReset() {
     await wait(100);
   }
   check("panel sin tickets activos", activeCount === 0, `got ${activeCount}`);
-  const { replies: resetReplies } = await emitInteraction({
+  await emitInteraction({
     customId: "ticket-panel",
     values: [reason.id],
     member: openerMember,
     channel: panelChannel,
     isStringSelectMenu: () => true,
   });
-  const resetChannelId = resetReplies
-    .map((reply) => reply.match(/<#([^>]+)>/)?.[1])
-    .find(Boolean);
-  const ticketAfterReset = resetChannelId
-    ? await prisma.ticket.findUnique({
-        where: { channelId: resetChannelId },
-      })
-    : null;
+  let ticketAfterReset: any = null;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    ticketAfterReset = await prisma.ticket.findFirst({
+      where: {
+        guildId: GUILD_ID,
+        cycle: { gt: 1 },
+        status: { in: ["OPEN", "CLAIMED"] },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    if (ticketAfterReset) {
+      break;
+    }
+    await wait(100);
+  }
   check(
     "reinicia en 1 tras cerrar todos",
     ticketAfterReset?.number === 1,
@@ -1106,6 +1157,13 @@ async function secReset() {
     reasonAfterReset?.ticketCounter === 1,
     `got ${reasonAfterReset?.ticketCounter}`,
   );
+  if (ticketAfterReset) {
+    const resetChannel = channels.get(ticketAfterReset.channelId);
+    if (resetChannel) {
+      await closeTicketViaConfirm(adminMember, resetChannel);
+      await waitForTicketClosed(ticketAfterReset.id);
+    }
+  }
 }
 
 async function secAutoroles() {
@@ -1232,7 +1290,7 @@ async function secPostulaciones() {
   const { replies: fallbackReplies } = await emitInteraction({
     customId: "ticket-panel",
     values: [appReasonNoFlag.id],
-    member: openerMember,
+    member: openerTwoMember,
     channel: panelChannel,
     isStringSelectMenu: () => true,
   });
@@ -1418,10 +1476,14 @@ async function secPostulaciones() {
     where: { id: GUILD_ID },
     data: { applicationsOpen: true },
   });
-  for (const ticket of [appTicket, giantTicket, rejectTicket]) {
+  for (const ticket of [appTicket, giantTicket, rejectTicket, fallbackTicket]) {
+    if (!ticket) {
+      continue;
+    }
     const channel = channels.get(ticket.channelId);
     if (channel) {
       await closeTicketViaConfirm(adminMember, channel);
+      await waitForTicketClosed(ticket.id);
     }
   }
 }
@@ -1482,9 +1544,7 @@ async function secClaimUnclaim() {
     JSON.stringify(unclaimClick.replies),
   );
   await closeTicketViaConfirm(adminMember, claimCh);
-  const claimClosedRow = await prisma.ticket.findUnique({
-    where: { id: claimTicket!.id },
-  });
+  const claimClosedRow = await waitForTicketClosed(claimTicket!.id);
   check("ticket del unclaim cerrado", claimClosedRow?.status === "CLOSED");
 }
 
@@ -1498,21 +1558,34 @@ async function secReviews() {
   const transcriptService = new TranscriptService();
 
   const openReviewTicket = async () => {
-    const result = await emitInteraction({
+    const opened = await emitInteraction({
       customId: "ticket-panel",
       values: [reason.id],
       member: openerMember,
       channel: panelChannel,
       isStringSelectMenu: () => true,
     });
-    const channelId = result.replies
-      .map((reply) => reply.match(/<#([^>]+)>/)?.[1])
-      .find(Boolean);
-    if (!channelId) {
-      throw new Error("No se pudo abrir el ticket de reseña");
+    let ticket: any = null;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      ticket = await prisma.ticket.findFirst({
+        where: {
+          guildId: GUILD_ID,
+          reasonId: reason.id,
+          status: { in: ["OPEN", "CLAIMED"] },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      if (ticket) {
+        break;
+      }
+      await wait(100);
     }
-    const ticket = await prisma.ticket.findUnique({ where: { channelId } });
-    return { ticket: ticket!, channel: channels.get(channelId) };
+    if (!ticket) {
+      throw new Error(
+        `No se pudo abrir el ticket de reseña: ${JSON.stringify(opened.replies)}`,
+      );
+    }
+    return { ticket, channel: channels.get(ticket.channelId) };
   };
 
   const closeWithStore = async (
