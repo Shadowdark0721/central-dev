@@ -39,7 +39,7 @@
     "discord-api-types": "^0.38.49",
     "discord.js": "^14.26.0",
     "dotenv": "^17.4.2",
-    "pino": "^9.6.0"
+    "pino": "9.13.0"
   },
   "devDependencies": {
     "tsx": "^4.19.0",
