@@ -39,6 +39,7 @@ const {
   communityFeedService,
 } = await import("../src/services.js");
 const { isCronDue } = await import("../src/modules/backups/BackupService.js");
+const { activityService } = await import("../src/services.js");
 const { registerEvents } = await import("../src/events/index.js");
 const { setClient } = await import("../src/clientStore.js");
 const { sendPreview } = await import("../src/messages.js");
@@ -347,6 +348,7 @@ function makeTextChannel(id: string, name: string, opts: any = {}) {
     guild: guildRef,
     sent,
     isTextBased: () => true,
+    isSendable: () => true,
     isDMBased: () => false,
     messages: {
       fetch: async (arg?: any) => {
@@ -2810,6 +2812,33 @@ async function secComunidadViva() {
     !embedsOf(feedChannel).includes("Jugada grande"),
     embedsOf(feedChannel).slice(0, 300),
   );
+
+  feedChannel.sent.length = 0;
+  await prisma.guild.update({
+    where: { id: GUILD_ID },
+    data: { activityWeeklyEnabled: true },
+  });
+  await prisma.memberStats.upsert({
+    where: { guildId_userId: { guildId: GUILD_ID, userId: feedUser } },
+    create: { guildId: GUILD_ID, userId: feedUser, totalMessages: 500, currentStreak: 12, longestStreak: 12 },
+    update: { totalMessages: 500, currentStreak: 12, longestStreak: 12 },
+  });
+  await activityService.runWeeklyJob(GUILD_ID);
+  const weeklyFeed = embedsOf(feedChannel);
+  check(
+    "ranking semanal publicado",
+    weeklyFeed.includes("Ranking de actividad"),
+    weeklyFeed.slice(0, 300),
+  );
+  check(
+    "premio semanal pagado al top de rachas",
+    weeklyFeed.includes("Premios semanales de actividad"),
+    weeklyFeed.slice(0, 300),
+  );
+  const prizeTx = await prisma.economyTransaction.findFirst({
+    where: { guildId: GUILD_ID, userId: feedUser, type: "EVENT_REWARD", amount: 2000 },
+  });
+  check("ledger del premio semanal", Boolean(prizeTx), JSON.stringify(prizeTx));
 
   await prisma.guild.create({ data: { id: "g-sim-sin-canal" } });
   communityFeedService.invalidate();

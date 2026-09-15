@@ -6,6 +6,7 @@ import {
   type GuildChannel,
   type GuildMember,
   type Message,
+  type TextChannel,
 } from "discord.js";
 import {
   ACTIVITY_ANNOUNCE_CHANNEL_NAME,
@@ -20,12 +21,13 @@ import {
 import { getClient } from "../../clientStore.js";
 import { config as envConfig } from "../../env.js";
 import { logger } from "../../logger.js";
-import { achievementService } from "../../services.js";
+import { achievementService, economyService } from "../../services.js";
 import { communityFeedService } from "../community/feed.js";
 
 const FLUSH_INTERVAL_MS = 60_000;
 const STREAK_LOOKBACK_DAYS = 60;
 const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100];
+const WEEKLY_PRIZE_COINS = [2000, 1000, 500] as const;
 
 function dayKey(date: Date): string {
   const year = date.getFullYear();
@@ -796,6 +798,45 @@ export class ActivityService {
     }
   }
 
+  private async payWeeklyPrizes(
+    guildId: string,
+    topStreaks: Array<{ userId: string; currentStreak: number; totalMessages: number }>,
+    channel: TextChannel,
+  ): Promise<void> {
+    const paid: string[] = [];
+    for (let index = 0; index < WEEKLY_PRIZE_COINS.length; index += 1) {
+      const entry = topStreaks[index];
+      if (!entry || entry.totalMessages <= 0) {
+        continue;
+      }
+      const coins = WEEKLY_PRIZE_COINS[index];
+      const granted = await economyService
+        .grant(guildId, entry.userId, coins, "COINS", "EVENT_REWARD", {
+          reason: "premio-semanal-actividad",
+          position: index + 1,
+          streak: entry.currentStreak,
+        })
+        .then(() => true)
+        .catch(() => false);
+      if (granted) {
+        paid.push(`**${index + 1}.** <@${entry.userId}> gana **${coins} monedas**`);
+      }
+    }
+    if (paid.length === 0) {
+      return;
+    }
+    const embed = new EmbedBuilder()
+      .setColor(SUCCESS_COLOR)
+      .setTitle("Premios semanales de actividad")
+      .setDescription(
+        `El top de rachas de esta semana cobra su premio. La semana que viene el podio esta libre:\n${paid.join("\n")}`,
+      )
+      .setTimestamp(new Date());
+    await channel
+      .send({ embeds: [embed], allowedMentions: { users: [] } })
+      .catch(() => undefined);
+  }
+
   async runWeeklyJob(
     guildId?: string,
   ): Promise<{ ok: boolean; reason?: string; announced: number }> {
@@ -868,6 +909,7 @@ export class ActivityService {
       await channel
         .send({ embeds: [embed], allowedMentions: { users: [] } })
         .catch(() => undefined);
+      await this.payWeeklyPrizes(guild.id, topStreaks, channel as TextChannel);
       await prisma.auditLog
         .create({
           data: {
