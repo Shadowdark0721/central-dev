@@ -213,9 +213,15 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 
 - Pagina publica tipo scamlog en `/r` (no solo el perfil `/r/:userId`): `GET /api/reputation/log` (publico, rate-limited) + `ReputationService.publicLog` + `PublicReputationLogPage.tsx` con busqueda (ID = perfil, texto = filtro), filtro por tipo y por comunidad.
 
+## Bienvenidas y despedidas
+
+- NUNCA compartir la clave de dedupe entre `GuildMemberAdd` y `GuildMemberRemove` en `events/index.ts`: las claves son `join:guild:user` y `leave:guild:user`. Compartirla hacia que un usuario que entraba y salia en la misma ventana de 30s se fuera sin despedida.
+- Los roles de tipo STREAK en actividad no se retiran salvo que `longestStreak` del usuario este por debajo del umbral: evita el ciclo retirar/reasignar/re-anunciar cada vez que se rompe la racha.
+
 ## Feed comunitario
 
 - `CommunityFeedService` tiene token bucket 8/min por guild y dedupe 120s por clave (`level:user:level`, `jackpot:user`, etc.): al probar end-to-end en el sim hay que limpiar `buckets`/`dedupe` y recargar la wallet antes de generar un segundo aviso del mismo tipo.
+- REGLA: los avisos automaticos del feed y de actividad NUNCA etiquetan (`mentions: []`, `allowedMentions: { parse: [] }`). El sim lo verifica con "los avisos del feed no etiquetan a nadie".
 - La jugada grande se dispara desde `MinigameEngine.resolveSession` cuando `net >= COMMUNITY_FEED_JACKPOT_MIN_NET` (500); coinflip usa `Math.random`, el sim lo pisa para determinismo. y blacklist (2026-09-13)
 
 - Inspirado en el scam-log de HiddenDevs (`hiddendevs.com/scamlogs`: busqueda publica por Discord ID/Roblox user/Roblox ID + filtro por comunidad), pero con vouches, reseñas de tickets y agregacion entre servidores.

@@ -10,6 +10,7 @@ import {
 import {
   ACTIVITY_ANNOUNCE_CHANNEL_NAME,
   EMBED_COLOR,
+  SUCCESS_COLOR,
 } from "@central-dev/shared";
 import { setChannelOverwrites, suggestionChannelOverwrites } from "../tickets/channelPermissions.js";
 import {
@@ -557,13 +558,22 @@ export class ActivityService {
     if (!channel?.isTextBased()) {
       return;
     }
+    const roleName =
+      guild.roles.cache.get(roleId)?.name ?? `rol ${roleId.slice(-4)}`;
     await channel
       .send({
-        content:
-          type === "MESSAGES"
-            ? `<@${member.id}> desbloqueo el rol <@&${roleId}> por mensajes.`
-            : `<@${member.id}> desbloqueo el rol <@&${roleId}> por racha de actividad.`,
-        allowedMentions: { users: [member.id] },
+        embeds: [
+          new EmbedBuilder()
+            .setColor(SUCCESS_COLOR)
+            .setTitle("Nuevo logro de actividad")
+            .setDescription(
+              `**${member.displayName}** acaba de desbloquear el rol **${roleName}**${
+                type === "STREAK" ? " por su racha de actividad" : " por su actividad en el servidor"
+              }. Quien sigue sos vos: participa hoy para alcanzar el proximo.`,
+            )
+            .setTimestamp(new Date()),
+        ],
+        allowedMentions: { parse: [] },
       })
       .catch(() => undefined);
   }
@@ -624,6 +634,17 @@ export class ActivityService {
       .catch(() => undefined);
   }
 
+  private async highestEarnedStreakRole(
+    guildId: string,
+    userId: string,
+  ): Promise<number> {
+    const stat = await prisma.memberStats.findUnique({
+      where: { guildId_userId: { guildId, userId } },
+      select: { longestStreak: true },
+    });
+    return stat?.longestStreak ?? 0;
+  }
+
   private async checkStreakRoles(
     guildId: string,
     userId: string,
@@ -645,6 +666,7 @@ export class ActivityService {
     if (!member) {
       return;
     }
+    const highestEarned = await this.highestEarnedStreakRole(guildId, userId);
     for (const role of roles) {
       const hasRole = member.roles.cache.has(role.roleId);
       if (currentStreak >= role.threshold && !hasRole) {
@@ -661,7 +683,11 @@ export class ActivityService {
           })
           .catch(() => undefined);
         await this.announce(guildId, member, role.roleId, "STREAK");
-      } else if (currentStreak < role.threshold && hasRole) {
+      } else if (
+        currentStreak < role.threshold &&
+        hasRole &&
+        highestEarned < role.threshold
+      ) {
         await member.roles.remove(role.roleId).catch(() => undefined);
         await prisma.auditLog
           .create({

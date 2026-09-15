@@ -2584,6 +2584,20 @@ async function secDespedida() {
     embedText.includes("marco_dev") && embedText.includes("Sim Guild"),
     embedText.slice(0, 200),
   );
+
+  goodbyeChannel.sent.length = 0;
+  const joinerLeaver = makeMember(nextId("u"), "Ciclo Corto");
+  joinerLeaver.user.username = "ciclo_corto";
+  mockClient.emit(Events.GuildMemberAdd, joinerLeaver);
+  await wait(300);
+  mockClient.emit(Events.GuildMemberRemove, joinerLeaver);
+  await wait(300);
+  check(
+    "despedida tras join en la misma sesion",
+    goodbyeChannel.sent.length === 1,
+    `got ${goodbyeChannel.sent.length}`,
+  );
+
   await prisma.guild.update({
     where: { id: GUILD_ID },
     data: { goodbyeEnabled: false },
@@ -2724,6 +2738,16 @@ async function secComunidadViva() {
   });
   check("publica subida de nivel", levelOk === true);
   check("el aviso llega al canal", embedsOf(feedChannel).includes("Subida de nivel"));
+  check(
+    "los avisos del feed no etiquetan a nadie",
+    feedChannel.sent.every(
+      (item: any) =>
+        !JSON.stringify(item.payload?.content ?? "").includes("<@") ||
+        item.payload?.allowedMentions?.parse?.length === 0 ||
+        (item.payload?.allowedMentions?.users ?? []).length === 0,
+    ),
+    JSON.stringify(feedChannel.sent.map((item: any) => item.payload?.content)),
+  );
 
   const duplicated = await communityFeedService.levelUp(GUILD_ID, feedUser, 5);
   check("no repite el mismo aviso", duplicated === false);

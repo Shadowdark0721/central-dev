@@ -491,7 +491,7 @@ export function registerEvents(client: Client): void {
   });
 
   client.on(Events.GuildMemberAdd, (member) => {
-    const joinKey = `${member.guild.id}:${member.id}`;
+    const joinKey = `join:${member.guild.id}:${member.id}`;
     if (processedMemberChanges.has(joinKey)) return;
     processedMemberChanges.set(joinKey, Date.now());
     sweepExpiredNumbers(processedMemberChanges, 30000);
@@ -507,7 +507,7 @@ export function registerEvents(client: Client): void {
   });
 
   client.on(Events.GuildMemberRemove, (member) => {
-    const leaveKey = `${member.guild.id}:${member.id}`;
+    const leaveKey = `leave:${member.guild.id}:${member.id}`;
     if (processedMemberChanges.has(leaveKey)) return;
     processedMemberChanges.set(leaveKey, Date.now());
     sweepExpiredNumbers(processedMemberChanges, 30000);

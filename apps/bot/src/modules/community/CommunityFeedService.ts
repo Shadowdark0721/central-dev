@@ -157,7 +157,7 @@ export class CommunityFeedService {
     }
     return this.publish(guildId, {
       embeds: [embed],
-      mentions: [userId],
+      mentions: [],
       dedupeKey: `level:${userId}:${level}`,
     });
   }
@@ -192,7 +192,7 @@ export class CommunityFeedService {
     }
     return this.publish(guildId, {
       embeds: [embed],
-      mentions: [userId],
+      mentions: [],
       dedupeKey: `achievement:${userId}:${achievement.name}`,
     });
   }
@@ -220,7 +220,7 @@ export class CommunityFeedService {
     }
     return this.publish(guildId, {
       embeds: [embed],
-      mentions: [userId],
+      mentions: [],
       dedupeKey: `perfect:${userId}:${new Date().toISOString().slice(0, 10)}`,
     });
   }
@@ -238,7 +238,7 @@ export class CommunityFeedService {
       );
     return this.publish(guildId, {
       embeds: [embed],
-      mentions: [userId],
+      mentions: [],
       dedupeKey: `streak:${userId}:${data.milestone}`,
     });
   }
@@ -257,7 +257,7 @@ export class CommunityFeedService {
       );
     return this.publish(guildId, {
       embeds: [embed],
-      mentions: [userId],
+      mentions: [],
       dedupeKey: `jackpot:${userId}`,
     });
   }
