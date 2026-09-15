@@ -209,7 +209,14 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - Aviso de eliminacion de foro (2026-09-07): slash `/foro-aviso iniciar|cancelar|listar` (dashboard FULL + owner via `canAccessDashboardWrites` y `DASHBOARD_ONLY_COMMAND_NAMES`). Modelo `ForumDeleteWarning` + enum `ForumDeleteWarningStatus` (ACTIVE/CANCELLED/RESPONDED/DELETED), unique `guildId+threadId`. Embed con countdown Discord `<t:unix:R>`/`<t:unix:F>`, menciona al `thread.ownerId`, boton `foro-aviso-cancel:<id>`. Plazo horas+minutos+segundos (min 5s, max 7d). Mensaje cualquiera del dueno en el hilo cancela (RESPONDED). Staff cancela por slash/boton. Sweep 15s elimina el hilo al vencer. Servicio `ForumDeleteWarningService`; prod via `scripts/apply-forum-delete-warning-prod.mjs`.
 - Tablas `ForcedMute`, `ForcedForumName`, `ForcedUserForumName`, `ForumPurgeTarget` y `ForumDeleteWarning` creadas en SQLite local (`db:push`) y Supabase Postgres prod via Management API.
 
-## Red de reputacion y blacklist (2026-09-13)
+## Red de reputacion
+
+- Pagina publica tipo scamlog en `/r` (no solo el perfil `/r/:userId`): `GET /api/reputation/log` (publico, rate-limited) + `ReputationService.publicLog` + `PublicReputationLogPage.tsx` con busqueda (ID = perfil, texto = filtro), filtro por tipo y por comunidad.
+
+## Feed comunitario
+
+- `CommunityFeedService` tiene token bucket 8/min por guild y dedupe 120s por clave (`level:user:level`, `jackpot:user`, etc.): al probar end-to-end en el sim hay que limpiar `buckets`/`dedupe` y recargar la wallet antes de generar un segundo aviso del mismo tipo.
+- La jugada grande se dispara desde `MinigameEngine.resolveSession` cuando `net >= COMMUNITY_FEED_JACKPOT_MIN_NET` (500); coinflip usa `Math.random`, el sim lo pisa para determinismo. y blacklist (2026-09-13)
 
 - Inspirado en el scam-log de HiddenDevs (`hiddendevs.com/scamlogs`: busqueda publica por Discord ID/Roblox user/Roblox ID + filtro por comunidad), pero con vouches, reseñas de tickets y agregacion entre servidores.
 - Modelos (ambos schemas): `ReputationEntry` (unique `guildId+userId+kind`; kind BLACKLIST/WATCHLIST/SCAM, status PENDING/ACTIVE/REVOKED, severity LOW/MEDIUM/HIGH/CRITICAL, `reason` interno, `publicSummary`, `internalNote`, `tags` como CSV lowercase, `expiresAt`), `ReputationEvidence` (kind LINK/IMAGE/TEXT, url/content/label, cascade al entry), `Vouch` (unique `guildId+fromUserId+toUserId`, rating 1-5, comment, source DISCORD/DASHBOARD/TICKET, revocable), `ReputationRole` (pueden registrar) y `ReputationReviewRole` (pueden revocar). Guild: `reputationEnabled` (default false), `reputationNetworkEnabled` (default false: opcional, nadie comparte nada hasta activarlo), `reputationAlertOnTicket` (default true) y `reputationLogChannelId`.

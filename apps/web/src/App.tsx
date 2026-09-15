@@ -38,6 +38,7 @@ import { AccessPage } from "./pages/AccessPage";
 import { TicketBlacklistPage } from "./pages/TicketBlacklistPage";
 import { ReputacionPage } from "./pages/ReputacionPage";
 import { PublicReputationPage } from "./pages/PublicReputationPage";
+import { PublicReputationLogPage } from "./pages/PublicReputationLogPage";
 
 const PREVIEW_USER: SessionUserDTO = {
   sub: "000000000000000000",
@@ -97,6 +98,7 @@ export default function App() {
           element={user ? <Navigate to="/" replace /> : <LoginPage />}
         />
         <Route path="/t/:ticketId" element={<PublicTranscriptPage />} />
+        <Route path="/r" element={<PublicReputationLogPage />} />
         <Route path="/r/:userId" element={<PublicReputationPage />} />
         <Route
           path="/"

@@ -867,6 +867,7 @@ export interface PublicReputationEvidenceDTO {
 
 export interface PublicReputationEntryDTO {
   id: string;
+  userId: string;
   kind: "BLACKLIST" | "WATCHLIST" | "SCAM";
   severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
   summary: string;
@@ -906,4 +907,10 @@ export interface PublicReputationDTO {
   communities: Array<{ id: string; name: string | null; entries: number }>;
   entries: PublicReputationEntryDTO[];
   vouches: PublicReputationVouchDTO[];
+}
+
+export interface PublicReputationLogDTO {
+  total: number;
+  items: PublicReputationEntryDTO[];
+  communities: Array<{ id: string; name: string | null; count: number }>;
 }

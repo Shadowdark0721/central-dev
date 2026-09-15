@@ -6,6 +6,7 @@ import {
   reputationSettingsSchema,
   vouchSchema,
   type PublicReputationDTO,
+  type PublicReputationLogDTO,
   type ReputationEntryListDTO,
   type ReputationLeaderboardDTO,
   type ReputationProfileDTO,
@@ -399,6 +400,36 @@ export async function reputationRoutes(app: FastifyInstance): Promise<void> {
         query.network === "true",
       );
       return board as ReputationLeaderboardDTO;
+    },
+  );
+
+  app.get(
+    "/reputation/log",
+    {
+      config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
+    },
+    async (request) => {
+      const query = request.query as {
+        q?: string;
+        kind?: string;
+        guildId?: string;
+        limit?: string;
+        offset?: string;
+      };
+      const { reputationService } = await import("@central-dev/bot/reputation");
+      return (await reputationService.publicLog({
+        query: query.q?.trim() || undefined,
+        kind:
+          query.kind === "BLACKLIST" ||
+          query.kind === "WATCHLIST" ||
+          query.kind === "SCAM"
+            ? query.kind
+            : undefined,
+        guildId:
+          query.guildId && SNOWFLAKE.test(query.guildId) ? query.guildId : undefined,
+        limit: query.limit ? Number(query.limit) : undefined,
+        offset: query.offset ? Number(query.offset) : undefined,
+      })) as PublicReputationLogDTO;
     },
   );
 

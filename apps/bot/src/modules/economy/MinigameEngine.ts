@@ -12,6 +12,7 @@ import type {
   GameSession,
 } from "@central-dev/db";
 import {
+  COMMUNITY_FEED_JACKPOT_MIN_NET,
   DANGER_COLOR,
   EMBED_COLOR,
   SESSION_CLEANUP_INTERVAL_MS,
@@ -20,6 +21,7 @@ import {
   type GameId,
 } from "@central-dev/shared";
 import { logger } from "../../logger.js";
+import { communityFeedService } from "../community/feed.js";
 import { EconomyError } from "./EconomyService.js";
 import type { EconomyService } from "./EconomyService.js";
 import type { GifEngine } from "./GifEngine.js";
@@ -445,6 +447,7 @@ export class MinigameEngine {
         payout = 0;
       }
     }
+    const net = payout - session.betCoins;
     await prisma.gameRecord
       .create({
         data: {
@@ -453,10 +456,19 @@ export class MinigameEngine {
           game: session.game,
           bet: session.betCoins,
           payout,
-          net: payout - session.betCoins,
+          net,
         },
       })
       .catch(() => undefined);
+    if (net >= COMMUNITY_FEED_JACKPOT_MIN_NET) {
+      await communityFeedService
+        .jackpot(session.guildId, session.userId, {
+          game: session.game,
+          net,
+          bet: session.betCoins,
+        })
+        .catch(() => undefined);
+    }
     await context
       .edit({ embeds: [options.embed], components: options.components ?? [] })
       .catch(() => undefined);

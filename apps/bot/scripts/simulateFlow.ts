@@ -42,9 +42,8 @@ const { isCronDue } = await import("../src/modules/backups/BackupService.js");
 const { registerEvents } = await import("../src/events/index.js");
 const { setClient } = await import("../src/clientStore.js");
 const { sendPreview } = await import("../src/messages.js");
-const { buildTranscriptHtml, buildTranscriptTxt } = await import(
-  "@central-dev/shared"
-);
+const { buildTranscriptHtml, buildTranscriptTxt, COMMUNITY_FEED_JACKPOT_MIN_NET } =
+  await import("@central-dev/shared");
 const { Events, PermissionFlagsBits, EmbedBuilder } = await import("discord.js");
 const { EventEmitter } = await import("node:events");
 
@@ -678,13 +677,14 @@ async function startMinigame(
   game: string,
   amount: number,
   options: Record<string, string | number | undefined> = {},
+  member = openerMember,
 ) {
   const replies: string[] = [];
   const interaction: any = {
     id: nextId("interaction"),
     inGuild: () => true,
-    member: openerMember,
-    user: { id: openerMember.id },
+    member,
+    user: { id: member.id },
     guild: guildRef,
     guildId: GUILD_ID,
     channel: panelChannel,
@@ -2749,6 +2749,44 @@ async function secComunidadViva() {
   });
   check("publica hito de racha", streakOk === true);
 
+  const jackpotOk = await communityFeedService.jackpot(GUILD_ID, feedUser, {
+    game: "BLACKJACK",
+    net: 1200,
+    bet: 300,
+  });
+  check("publica jugada grande", jackpotOk === true);
+  check("la jugada grande usa el nombre del juego", embedsOf(feedChannel).includes("Blackjack"));
+
+  feedChannel.sent.length = 0;
+  (communityFeedService as any).buckets.clear();
+  (communityFeedService as any).dedupe.clear();
+  await economyService.grant(GUILD_ID, OPENER_ID, 5000, "COINS", "ADMIN_GRANT", {
+    reason: "sim jackpot",
+  });
+  const bigBet = COMMUNITY_FEED_JACKPOT_MIN_NET + 200;
+  const realRandom = Math.random;
+  Math.random = () => 0.1;
+  try {
+    await startMinigame("COINFLIP", bigBet);
+  } finally {
+    Math.random = realRandom;
+  }
+  await wait(200);
+  check(
+    "una apuesta grande ganada sale al feed",
+    embedsOf(feedChannel).includes("Jugada grande en Cara o cruz"),
+    embedsOf(feedChannel).slice(0, 300),
+  );
+
+  feedChannel.sent.length = 0;
+  await startMinigame("COINFLIP", 50);
+  await wait(200);
+  check(
+    "una apuesta chica no ensucia el feed",
+    !embedsOf(feedChannel).includes("Jugada grande"),
+    embedsOf(feedChannel).slice(0, 300),
+  );
+
   await prisma.guild.create({ data: { id: "g-sim-sin-canal" } });
   communityFeedService.invalidate();
   const silent = await communityFeedService.publish("g-sim-sin-canal", {
@@ -3111,6 +3149,49 @@ async function secReputacion() {
     "perfil publico cuenta estafas de la red",
     publicProfile.counts.blacklist === 2,
     `got ${publicProfile.counts.blacklist}`,
+  );
+
+  const publicLog = await reputationService.publicLog({});
+  check(
+    "registro publico lista entradas activas",
+    publicLog.items.length >= 3 && publicLog.items.every((entry) => entry.userId),
+    `items ${publicLog.items.length}`,
+  );
+  check(
+    "registro publico filtra por tipo",
+    (
+      await reputationService.publicLog({ kind: "SCAM" })
+    ).items.every((entry) => entry.kind === "SCAM"),
+  );
+  const logSearchId = "999999999999999999";
+  await reputationService.createEntry(
+    {
+      guildId: GUILD_ID,
+      userId: logSearchId,
+      actorId: null,
+      kind: "WATCHLIST",
+      reason: "Busqueda directa por ID",
+    },
+    null,
+  );
+  check(
+    "registro publico busca por id",
+    (await reputationService.publicLog({ query: logSearchId })).items.length === 1,
+  );
+  check(
+    "registro publico busca por texto",
+    (await reputationService.publicLog({ query: "pago" })).items.length >= 1,
+  );
+  check(
+    "registro publico filtra por comunidad",
+    (
+      await reputationService.publicLog({ guildId: GUILD_ID })
+    ).items.every((entry) => entry.guildId === GUILD_ID),
+  );
+  check(
+    "registro publico incluye comunidades",
+    publicLog.communities.length >= 2,
+    `communities ${publicLog.communities.length}`,
   );
 
   await reputationService.alertOnTicketOpen(guildRef, alertChannel, repUser);

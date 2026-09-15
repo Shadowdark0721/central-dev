@@ -86,8 +86,8 @@ export function PublicReputationPage() {
                 : "Intenta de nuevo en unos segundos."
             }
             action={
-              <a className="btn btn--primary" href="/r/">
-                Buscar otro usuario
+              <a className="btn btn--primary" href="/r">
+                Buscar en el registro
               </a>
             }
           />
@@ -103,7 +103,11 @@ export function PublicReputationPage() {
     <div className="lg-shell" style={shellStyle}>
       <div className="app-stack" style={{ width: "100%", maxWidth: 860 }}>
         <header className="app-stack" style={{ gap: 4 }}>
-          <p className="text-meta">Red de reputacion</p>
+          <p className="text-meta">
+            <a href="/r" style={{ color: "var(--accent)" }}>
+              Red de reputacion
+            </a>
+          </p>
           <h1 className="text-h1">Perfil publico</h1>
           <p className="text-body">
             Historial compartido por las comunidades que activaron la red. Solo se publican los

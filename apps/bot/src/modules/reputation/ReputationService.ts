@@ -10,6 +10,7 @@ import {
   computeReputationScore,
   summarizeRatings,
   type PublicReputationDTO,
+  type PublicReputationLogDTO,
   type PublicReputationEntryDTO,
   type PublicReputationVouchDTO,
   type RatingSummaryDTO,
@@ -1015,6 +1016,7 @@ export class ReputationService {
 
     const publicEntries: PublicReputationEntryDTO[] = entries.map((row) => ({
       id: row.id,
+      userId: row.userId,
       kind: row.kind as ReputationEntryKindValue,
       severity: row.severity as ReputationSeverityValue,
       summary: row.publicSummary?.trim() || row.reason,
@@ -1062,6 +1064,82 @@ export class ReputationService {
       ),
       entries: publicEntries,
       vouches: publicVouches,
+    };
+  }
+
+  async publicLog(
+    options: {
+      query?: string;
+      kind?: ReputationEntryKindValue;
+      guildId?: string;
+      limit?: number;
+      offset?: number;
+    } = {},
+  ): Promise<PublicReputationLogDTO> {
+    const networkIds = await this.networkGuildIds();
+    const scope =
+      options.guildId && networkIds.includes(options.guildId)
+        ? [options.guildId]
+        : networkIds;
+    const where = {
+      guildId: { in: scope },
+      status: "ACTIVE" as ReputationEntryStatusValue,
+      userId: options.query && SNOWFLAKE_RE.test(options.query.trim())
+        ? options.query.trim()
+        : undefined,
+      kind: options.kind ?? undefined,
+      ...(options.query && !SNOWFLAKE_RE.test(options.query.trim())
+        ? {
+            OR: [
+              { reason: { contains: options.query } },
+              { publicSummary: { contains: options.query } },
+            ],
+          }
+        : {}),
+    };
+    const limit = Math.min(Math.max(options.limit ?? 50, 1), 100);
+    const [rows, total] = await Promise.all([
+      prisma.reputationEntry.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        include: { evidence: { where: { url: { not: null } } } },
+        take: limit,
+        skip: Math.max(options.offset ?? 0, 0),
+      }),
+      prisma.reputationEntry.count({ where }),
+    ]);
+    const guildNameById = await this.resolveGuildNames(scope);
+    const publicEntries: PublicReputationEntryDTO[] = (
+      rows as unknown as RawEntry[]
+    ).map((row) => ({
+      id: row.id, userId: row.userId,
+      kind: row.kind as ReputationEntryKindValue,
+      severity: row.severity as ReputationSeverityValue,
+      summary: row.publicSummary?.trim() || row.reason,
+      tags: parseTags(row.tags),
+      evidence: row.evidence
+        .filter((item) => item.kind !== "TEXT" && Boolean(item.url))
+        .map((item) => ({
+          kind: item.kind as "LINK" | "IMAGE",
+          label: item.label,
+          url: item.url,
+        })),
+      createdAt: row.createdAt.toISOString(),
+      guildId: row.guildId,
+      guildName: guildNameById.get(row.guildId) ?? null,
+    }));
+    const countsByGuild = new Map<string, number>();
+    for (const row of rows) {
+      countsByGuild.set(row.guildId, (countsByGuild.get(row.guildId) ?? 0) + 1);
+    }
+    return {
+      total,
+      items: publicEntries,
+      communities: scope.map((id) => ({
+        id,
+        name: guildNameById.get(id) ?? null,
+        count: countsByGuild.get(id) ?? 0,
+      })),
     };
   }
 
@@ -1332,6 +1410,8 @@ export class ReputationService {
     this.timer.unref();
   }
 }
+
+const SNOWFLAKE_RE = /^\d{17,20}$/;
 
 function REPUTATION_TIER_COLOR(key: string): number {
   switch (key) {

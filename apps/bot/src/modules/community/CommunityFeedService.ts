@@ -9,6 +9,19 @@ const BUCKET_WINDOW_MS = 60_000;
 const BUCKET_MAX = 8;
 const DEDUPE_TTL_MS = 120_000;
 
+const GAME_LABELS: Record<string, string> = {
+  COINFLIP: "Cara o cruz",
+  DICE: "Dado",
+  HIGHERLOWER: "Mayor o menor",
+  CRASH: "Crash",
+  MINES: "Minas",
+  BLACKJACK: "Blackjack",
+  ROULETTE: "Ruleta",
+  FISHING: "Pesca",
+  TRIVIA: "Trivia",
+  DUNGEON: "Mazmorra",
+};
+
 export interface FeedPublishInput {
   content?: string;
   embeds: EmbedBuilder[];
@@ -235,9 +248,10 @@ export class CommunityFeedService {
     userId: string,
     data: { game: string; net: number; bet: number },
   ): Promise<boolean> {
+    const label = GAME_LABELS[data.game] ?? data.game;
     const embed = new EmbedBuilder()
       .setColor(SUCCESS_COLOR)
-      .setTitle(`Jugada grande en ${data.game}`)
+      .setTitle(`Jugada grande en ${label}`)
       .setDescription(
         `<@${userId}> apostó ${data.bet} y salió con **${data.net} monedas** de ganancia.`,
       );
