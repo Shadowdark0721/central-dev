@@ -122,6 +122,8 @@ interface RawVouch {
   fromUserId: string;
   toUserId: string;
   ticketId: string | null;
+  verified: boolean;
+  verifiedAt: Date | null;
   rating: number;
   comment: string | null;
   source: string;
@@ -316,6 +318,8 @@ export class ReputationService {
       fromUser: profiles?.get(row.fromUserId) ?? null,
       toUserId: row.toUserId,
       ticketId: row.ticketId,
+      verified: row.verified,
+      verifiedAt: row.verifiedAt ? row.verifiedAt.toISOString() : null,
       rating: row.rating,
       comment: row.comment,
       source: row.source as VouchDTO["source"],
@@ -737,6 +741,13 @@ export class ReputationService {
     }
     await this.ensureGuild(input.guildId);
     const rating = Math.min(Math.max(input.rating ?? 5, 1), 5);
+    const verified = await this.verifyVouchProof(
+      input.guildId,
+      input.ticketId,
+      input.fromUserId,
+      input.toUserId,
+    );
+    const verifiedAt = verified ? new Date() : null;
     const row = await prisma.vouch.upsert({
       where: {
         guildId_fromUserId_toUserId: {
@@ -750,11 +761,16 @@ export class ReputationService {
         fromUserId: input.fromUserId,
         toUserId: input.toUserId,
         ticketId: input.ticketId ?? null,
+        verified,
+        verifiedAt,
         rating,
         comment: input.comment?.trim() || null,
         source: input.source ?? "DISCORD",
       },
       update: {
+        ticketId: input.ticketId ?? null,
+        verified,
+        verifiedAt,
         rating,
         comment: input.comment?.trim() || null,
         revokedAt: null,
@@ -764,18 +780,45 @@ export class ReputationService {
     await this.audit(input.guildId, input.actorId, "VOUCH_SAVED", input.toUserId, {
       vouchId: row.id,
       rating,
+      verified,
     });
     const guildNames = await this.resolveGuildNames([input.guildId]);
     const profiles = await this.resolveProfiles(guild, [input.fromUserId]);
     return {
       ok: true,
-      message: "Vouch guardado.",
+      message: verified
+        ? "Vouch guardado y verificado con un ticket cerrado."
+        : "Vouch guardado sin prueba: no suma al puntaje hasta que adjuntes el ticket cerrado de la operacion.",
       vouch: this.toVouchDTO(
         row as unknown as RawVouch,
         guildNames.get(input.guildId) ?? null,
         profiles,
       ),
     };
+  }
+
+  async verifyVouchProof(
+    guildId: string,
+    ticketId: string | null | undefined,
+    fromUserId: string,
+    toUserId: string,
+  ): Promise<boolean> {
+    if (!ticketId) {
+      return false;
+    }
+    const ticket = await prisma.ticket.findFirst({
+      where: { id: ticketId, guildId },
+      select: { status: true, openerId: true, claimedById: true },
+    });
+    if (!ticket || ticket.status !== "CLOSED") {
+      return false;
+    }
+    const participants = [ticket.openerId, ticket.claimedById].filter(
+      (value): value is string => Boolean(value),
+    );
+    return (
+      participants.includes(fromUserId) && participants.includes(toUserId)
+    );
   }
 
   async revokeVouch(
@@ -887,7 +930,10 @@ export class ReputationService {
         severity: row.severity as ReputationSeverityValue,
         status: row.status as ReputationEntryStatusValue,
       })),
-      vouches: activeVouches.map((row) => ({ rating: row.rating })),
+      vouches: activeVouches.map((row) => ({
+        rating: row.rating,
+        verified: row.verified,
+      })),
       ticketReviews: summary.reviewRatings.map((rating) => ({ rating })),
     });
 
@@ -949,6 +995,8 @@ export class ReputationService {
         ),
       ),
       vouchSummary: summarizeRatings(activeVouches.map((row) => row.rating)),
+      verifiedVouches: activeVouches.filter((row) => row.verified).length,
+      unverifiedVouches: activeVouches.filter((row) => !row.verified).length,
       reviewSummary: summary.reviews,
       sanctions: {
         warnings: summary.warnings,
@@ -987,7 +1035,10 @@ export class ReputationService {
         severity: row.severity as ReputationSeverityValue,
         status: row.status as ReputationEntryStatusValue,
       })),
-      vouches: vouches.map((row) => ({ rating: row.rating })),
+      vouches: vouches.map((row) => ({
+        rating: row.rating,
+        verified: row.verified,
+      })),
       ticketReviews: summary.reviewRatings.map((rating) => ({ rating })),
     });
 
@@ -1035,6 +1086,7 @@ export class ReputationService {
 
     const publicVouches: PublicReputationVouchDTO[] = vouches.map((row) => ({
       id: row.id,
+      verified: row.verified,
       rating: row.rating,
       comment: row.comment,
       createdAt: row.createdAt.toISOString(),
@@ -1058,6 +1110,8 @@ export class ReputationService {
         pending: 0,
       },
       vouchSummary: summarizeRatings(vouches.map((row) => row.rating)),
+      verifiedVouches: vouches.filter((row) => row.verified).length,
+      unverifiedVouches: vouches.filter((row) => !row.verified).length,
       reviewSummary: summary.reviews,
       communities: [...communitiesMap.values()].sort(
         (a, b) => b.entries - a.entries,
@@ -1151,7 +1205,7 @@ export class ReputationService {
     const scope = network ? await this.scopeGuildIds(guildId) : [guildId];
     const grouped = await prisma.vouch.groupBy({
       by: ["toUserId"],
-      where: { guildId: { in: scope }, revokedAt: null },
+      where: { guildId: { in: scope }, revokedAt: null, verified: true },
       _count: { _all: true },
       _avg: { rating: true },
       orderBy: { _count: { toUserId: "desc" } },
@@ -1310,8 +1364,13 @@ export class ReputationService {
       return;
     }
     const vouches = await prisma.vouch.findMany({
-      where: { toUserId: openerId, guildId: { in: scope }, revokedAt: null },
-      select: { rating: true },
+      where: {
+        toUserId: openerId,
+        guildId: { in: scope },
+        revokedAt: null,
+        verified: true,
+      },
+      select: { rating: true, verified: true },
     });
     const score = computeReputationScore({
       entries: entries.map((row) => ({
@@ -1319,7 +1378,10 @@ export class ReputationService {
         severity: row.severity as ReputationSeverityValue,
         status: row.status as ReputationEntryStatusValue,
       })),
-      vouches: vouches.map((row) => ({ rating: row.rating })),
+      vouches: vouches.map((row) => ({
+        rating: row.rating,
+        verified: row.verified,
+      })),
     });
     const guildNames = await this.resolveGuildNames(entries.map((row) => row.guildId));
     const embed = new EmbedBuilder()

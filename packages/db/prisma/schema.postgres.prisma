@@ -1474,6 +1474,8 @@ model Vouch {
   fromUserId  String
   toUserId    String
   ticketId    String?
+  verified    Boolean   @default(false)
+  verifiedAt  DateTime?
   rating      Int       @default(5)
   comment     String?
   source      String    @default("DISCORD")

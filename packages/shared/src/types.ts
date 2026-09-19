@@ -783,6 +783,8 @@ export interface VouchDTO {
   fromUser?: WarnUserDTO | null;
   toUserId: string;
   ticketId: string | null;
+  verified: boolean;
+  verifiedAt: string | null;
   rating: number;
   comment: string | null;
   source: "DISCORD" | "DASHBOARD" | "TICKET";
@@ -828,6 +830,8 @@ export interface ReputationProfileDTO {
   entries: ReputationEntryDTO[];
   vouches: VouchDTO[];
   vouchSummary: RatingSummaryDTO;
+  verifiedVouches: number;
+  unverifiedVouches: number;
   reviewSummary: RatingSummaryDTO;
   sanctions: ReputationSanctionSummaryDTO;
   communities: Array<{ id: string; name: string | null; entries: number }>;
@@ -880,6 +884,7 @@ export interface PublicReputationEntryDTO {
 
 export interface PublicReputationVouchDTO {
   id: string;
+  verified: boolean;
   rating: number;
   comment: string | null;
   createdAt: string;
@@ -903,6 +908,8 @@ export interface PublicReputationDTO {
     pending: number;
   };
   vouchSummary: RatingSummaryDTO;
+  verifiedVouches: number;
+  unverifiedVouches: number;
   reviewSummary: RatingSummaryDTO;
   communities: Array<{ id: string; name: string | null; entries: number }>;
   entries: PublicReputationEntryDTO[];

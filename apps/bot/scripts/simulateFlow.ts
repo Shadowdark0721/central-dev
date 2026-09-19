@@ -3141,6 +3141,11 @@ async function secReputacion() {
     guildRef,
   );
   check("vouch creado", vouch.ok === true && vouch.vouch?.rating === 5);
+  check(
+    "vouch sin ticket queda sin verificar",
+    vouch.vouch?.verified === false,
+    JSON.stringify(vouch.vouch?.verified),
+  );
   const profileAfter = await reputationService.profileForGuild(
     GUILD_ID,
     repUser,
@@ -3152,9 +3157,115 @@ async function secReputacion() {
     JSON.stringify(profileAfter.vouchSummary),
   );
   check(
-    "vouch mejora el score",
-    profileAfter.score > profileBefore.score,
-    `${profileBefore.score} -> ${profileAfter.score}`,
+    "sin prueba el score no se mueve",
+    profileAfter.score === profileBefore.score &&
+      profileAfter.unverifiedVouches === 1 &&
+      profileAfter.verifiedVouches === 0,
+    `${profileBefore.score} -> ${profileAfter.score} verificados ${profileAfter.verifiedVouches}`,
+  );
+
+  const fakeTicketVouch = await reputationService.createVouch(
+    {
+      guildId: GUILD_ID,
+      fromUserId: ADMIN_ID,
+      toUserId: repUser,
+      actorId: ADMIN_ID,
+      rating: 5,
+      ticketId: "ticket-que-no-existe",
+    },
+    guildRef,
+  );
+  check(
+    "ticket inexistente no verifica el vouch",
+    fakeTicketVouch.vouch?.verified === false,
+    fakeTicketVouch.message,
+  );
+
+  const claimedTicket = await prisma.ticket.create({
+    data: {
+      guildId: GUILD_ID,
+      number: 9901,
+      channelId: nextId("ch"),
+      openerId: OPENER_ID,
+      claimedById: ADMIN_ID,
+      status: "CLAIMED",
+    },
+  });
+  const closedTicket = await prisma.ticket.create({
+    data: {
+      guildId: GUILD_ID,
+      number: 9902,
+      channelId: nextId("ch"),
+      openerId: OPENER_ID,
+      claimedById: ADMIN_ID,
+      status: "CLOSED",
+    },
+  });
+  const withOpenTicket = await reputationService.createVouch(
+    {
+      guildId: GUILD_ID,
+      fromUserId: OPENER_ID,
+      toUserId: ADMIN_ID,
+      actorId: OPENER_ID,
+      rating: 5,
+      ticketId: claimedTicket.id,
+    },
+    guildRef,
+  );
+  check(
+    "un ticket sin cerrar no verifica",
+    withOpenTicket.vouch?.verified === false,
+    withOpenTicket.message,
+  );
+  const adminBefore = await reputationService.profileForGuild(
+    GUILD_ID,
+    ADMIN_ID,
+    guildRef,
+  );
+  const withClosedTicket = await reputationService.createVouch(
+    {
+      guildId: GUILD_ID,
+      fromUserId: OPENER_ID,
+      toUserId: ADMIN_ID,
+      actorId: OPENER_ID,
+      rating: 5,
+      comment: "Cerro el ticket del pedido",
+      ticketId: closedTicket.id,
+    },
+    guildRef,
+  );
+  check(
+    "el ticket cerrado verifica el vouch",
+    withClosedTicket.vouch?.verified === true,
+    withClosedTicket.message,
+  );
+  const outsiderVouch = await reputationService.createVouch(
+    {
+      guildId: GUILD_ID,
+      fromUserId: repOther,
+      toUserId: repTemp,
+      actorId: repOther,
+      rating: 5,
+      ticketId: closedTicket.id,
+    },
+    guildRef,
+  );
+  check(
+    "un tercero no se cuelga del ticket ajeno",
+    outsiderVouch.vouch?.verified === false,
+    outsiderVouch.message,
+  );
+  const adminAfter = await reputationService.profileForGuild(
+    GUILD_ID,
+    ADMIN_ID,
+    guildRef,
+  );
+  check(
+    "el vouch verificado si mueve el score",
+    adminAfter.score > adminBefore.score &&
+      adminAfter.verifiedVouches === 1 &&
+      adminAfter.unverifiedVouches === 0,
+    `${adminBefore.score} -> ${adminAfter.score} verificados ${adminAfter.verifiedVouches}`,
   );
 
   const revokedVouch = await reputationService.revokeVouch(
@@ -3202,11 +3313,12 @@ async function secReputacion() {
   );
   const board = await reputationService.leaderboard(GUILD_ID, 10, true);
   check(
-    "ranking por vouches",
-    board.items.length >= 1 &&
-      board.items[0]!.userId === repUser &&
+    "el ranking solo cuenta vouches verificados",
+    board.items.length === 1 &&
+      board.items[0]!.userId === ADMIN_ID &&
+      board.items[0]!.vouchCount === 1 &&
       board.items[0]!.rank === 1,
-    JSON.stringify(board.items[0]),
+    JSON.stringify(board.items),
   );
 
   await prisma.guild.upsert({

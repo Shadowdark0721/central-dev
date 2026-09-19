@@ -218,6 +218,13 @@ export const reputationCommands = [
               .setDescription("Por que lo recomendas")
               .setRequired(false)
               .setMaxLength(1000),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("ticket")
+              .setDescription("ID del ticket cerrado que prueba la operacion")
+              .setRequired(false)
+              .setMaxLength(40),
           ),
       )
       .addSubcommand((sub) =>
@@ -276,6 +283,7 @@ export const reputationCommands = [
         const target = interaction.options.getUser("usuario", true);
         const rating = interaction.options.getInteger("estrellas", true);
         const comment = interaction.options.getString("comentario");
+        const ticketId = interaction.options.getString("ticket");
         await interaction.deferReply({ flags: "Ephemeral" });
         const result = await reputationService.createVouch(
           {
@@ -285,13 +293,14 @@ export const reputationCommands = [
             actorId: interaction.user.id,
             rating,
             comment,
+            ticketId,
             source: "DISCORD",
           },
           guild,
         );
         await interaction.editReply({
           content: result.ok
-            ? `Vouch registrado sobre <@${target.id}> con ${rating}/5.`
+            ? `Vouch de ${rating}/5 registrado sobre <@${target.id}>. ${result.message}`
             : result.message,
           allowedMentions: { parse: [] },
         });

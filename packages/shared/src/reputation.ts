@@ -128,6 +128,7 @@ export interface ReputationScoreEntry {
 
 export interface ReputationScoreVouch {
   rating: number;
+  verified: boolean;
 }
 
 export interface ReputationScoreTicketReview {
@@ -167,6 +168,9 @@ export function computeReputationScore(
 
   let vouchPoints = 0;
   for (const vouch of input.vouches) {
+    if (!vouch.verified) {
+      continue;
+    }
     vouchPoints += (vouch.rating - 2.5) * 2;
   }
   const vouchContribution = Math.max(

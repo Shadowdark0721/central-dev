@@ -196,7 +196,7 @@ export function PublicReputationPage() {
                   profile.vouchSummary.average !== null
                     ? ` · ${profile.vouchSummary.average} de 5`
                     : ""
-                }`}
+                } · ${profile.verifiedVouches} con prueba`}
               />
               <Row
                 label="Reseñas de tickets"
@@ -274,12 +274,17 @@ export function PublicReputationPage() {
 
         {profile.vouches.length > 0 && (
           <div className="card liquid-glass liquid-glass--before">
-            <div className="card-title">Vouches ({profile.vouches.length})</div>
+            <div className="card-title">
+              Vouches ({profile.vouches.length}) · solo los verificados mueven el puntaje
+            </div>
             <div className="app-stack" style={{ gap: 10 }}>
               {profile.vouches.map((vouch) => (
                 <div key={vouch.id} className="app-stack" style={{ gap: 4 }}>
                   <div className="app-row" style={{ gap: 8, flexWrap: "wrap" }}>
                     <span className="chip">{vouch.rating}/5</span>
+                    <span className="chip">
+                      {vouch.verified ? "verificado" : "sin prueba"}
+                    </span>
                     <DiscordUser userId={vouch.fromUserId} />
                     <span className="text-body" style={{ fontSize: 12 }}>
                       {vouch.guildName ?? vouch.guildId} ·{" "}

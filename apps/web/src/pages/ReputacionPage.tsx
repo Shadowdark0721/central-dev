@@ -116,6 +116,7 @@ export function ReputacionPage() {
     toUserId: "",
     rating: "5",
     comment: "",
+    ticketId: "",
   });
 
   const [board, setBoard] = useState<ReputationLeaderboardDTO | null>(null);
@@ -328,13 +329,21 @@ export function ReputacionPage() {
     }
     setBusy(true);
     try {
-      await api.post(`/api/guilds/${guildId}/reputation/vouches`, {
-        toUserId: newVouch.toUserId,
-        rating: Number(newVouch.rating),
-        comment: newVouch.comment.trim() || null,
-      });
-      setNewVouch({ toUserId: "", rating: "5", comment: "" });
-      toast.success("Vouch guardado");
+      const created = await api.post<VouchDTO>(
+        `/api/guilds/${guildId}/reputation/vouches`,
+        {
+          toUserId: newVouch.toUserId,
+          rating: Number(newVouch.rating),
+          comment: newVouch.comment.trim() || null,
+          ticketId: newVouch.ticketId.trim() || null,
+        },
+      );
+      setNewVouch({ toUserId: "", rating: "5", comment: "", ticketId: "" });
+      toast.success(
+        created.verified
+          ? "Vouch verificado con un ticket cerrado"
+          : "Vouch guardado sin prueba, no suma al puntaje",
+      );
       await loadVouches();
     } catch (err) {
       toast.error("No se pudo guardar el vouch", String((err as Error).message));
@@ -486,7 +495,7 @@ export function ReputacionPage() {
                     <div className="app-stack" style={{ gap: 6 }}>
                       <SummaryRow
                         label="Vouches"
-                        value={`${profile.vouchSummary.total} (prom ${profile.vouchSummary.average ?? "-"})`}
+                        value={`${profile.vouchSummary.total} (prom ${profile.vouchSummary.average ?? "-"}) · ${profile.verifiedVouches} con prueba`}
                       />
                       <SummaryRow
                         label="Reseñas de tickets"
@@ -778,6 +787,19 @@ export function ReputacionPage() {
                   maxLength={1000}
                 />
               </Field>
+              <Field
+                label="Ticket de prueba"
+                hint="Solo un ticket cerrado donde participe el usuario verifica el vouch y suma al puntaje."
+              >
+                <Input
+                  value={newVouch.ticketId}
+                  onChange={(event) =>
+                    setNewVouch((prev) => ({ ...prev, ticketId: event.target.value }))
+                  }
+                  placeholder="ID del ticket cerrado"
+                  maxLength={40}
+                />
+              </Field>
               <div className="app-row">
                 <Button variant="primary" onClick={() => void saveVouch()} loading={busy}>
                   Guardar vouch
@@ -850,7 +872,7 @@ export function ReputacionPage() {
                     />
                   </div>
                   <div className="app-row" style={{ gap: 12 }}>
-                    <span className="chip">{row.vouchCount} vouches</span>
+                    <span className="chip">{row.vouchCount} vouches verificados</span>
                     <span className="chip">{row.average ?? "-"} prom</span>
                     <span className="chip" style={{ color: tierColor(row.tier) }}>
                       {row.score}/100
@@ -1010,6 +1032,7 @@ function VouchRow({ vouch, actions }: { vouch: VouchDTO; actions?: ReactNode }) 
           <div className="app-stack" style={{ gap: 2, minWidth: 0 }}>
             <span className="chip" style={{ alignSelf: "flex-start" }}>
               {vouch.rating}/5{vouch.revokedAt ? " · revocado" : ""} · {vouch.source}
+              {vouch.verified ? " · verificado" : " · sin prueba"}
             </span>
             {vouch.comment && <span style={{ fontSize: 13 }}>{vouch.comment}</span>}
             <span className="text-body" style={{ fontSize: 11, opacity: 0.7 }}>
