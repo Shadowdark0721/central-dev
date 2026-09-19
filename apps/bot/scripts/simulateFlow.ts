@@ -2131,6 +2131,70 @@ async function secRetencion() {
   const claimAgain = await dailyQuestService.claim(GUILD_ID, OPENER_ID, messagesQuest!.id);
   check("mision doble rechazada", claimAgain.ok === false, claimAgain.message);
 
+  for (let index = 0; index < 3; index += 1) {
+    await prisma.gameRecord.create({
+      data: {
+        guildId: GUILD_ID,
+        userId: OPENER_ID,
+        game: "sim",
+        bet: 100,
+        payout: index < 2 ? 250 : 0,
+        net: index < 2 ? 150 : -100,
+      },
+    });
+  }
+  await prisma.economyTransaction.create({
+    data: {
+      guildId: GUILD_ID,
+      userId: OPENER_ID,
+      type: "DAILY",
+      amount: 100,
+      balanceAfter: 0,
+    },
+  });
+  for (let index = 0; index < 2; index += 1) {
+    await prisma.economyTransaction.create({
+      data: {
+        guildId: GUILD_ID,
+        userId: OPENER_ID,
+        type: "WORK",
+        amount: 50,
+        balanceAfter: 0,
+      },
+    });
+  }
+  const questsToday = await dailyQuestService.ensureToday(GUILD_ID);
+  const pendingQuests = questsToday.filter((row) => row.id !== messagesQuest!.id);
+  check(
+    "quedan 4 misiones por reclamar",
+    pendingQuests.length === 4,
+    `got ${pendingQuests.length}`,
+  );
+  let perfectDayClaim: Awaited<ReturnType<typeof dailyQuestService.claim>> | null = null;
+  for (const row of pendingQuests) {
+    const result = await dailyQuestService.claim(GUILD_ID, OPENER_ID, row.id);
+    if (result.rewardCoins && result.rewardCoins > row.rewardCoins) {
+      perfectDayClaim = result;
+    }
+  }
+  check(
+    "la ultima mision paga el bonus de dia perfecto",
+    perfectDayClaim?.message.includes("Dia perfecto") === true,
+    perfectDayClaim?.message,
+  );
+  const bonusRows = await prisma.economyTransaction.count({
+    where: { guildId: GUILD_ID, userId: OPENER_ID, type: "QUEST_REWARD", amount: 750 },
+  });
+  check("bonus dia perfecto en ledger", bonusRows === 1, `got ${bonusRows}`);
+  const bonusAgain = await dailyQuestService.claimPerfectDay(GUILD_ID, OPENER_ID);
+  check("el bonus no se paga dos veces", bonusAgain.ok === false, bonusAgain.message);
+  const bonusRowsAfter = await prisma.economyTransaction.count({
+    where: { guildId: GUILD_ID, userId: OPENER_ID, type: "QUEST_REWARD", amount: 750 },
+  });
+  check("el bonus queda en una sola fila", bonusRowsAfter === 1, `got ${bonusRowsAfter}`);
+  const bonusPending = await dailyQuestService.claimPerfectDay(GUILD_ID, ADMIN_ID);
+  check("sin las 5 misiones no hay bonus", bonusPending.ok === false, bonusPending.message);
+
   const unlocks = await achievementService.checkUnlocks(GUILD_ID, OPENER_ID);
   check("logros desbloqueados", unlocks.length >= 2, `got ${unlocks.length}`);
   const unlocksAgain = await achievementService.checkUnlocks(GUILD_ID, OPENER_ID);
