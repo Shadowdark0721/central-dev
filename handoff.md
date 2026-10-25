@@ -44,9 +44,15 @@ Reorganizar los foros del servidor de produccion de Central Dev: nombres claros,
 - Auditoria completa con `scope: "all"` (incluye archivados): `comisiones` 119 posts, `proyectos` 106. Las cifras de 24 y 73 de antes solo contaban activos.
 - Aprobado por el usuario "quita lo que no vaya ahi". Se enviaron 57 avisos en total: 9 del primer lote y 48 del barrido completo.
 - De `comisiones` a `proyectos`: 44 posts de reclutamiento de equipo (busco equipo, buscamos devs, busco builder/modelador/animador sin paga).
-- De `proyectos` a `comisiones`: 12 encargos pagados (paga en robux o USD, contratacion, Ball Blox, Lead Scripter, etc.).
+- De `proyectos` a `comisiones`: 6 encargos puntuales pagados que quedan activos (Editor, Se busca modelador con paga, Se busca animador y constructor, Busco desarrollador de interfaces, Se busca builder para un video, Busco animador de cinematicas).
 - De `proyectos` a `portafolio`: 1 (`1546665431149056060`, solo comparte su link de portafolio).
 - Se dejaron donde estan, por ambiguos: `Busco animador` (`1549088006307315773`), `Contratando Modulador 3D` (`1544337391769362505`), `BUSCO UN EQUIPO ACTIVO` (`1539742242376257637`), `Busco Juego Para Ganar Experiencia` (`1546023540631801999`), `modelador 3d nuevo` (`1543141998096294038`).
+
+### Criterio corregido por el usuario (2026-10-25)
+- **proyectos**: reclutar equipo para un proyecto completo, aunque haya pago. `Busco Tester PAGO` de BloxZzard va aqui, no en comisiones.
+- **comisiones**: encargo puntual a cambio de pago.
+- **portafolio**: mostrar trabajo propio con ejemplos o imagenes, aunque mencione precios. El post `vfx` de Clapz va aqui.
+- Avisos cancelados por aplicar mal el criterio: `1560128628333748314`, `1546973821209157723`, `1545567608592535603`, `1541009281443434496`, `1545992970677919904`, `1563680313421463683`. Cada uno tiene el mensaje editado explicando que fue error del staff.
 - Todos los avisos son de 30 minutos y se borran solos con el `sweep` del bot. No se dio ningun `Warn`.
 - marketplace, ayuda, tutoriales, recursos y promo-juegos no se tocan mas: solo quedan con la fase 1 (etiquetas, `require_tag` y post de normas).
 
