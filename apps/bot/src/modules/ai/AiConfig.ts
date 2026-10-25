@@ -1,16 +1,27 @@
-export type AiProvider = "gemini" | "opencode" | "mock";
+export type AiProvider = "gemini" | "opencode" | "cloudflare" | "mock";
 
-export type AiConfig = {
-  enabled: boolean;
+export type AiEndpoint = {
   provider: AiProvider;
   baseUrl: string;
   apiKey: string;
-  chatModel: string;
-  classifierModel: string;
+  model: string;
+};
+
+export type AiConfig = {
+  enabled: boolean;
+  chat: AiEndpoint;
+  classifier: AiEndpoint;
   timeoutMs: number;
   dailyCallLimit: number;
   userRatePerMinute: number;
   maxReplyChars: number;
+};
+
+const DEFAULT_MODELS: Record<AiProvider, string> = {
+  gemini: "gemini-3.5-flash-lite",
+  opencode: "jev-1.13-free",
+  cloudflare: "@cf/qwen/qwen3-30b-a3b-fp8",
+  mock: "mock",
 };
 
 function readNumber(value: string | undefined, fallback: number): number {
@@ -18,27 +29,57 @@ function readNumber(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function readProvider(value: string | undefined): AiProvider {
-  if (value === "opencode" || value === "mock") return value;
-  return "gemini";
+function readProvider(value: string | undefined, fallback: AiProvider): AiProvider {
+  const normalized = value?.trim().toLowerCase();
+  if (
+    normalized === "gemini" ||
+    normalized === "opencode" ||
+    normalized === "cloudflare" ||
+    normalized === "mock"
+  ) {
+    return normalized;
+  }
+  return fallback;
+}
+
+function readApiKey(provider: AiProvider): string {
+  if (provider === "gemini") return process.env.GEMINI_API_KEY?.trim() ?? "";
+  if (provider === "opencode") return process.env.OPENCODE_API_KEY?.trim() ?? "";
+  if (provider === "cloudflare") return process.env.CLOUDFLARE_AI_TOKEN?.trim() ?? "";
+  return "";
+}
+
+function readBaseUrl(provider: AiProvider): string {
+  if (provider === "gemini") return "https://generativelanguage.googleapis.com/v1beta";
+  if (provider === "opencode") return "https://opencode.ai/zen/v1";
+  if (provider === "cloudflare") {
+    const account = process.env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? "";
+    return account ? `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1` : "";
+  }
+  return "";
+}
+
+function readEndpoint(role: "CHAT" | "CLASSIFIER", fallback: AiProvider): AiEndpoint {
+  const provider = readProvider(process.env[`AI_PROVIDER_${role}`], fallback);
+  return {
+    provider,
+    baseUrl: process.env[`AI_BASE_URL_${role}`]?.trim() || readBaseUrl(provider),
+    apiKey: readApiKey(provider),
+    model: process.env[`AI_MODEL_${role}`]?.trim() || DEFAULT_MODELS[provider],
+  };
+}
+
+export function endpointReady(endpoint: AiEndpoint): boolean {
+  if (endpoint.provider === "mock") return true;
+  return endpoint.apiKey.length > 0 && endpoint.baseUrl.length > 0;
 }
 
 export function readAiConfig(): AiConfig {
-  const provider = readProvider(process.env.AI_PROVIDER?.trim().toLowerCase());
-  const geminiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
-  const opencodeKey = process.env.OPENCODE_API_KEY?.trim() ?? "";
-  const apiKey = provider === "opencode" ? opencodeKey : geminiKey;
-  const baseUrl =
-    process.env.AI_BASE_URL?.trim() ||
-    (provider === "opencode" ? "https://opencode.ai/zen/v1" : "https://generativelanguage.googleapis.com/v1beta");
-
+  const fallback = readProvider(process.env.AI_PROVIDER, "gemini");
   return {
-    enabled: process.env.AI_ENABLED?.trim() !== "false" && (provider === "mock" || apiKey.length > 0),
-    provider,
-    baseUrl,
-    apiKey,
-    chatModel: process.env.AI_MODEL_CHAT?.trim() || "gemini-3.5-flash-lite",
-    classifierModel: process.env.AI_MODEL_CLASSIFIER?.trim() || "gemini-3.5-flash-lite",
+    enabled: process.env.AI_ENABLED?.trim() !== "false",
+    chat: readEndpoint("CHAT", fallback),
+    classifier: readEndpoint("CLASSIFIER", fallback),
     timeoutMs: readNumber(process.env.AI_TIMEOUT_MS, 15000),
     dailyCallLimit: readNumber(process.env.AI_DAILY_CALL_LIMIT, 600),
     userRatePerMinute: readNumber(process.env.AI_USER_RATE_PER_MINUTE, 4),

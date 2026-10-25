@@ -1,8 +1,11 @@
 import { logger } from "../../logger.js";
-import type { AiConfig } from "./AiConfig.js";
+import type { AiConfig, AiEndpoint } from "./AiConfig.js";
+import { endpointReady } from "./AiConfig.js";
+
+export type AiRole = "chat" | "classifier";
 
 export type AiRequest = {
-  model?: string;
+  role: AiRole;
   system: string;
   user: string;
   json?: boolean;
@@ -20,49 +23,76 @@ type OpenAiResponse = {
 
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
 
+function stripJson(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("{")) return trimmed;
+  const fenced = trimmed.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+  if (fenced.startsWith("{")) return fenced;
+  const start = fenced.indexOf("{");
+  const end = fenced.lastIndexOf("}");
+  if (start >= 0 && end > start) return fenced.slice(start, end + 1);
+  return trimmed;
+}
+
 export class AiClient {
   constructor(private readonly config: AiConfig) {}
 
-  get enabled(): boolean {
-    return this.config.enabled;
+  isReady(role: AiRole): boolean {
+    if (!this.config.enabled) return false;
+    return endpointReady(this.config[role]);
   }
 
   get chatModel(): string {
-    return this.config.chatModel;
+    return this.config.chat.model;
   }
 
   get classifierModel(): string {
-    return this.config.classifierModel;
+    return this.config.classifier.model;
+  }
+
+  get chatProvider(): string {
+    return this.config.chat.provider;
+  }
+
+  get classifierProvider(): string {
+    return this.config.classifier.provider;
   }
 
   async generate(request: AiRequest): Promise<string> {
-    if (!this.config.enabled) {
-      throw new Error("La IA esta desactivada");
+    const endpoint = this.config[request.role];
+    if (!this.isReady(request.role)) {
+      throw new Error(`La IA de ${request.role} no esta configurada`);
     }
-    if (this.config.provider === "mock") {
+    if (endpoint.provider === "mock") {
       return request.json ? '{"action":"ninguna"}' : "Modo mock: no hay proveedor configurado.";
     }
-    const model = request.model ?? this.config.chatModel;
     let lastError: Error | null = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const text =
-          this.config.provider === "opencode"
-            ? await this.callOpenAi(model, request)
-            : await this.callGemini(model, request);
-        return text.trim();
+        const text = await this.call(endpoint, request);
+        return request.json ? stripJson(text) : text.trim();
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
-        const retryable = /^AI_(429|5\d\d)/.test(lastError.message);
-        if (!retryable || attempt === 1) break;
+        if (!this.isRetryable(lastError) || attempt === 1) break;
         await new Promise((resolve) => setTimeout(resolve, 900));
       }
     }
     throw lastError ?? new Error("Fallo la llamada a la IA");
   }
 
-  private async callGemini(model: string, request: AiRequest): Promise<string> {
-    const url = `${this.config.baseUrl}/models/${model}:generateContent?key=${this.config.apiKey}`;
+  private isRetryable(error: Error): boolean {
+    const match = /^AI_(\d{3})/.exec(error.message);
+    if (!match) return false;
+    return RETRYABLE.has(Number(match[1]));
+  }
+
+  private async call(endpoint: AiEndpoint, request: AiRequest): Promise<string> {
+    if (endpoint.provider === "gemini") return this.callGemini(endpoint, request);
+    return this.callOpenAi(endpoint, request);
+  }
+
+  private async callGemini(endpoint: AiEndpoint, request: AiRequest): Promise<string> {
+    const url = `${endpoint.baseUrl}/models/${endpoint.model}:generateContent?key=${endpoint.apiKey}`;
     const body: Record<string, unknown> = {
       systemInstruction: { parts: [{ text: request.system }] },
       contents: [{ role: "user", parts: [{ text: request.user }] }],
@@ -79,23 +109,21 @@ export class AiClient {
     return text;
   }
 
-  private async callOpenAi(model: string, request: AiRequest): Promise<string> {
-    const url = `${this.config.baseUrl}/chat/completions`;
+  private async callOpenAi(endpoint: AiEndpoint, request: AiRequest): Promise<string> {
+    const url = `${endpoint.baseUrl}/chat/completions`;
     const body: Record<string, unknown> = {
-      model,
+      model: endpoint.model,
       messages: [
         { role: "system", content: request.system },
         { role: "user", content: request.user },
       ],
       temperature: request.temperature ?? 0.4,
       max_tokens: request.maxTokens ?? 400,
-      ...(request.json ? { response_format: { type: "json_object" } } : {}),
     };
-    const response = await this.post(
-      url,
-      body,
-      { Authorization: `Bearer ${this.config.apiKey}` },
-    );
+    if (request.json && endpoint.provider !== "cloudflare") {
+      body.response_format = { type: "json_object" };
+    }
+    const response = await this.post(url, body, { Authorization: `Bearer ${endpoint.apiKey}` });
     const parsed = response.body as OpenAiResponse;
     const text = parsed.choices?.[0]?.message?.content ?? "";
     if (!text) throw new Error(`AI_${response.status}: respuesta vacia`);
@@ -121,7 +149,10 @@ export class AiClient {
     }
     const raw = await response.text();
     if (!response.ok) {
-      logger.warn({ status: response.status, body: raw.slice(0, 200) }, "Fallo la llamada a la IA");
+      logger.warn(
+        { status: response.status, body: raw.slice(0, 200), url: url.split("?")[0] },
+        "Fallo la llamada a la IA",
+      );
       throw new Error(`AI_${response.status}: ${raw.slice(0, 160)}`);
     }
     try {

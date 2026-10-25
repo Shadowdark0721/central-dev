@@ -53,11 +53,19 @@ export class AiAssistantService {
   private readonly guard = new AiGuard(this.config.dailyCallLimit, this.config.userRatePerMinute);
 
   get enabled(): boolean {
-    return this.client.enabled;
+    return this.client.isReady("chat");
+  }
+
+  get classifierEnabled(): boolean {
+    return this.client.isReady("classifier");
   }
 
   get model(): string {
-    return this.client.chatModel;
+    return `${this.client.chatProvider}/${this.client.chatModel}`;
+  }
+
+  get classifierModel(): string {
+    return `${this.client.classifierProvider}/${this.client.classifierModel}`;
   }
 
   stats(): { callsToday: number; actionsToday: number; users: number } {
@@ -86,6 +94,7 @@ export class AiAssistantService {
     try {
       this.guard.noteCall();
       const text = await this.client.generate({
+        role: "chat",
         system: CHAT_SYSTEM,
         user,
         maxTokens: 220,
@@ -99,7 +108,7 @@ export class AiAssistantService {
   }
 
   async interpretCommand(text: string, userId: string): Promise<{ kind: OwnerVerb; rest: string } | null> {
-    if (!this.enabled) return null;
+    if (!this.classifierEnabled) return null;
     if (!isOwnerUser(userId)) return null;
     if (!this.guard.canCall(userId)) return null;
     const clean = text.trim().slice(0, 400);
@@ -108,7 +117,7 @@ export class AiAssistantService {
     try {
       this.guard.noteCall();
       const raw = await this.client.generate({
-        model: this.client.classifierModel,
+        role: "classifier",
         system: COMMAND_SYSTEM,
         user: clean,
         json: true,
@@ -128,7 +137,7 @@ export class AiAssistantService {
   }
 
   async classifyPost(user: string): Promise<string | null> {
-    if (!this.enabled) return null;
+    if (!this.classifierEnabled) return null;
     if (!this.guard.canCall("classifier")) return null;
     const system = [
       "Clasificas posts de foro de una comunidad de desarrollo de Roblox en espanol.",
@@ -141,7 +150,7 @@ export class AiAssistantService {
     try {
       this.guard.noteCall();
       return await this.client.generate({
-        model: this.client.classifierModel,
+        role: "classifier",
         system,
         user: user.slice(0, 2500),
         json: true,

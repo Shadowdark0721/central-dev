@@ -51,7 +51,7 @@ export class ForumClassifierService {
   private readonly autoDelete = process.env.AI_FORUM_AUTODELETE?.trim() === "true";
 
   async onThreadCreate(thread: ThreadChannel): Promise<void> {
-    if (!aiAssistant.enabled) return;
+    if (!aiAssistant.classifierEnabled) return;
     const parentId = thread.parentId;
     if (!parentId) return;
     const rubric = FORUM_RUBRICS[parentId];
