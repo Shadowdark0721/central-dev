@@ -68,11 +68,13 @@ async function listThreads(forumId: string): Promise<Thread[]> {
 
 async function threadInfo(
   threadId: string,
+  ownerId: string | null,
 ): Promise<{ text: string; files: number; embeds: number; error: string | null }> {
   try {
-    const messages = (await api(`/channels/${threadId}/messages?limit=10`)) as {
+    const messages = (await api(`/channels/${threadId}/messages?limit=20`)) as {
       id: string;
       content?: string;
+      author?: { id?: string };
       attachments?: unknown[];
       embeds?: unknown[];
     }[];
@@ -81,6 +83,7 @@ async function threadInfo(
     let embeds = 0;
     const parts: string[] = [];
     for (const message of ordered) {
+      if (ownerId && message.author?.id && message.author.id !== ownerId) continue;
       files += message.attachments?.length ?? 0;
       embeds += message.embeds?.length ?? 0;
       const content = (message.content ?? "").trim();
@@ -145,7 +148,7 @@ async function main(): Promise<void> {
       let files = 0;
       let embeds = 0;
       let fetchError: string | null = null;
-      const info = await threadInfo(thread.id);
+      const info = await threadInfo(thread.id, thread.owner_id ?? null);
       text = info.text;
       files = info.files;
       embeds = info.embeds;
