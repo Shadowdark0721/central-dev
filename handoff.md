@@ -26,6 +26,13 @@ Asistente IA del servidor Central Dev: responde en el chat con memoria del canal
 - Busqueda: `central busca <texto>` responde con hasta 3 coincidencias de los ultimos 100 mensajes del canal (ignora bots, incluye link) sin gastar llamada de IA.
 - Todo sigue saliendo con `allowedMentions: { parse: [] }`; la moderacion sigue siendo solo del dueno.
 
+### Dependencias y advisories (2026-10-25)
+
+- Dependabot tenia 58 alertas abiertas (27 altas) en 9 paquetes: zod, fastify, fast-uri, undici, brace-expansion, @fastify/busboy, source-map-js, vite y @modelcontextprotocol/sdk.
+- Directas: `zod` 4.6.6 en api/shared/mcp-discord (la rama 3 no tiene parche), `vite` 7.3.7 en web, `@modelcontextprotocol/sdk` 1.32.0 en mcp-discord.
+- Overrides del root: `fastify` 5.12.7, `@fastify/busboy` 3.2.2, `brace-expansion` 5.0.12, `fast-uri` ramas 3 y 4, `source-map-js` 1.2.2, `undici` 6.29.1.
+- Resultado: `pnpm audit` sin vulnerabilidades y 0 alertas abiertas en Dependabot. `pnpm -r build` pasa en los 6 proyectos.
+
 ### Limites conocidos
 
 - La memoria es por proceso: se pierde en cada reinicio o redeploy.
@@ -61,7 +68,7 @@ Asistente IA del servidor Central Dev: responde en el chat con memoria del canal
 ## Siguiente paso
 
 1. Probar en Central Dev Tests (`BOT_PROFILE=test`) o en prod: frase con `central` en medio, respuesta a un mensaje del bot, imagen adjunta y `central busca <texto>`.
-2. Push del commit de esta fase a `main` (Render redeploya solo). Pendiente de confirmacion del usuario porque toca produccion.
+2. Push hecho: `4c93ad2` (asistente con contexto) y `4578e46` (advisories). Render quedo `live` con `4578e46` y `/api/health` responde 200; el dashboard sirve HTML y las rutas con sesion devuelven 401 sin cookie.
 3. Rotar `GEMINI_API_KEY` y `OPENCODE_API_KEY`: se pegaron en el chat en una sesion anterior.
 4. Decidir si `AI_FORUM_AUTODELETE` pasa a `true`.
 5. Pedir el RPD real del proyecto en `https://aistudio.google.com/rate-limit` para ajustar `AI_DAILY_CALL_LIMIT`.
