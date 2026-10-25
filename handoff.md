@@ -42,8 +42,12 @@ Reorganizar los foros del servidor de produccion de Central Dev: nombres claros,
 
 ### Pendiente de fase 2
 - Auditoria completa con `scope: "all"` (incluye archivados): `comisiones` 119 posts, `proyectos` 106. Las cifras de 24 y 73 de antes solo contaban activos.
-- Ya movidos 9: 6 de comisiones a proyectos (`1563764773407953027`, `1563724491174060052`, `1561853770684694680`, `1559769390164217996`, `1558003478083797112`, `1558916920315486288`) y 3 de proyectos a comisiones (`1563680313421463683`, `1556398859973042197`, `1560128628333748314`).
-- Quedan por decidir ~24 posts de reclutamiento dentro de `comisiones` y ~15 de tarea pagada dentro de `proyectos`. Casi todos son de agosto y septiembre.
+- Aprobado por el usuario "quita lo que no vaya ahi". Se enviaron 57 avisos en total: 9 del primer lote y 48 del barrido completo.
+- De `comisiones` a `proyectos`: 44 posts de reclutamiento de equipo (busco equipo, buscamos devs, busco builder/modelador/animador sin paga).
+- De `proyectos` a `comisiones`: 12 encargos pagados (paga en robux o USD, contratacion, Ball Blox, Lead Scripter, etc.).
+- De `proyectos` a `portafolio`: 1 (`1546665431149056060`, solo comparte su link de portafolio).
+- Se dejaron donde estan, por ambiguos: `Busco animador` (`1549088006307315773`), `Contratando Modulador 3D` (`1544337391769362505`), `BUSCO UN EQUIPO ACTIVO` (`1539742242376257637`), `Busco Juego Para Ganar Experiencia` (`1546023540631801999`), `modelador 3d nuevo` (`1543141998096294038`).
+- Todos los avisos son de 30 minutos y se borran solos con el `sweep` del bot. No se dio ningun `Warn`.
 - marketplace, ayuda, tutoriales, recursos y promo-juegos no se tocan mas: solo quedan con la fase 1 (etiquetas, `require_tag` y post de normas).
 
 ## Modelo de canales aprobado
