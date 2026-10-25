@@ -3,6 +3,7 @@ import type { ModerationService } from "./ModerationService.js";
 import type { ForcedMuteService } from "./ForcedMuteService.js";
 import type { GhostPingService } from "./GhostPingService.js";
 import type { MessageMonitorService } from "./MessageMonitorService.js";
+import { aiAssistant } from "../ai/AiAssistantService.js";
 import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
 import { isOwnerUser } from "../../util/admin.js";
 
@@ -178,8 +179,41 @@ export class OwnerChatModerationService {
       text = text.replace(new RegExp(`<@!?${botId}>`, "gi"), " ");
     }
     text = text.replace(OWNER_COMMAND_TRIGGER, " ").trim();
-    const match = this.matchVerb(text);
-    if (!match) return;
+    let match = this.matchVerb(text);
+    if (!match) {
+      const channel = message.channel;
+      if (!channel.isTextBased() || !("send" in channel)) return;
+      const owner = isOwnerUser(message.author.id);
+      if (owner) {
+        const interpreted = await aiAssistant.interpretCommand(text, message.author.id);
+        if (!interpreted) {
+          const reply = await aiAssistant.chat({
+            userId: message.author.id,
+            authorName: message.author.username,
+            channelName: channel.isThread() ? channel.name : "canal",
+            text,
+            isOwner: true,
+          });
+          if (reply) {
+            await channel.send({ content: reply, allowedMentions: { parse: [] } }).catch(() => undefined);
+          }
+          return;
+        }
+        match = interpreted;
+      } else {
+        const reply = await aiAssistant.chat({
+          userId: message.author.id,
+          authorName: message.author.username,
+          channelName: channel.isThread() ? channel.name : "canal",
+          text,
+          isOwner: false,
+        });
+        if (reply) {
+          await channel.send({ content: reply, allowedMentions: { parse: [] } }).catch(() => undefined);
+        }
+        return;
+      }
+    }
     if (!isOwnerUser(message.author.id)) {
       const channel = message.channel;
       if (!channel.isTextBased() || !("send" in channel)) return;
@@ -214,9 +248,14 @@ export class OwnerChatModerationService {
     kind: VerbKind,
     rest: string,
   ): Promise<void> {
-    const guild = message.guild;
-    if (!guild) return;
-    if (!rest) {
+      const guild = message.guild;
+      if (!guild) return;
+      if (!aiAssistant.canAct()) {
+        await this.replyResult(message, "Freno de mano: llegue al tope de acciones de moderacion de hoy.");
+        return;
+      }
+      aiAssistant.noteAction();
+      if (!rest) {
       await this.replyResult(message, "Decime a quien, capo. Etiqueta al usuario.");
       return;
     }

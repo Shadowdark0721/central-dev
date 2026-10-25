@@ -61,6 +61,7 @@ function closeConfirmRow() {
 }
 
 import { ownerChatModerationService } from "../services.js";
+import { forumClassifierService } from "../modules/ai/ForumClassifierService.js";
 import { sweepExpiredNumbers } from "../util/expiry.js";
 
 const processedMessages = new Map<string, number>();
@@ -549,6 +550,9 @@ export function registerEvents(client: Client): void {
     forcedForumService
       .onThreadCreate(thread)
       .catch((err) => logger.error(err, "Fallo el nombre forzado de foro/hilo por usuario"));
+    forumClassifierService
+      .onThreadCreate(thread)
+      .catch((err) => logger.error(err, "Fallo la clasificacion automatica del post"));
   });
 
   client.on(Events.MessageCreate, (message) => {

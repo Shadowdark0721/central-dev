@@ -246,6 +246,77 @@ export class ForumDeleteWarningService {
       };
   }
 
+  async startSystemWarning(
+    guild: Guild,
+    thread: ThreadChannel,
+    ownerId: string,
+    reason: string,
+    durationSeconds: number,
+  ): Promise<string | null> {
+    const clamped = Math.max(
+      MIN_DURATION_SECONDS,
+      Math.min(durationSeconds, MAX_DURATION_SECONDS),
+    );
+    const expiresAt = new Date(Date.now() + clamped * 1000);
+    const embed = this.buildActiveEmbed({
+      ownerId,
+      actorId: guild.client.user?.id ?? "sistema",
+      reason,
+      durationSeconds: clamped,
+      expiresAt,
+      threadName: thread.name,
+    });
+
+    const warningMessage = await thread
+      .send({
+        content: `<@${ownerId}>`,
+        embeds: [embed],
+        components: [],
+        allowedMentions: { users: [ownerId] },
+      })
+      .catch(() => null);
+    if (!warningMessage) return null;
+
+    const existing = await prisma.forumDeleteWarning.findUnique({
+      where: { guildId_threadId: { guildId: guild.id, threadId: thread.id } },
+    });
+    const data = {
+      ownerId,
+      actorId: guild.client.user?.id ?? "sistema",
+      reason,
+      parentChannelId: thread.parentId,
+      warningMessageId: warningMessage.id,
+      durationSeconds: clamped,
+      expiresAt,
+      status: "ACTIVE" as const,
+      cancelledById: null,
+    };
+    const warning = existing
+      ? await prisma.forumDeleteWarning.update({ where: { id: existing.id }, data })
+      : await prisma.forumDeleteWarning.create({
+          data: { guildId: guild.id, threadId: thread.id, ...data },
+        });
+
+    await warningMessage
+      .edit({ components: [buildCancelRow(warning.id)] })
+      .catch(() => undefined);
+
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: guild.id,
+          actorId: "system",
+          action: "FORUM_DELETE_WARNING_STARTED",
+          targetType: "CHANNEL",
+          targetId: thread.id,
+          details: { ownerId, durationSeconds: clamped, expiresAt: expiresAt.toISOString(), reason, warningId: warning.id, source: "ai" },
+        },
+      })
+      .catch(() => undefined);
+
+    return warning.id;
+  }
+
   async cancelByStaff(
     guildId: string,
     actor: GuildMember,

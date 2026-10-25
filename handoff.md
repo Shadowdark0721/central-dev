@@ -67,6 +67,18 @@ Reorganizar los foros del servidor de produccion de Central Dev: nombres claros,
 - `recursos`: libreria de assets, plugins y documentacion.
 - `promo-juegos`: promocion de juegos propios de Roblox.
 
+## Modulo de IA (2026-10-25)
+
+- `apps/bot/src/modules/ai/AiConfig.ts`: lee todo de entorno. `AI_PROVIDER=gemini|opencode|mock`, `AI_BASE_URL`, `AI_MODEL_CHAT`, `AI_MODEL_CLASSIFIER`, `AI_TIMEOUT_MS`, `AI_DAILY_CALL_LIMIT`, `AI_USER_RATE_PER_MINUTE`, `AI_MAX_REPLY_CHARS`, `AI_FORUM_AUTODELETE`.
+- `AiClient.ts`: REST puro, sin SDK. Gemini usa `:generateContent`; opencode usa `/chat/completions` (Zen, `https://opencode.ai/zen/v1`). Reintento una vez en 429/5xx.
+- `AiGuard.ts`: rate limit por usuario (4/min), tope diario de llamadas (600) y tope de 40 acciones de moderacion por dia.
+- `AiAssistantService.ts`: `chat()` responde a cualquiera; `interpretCommand()` solo funciona si `isOwnerUser`; `classifyPost()` para foros.
+- `ForumClassifierService.ts`: rubrica por foro en `FORUM_RUBRICS`. En `ThreadCreate` clasifica y, si esta `fuera` con confianza `alta`, avisa y programa borrado a 30 minutos. **Por defecto solo loguea**: hay que poner `AI_FORUM_AUTODELETE=true` para que actue.
+- Integracion: `OwnerChatModerationService.handleCommandish` usa la IA cuando el regex no matchea. El owner puede escribir "saca a X de una vez" y se traduce a `banea`. Cualquiera que mencione al bot recibe respuesta de Central. Las acciones siguen pasando por `executeOwnerCommand`, con sus validaciones de objetivo, self y owner.
+- `ForumDeleteWarningService.startSystemWarning()`: variante sin `GuildMember` para que la IA pueda avisar.
+- Modelo elegido: `gemini-3.5-flash-lite`, 0.7-1.4 s por llamada. `gemini-3.8-flash` da 503 y tarda hasta 83 s. Los modelos `-free` de OpenCode Zen dan 429 y los pagos 402 porque la cuenta no tiene saldo.
+- Keys en `.env`: `GEMINI_API_KEY` y `OPENCODE_API_KEY`. Ambas se pegaron en el chat, hay que rotarlas.
+
 ## Archivos en vuelo
 - Ninguno sin commitear al cerrar.
 
