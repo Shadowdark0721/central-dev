@@ -41,7 +41,9 @@ Reorganizar los foros del servidor de produccion de Central Dev: nombres claros,
 - Criterio del usuario: recursos se deja quieto. Lo importante son los 3 foros principales (portafolio, comisiones, proyectos).
 
 ### Pendiente de fase 2
-- comisiones 24 posts, proyectos 73.
+- Auditoria completa con `scope: "all"` (incluye archivados): `comisiones` 119 posts, `proyectos` 106. Las cifras de 24 y 73 de antes solo contaban activos.
+- Ya movidos 9: 6 de comisiones a proyectos (`1563764773407953027`, `1563724491174060052`, `1561853770684694680`, `1559769390164217996`, `1558003478083797112`, `1558916920315486288`) y 3 de proyectos a comisiones (`1563680313421463683`, `1556398859973042197`, `1560128628333748314`).
+- Quedan por decidir ~24 posts de reclutamiento dentro de `comisiones` y ~15 de tarea pagada dentro de `proyectos`. Casi todos son de agosto y septiembre.
 - marketplace, ayuda, tutoriales, recursos y promo-juegos no se tocan mas: solo quedan con la fase 1 (etiquetas, `require_tag` y post de normas).
 
 ## Modelo de canales aprobado

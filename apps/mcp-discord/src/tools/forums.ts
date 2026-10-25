@@ -117,22 +117,49 @@ export function registerForumTools(server: McpServer, runtime: Runtime): void {
       inputSchema: {
         forum_id: z.string().describe("ID del canal de foro"),
         limit: z.number().int().min(1).max(100).optional().describe("Cantidad maxima, por defecto 25"),
+        before: z.string().optional().describe("Timestamp ISO para paginar hilos archivados"),
+        scope: z
+          .enum(["search", "archived", "all"])
+          .optional()
+          .describe("search: posts activos. archived: posts archivados. all: ambos sin duplicados"),
       },
     },
-    ({ forum_id, limit }) =>
+    ({ forum_id, limit, before, scope }) =>
       run(async () => {
         const forum = await assertChannel(runtime, forum_id);
         if (forum.type !== FORUM_TYPE) {
           throw new Error(`El canal ${forum_id} no es un foro`);
         }
-        const result = (await runtime.rest.get(`/channels/${forum_id}/threads/search`, {
-          query: new URLSearchParams({
-            limit: String(limit ?? 25),
+        const mode = scope ?? "search";
+        const collected: unknown[] = [];
+        if (mode === "search" || mode === "all") {
+          const query = new URLSearchParams({
+            limit: String(Math.min(limit ?? 25, 25)),
             sort_by: "last_message_time",
             sort_order: "desc",
-          }),
-        })) as { threads?: unknown[] } | unknown[];
-        const threads = Array.isArray(result) ? result : (result.threads ?? []);
+          });
+          if (before) query.set("before", before);
+          const result = (await runtime.rest.get(`/channels/${forum_id}/threads/search`, {
+            query,
+          })) as { threads?: unknown[] } | unknown[];
+          collected.push(...(Array.isArray(result) ? result : (result.threads ?? [])));
+        }
+        if (mode === "archived" || mode === "all") {
+          const query = new URLSearchParams({ limit: String(limit ?? 25) });
+          if (before) query.set("before", before);
+          const result = (await runtime.rest.get(
+            `/channels/${forum_id}/threads/archived/public`,
+            { query },
+          )) as { threads?: unknown[] };
+          collected.push(...(result.threads ?? []));
+        }
+        const seen = new Set<string>();
+        const threads = collected.filter((entry) => {
+          const id = String((entry as { id?: string }).id ?? "");
+          if (!id || seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        });
         return json(threads);
       }),
   );
