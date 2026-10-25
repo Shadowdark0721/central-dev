@@ -17,8 +17,13 @@ const GUILD = process.env.AUDIT_GUILD_ID?.trim() || "1485419548571336737";
 const args = process.argv.slice(2);
 const forumArg = args.includes("--forum") ? args[args.indexOf("--forum") + 1] : "main";
 const budgetArg = args.includes("--budget") ? Number(args[args.indexOf("--budget") + 1]) : 400;
+const hoursArg = args.includes("--hours") ? Number(args[args.indexOf("--hours") + 1]) : 24;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function createdAt(id: string): number {
+  return Number((BigInt(id) >> 22n) + 1420070400000n);
+}
 
 type Thread = { id: string; name: string; parent_id: string; owner_id?: string; thread_metadata?: { archived?: boolean } };
 type Row = {
@@ -120,8 +125,10 @@ async function main(): Promise<void> {
       continue;
     }
     const rubric = FORUM_RUBRICS[forumId];
-    const threads = await listThreads(forumId);
-    console.log(`\n[${name}] ${threads.length} posts`);
+    const all = await listThreads(forumId);
+    const cutoff = Date.now() - hoursArg * 3600_000;
+    const threads = all.filter((thread) => createdAt(thread.id) >= cutoff);
+    console.log(`\n[${name}] ${threads.length} nuevos de las ultimas ${hoursArg}h (${all.length - threads.length} viejos salteados)`);
 
     for (const thread of threads) {
       if (calls >= budgetArg) {
