@@ -218,4 +218,95 @@ export function registerModerationTools(server: McpServer, runtime: Runtime): vo
         return json({ warn_id: warnId, warn_count: warnCount, muted, banned, dm });
       }),
   );
+
+  server.registerTool(
+    "forum_delete_warning",
+    {
+      description:
+        "Avisa en un post de foro que no corresponde, menciona el foro correcto y programa el borrado automatico. Responder no cancela el aviso.",
+      inputSchema: {
+        thread_id: z.string().describe("ID del post (hilo)"),
+        reason: z.string().min(1).max(512).describe("Motivo del aviso"),
+        minutes: z.number().int().min(1).max(10080).optional().describe("Minutos hasta el borrado, por defecto 30"),
+        correct_forum_id: z.string().optional().describe("ID del foro donde si corresponde el post"),
+      },
+    },
+    ({ thread_id, reason, minutes, correct_forum_id }) =>
+      run(async () => {
+        const thread = (await runtime.rest.get(Routes.channel(thread_id))) as {
+          id: string;
+          name: string;
+          parent_id?: string | null;
+          owner_id?: string;
+        };
+        const ownerId = thread.owner_id;
+        if (!ownerId) {
+          throw new Error("No pude resolver al dueno del post");
+        }
+        const total = minutes ?? 30;
+        const expiresAt = new Date(Date.now() + total * 60_000);
+        const destination = correct_forum_id ? `Va en <#${correct_forum_id}>.\n\n` : "";
+        const content =
+          `<@${ownerId}>, este post no corresponde a <#${thread.parent_id}>.\n\n` +
+          destination +
+          `Se elimina automaticamente <t:${Math.floor(expiresAt.getTime() / 1000)}:R>. ` +
+          "Responder aqui no cancela el aviso: si quieres conservar el contenido, publicalo en el foro correcto.\n\n" +
+          `Motivo: ${reason}`;
+        const message = (await runtime.rest.post(Routes.channelMessages(thread_id), {
+          body: { content, allowedMentions: { users: [ownerId] } },
+        })) as { id: string };
+
+        const data = {
+          guildId: runtime.guildId,
+          threadId: thread_id,
+          parentChannelId: thread.parent_id ?? null,
+          ownerId,
+          actorId: runtime.botUserId,
+          reason,
+          warningMessageId: message.id,
+          durationSeconds: total * 60,
+          expiresAt: expiresAt.toISOString(),
+          status: "ACTIVE",
+          cancelledById: null,
+        };
+        const existing = await supabase<{ id: string }[]>(
+          `ForumDeleteWarning?select=id&guildId=eq.${runtime.guildId}&threadId=eq.${thread_id}`,
+        );
+        if (existing.length > 0) {
+          await supabase(`ForumDeleteWarning?id=eq.${existing[0].id}`, {
+            method: "PATCH",
+            body: JSON.stringify(data),
+          });
+        } else {
+          await supabase("ForumDeleteWarning", {
+            method: "POST",
+            body: JSON.stringify([{ id: newId("mcpfw"), ...data }]),
+          });
+        }
+
+        await supabase("AuditLog", {
+          method: "POST",
+          body: JSON.stringify([
+            {
+              id: newId("mcpa"),
+              guildId: runtime.guildId,
+              actorId: runtime.botUserId,
+              action: "FORUM_DELETE_WARNING_STARTED",
+              targetType: "CHANNEL",
+              targetId: thread_id,
+              details: { ownerId, reason, minutes: total, source: "mcp" },
+              createdAt: new Date().toISOString(),
+            },
+          ]),
+        });
+
+        return json({
+          thread_id,
+          owner_id: ownerId,
+          expires_at: expiresAt.toISOString(),
+          minutes: total,
+          message_id: message.id,
+        });
+      }),
+  );
 }

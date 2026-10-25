@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Routes } from "discord.js";
 import { z } from "zod";
-import { assertChannel, type ChannelPayload, type ForumTag, type Runtime } from "../discord.js";
+import { assertChannel, type ChannelPayload, type ForumTag, type MessagePayload, type Runtime } from "../discord.js";
 import { json, run } from "./shared.js";
 
 const FORUM_TYPE = 15;
@@ -239,6 +239,31 @@ export function registerForumTools(server: McpServer, runtime: Runtime): void {
         return json({
           forum_id,
           require_tag: ((updated.flags ?? 0) & REQUIRE_TAG_FLAG) !== 0,
+        });
+      }),
+  );
+
+  server.registerTool(
+    "read_forum_post",
+    {
+      description: "Lee el mensaje inicial de un post de foro, con autor, texto y adjuntos.",
+      inputSchema: { thread_id: z.string().describe("ID del post (hilo)") },
+    },
+    ({ thread_id }) =>
+      run(async () => {
+        const message = (await runtime.rest.get(
+          Routes.channelMessage(thread_id, thread_id),
+        )) as MessagePayload & { embeds?: { title?: string; description?: string }[] };
+        return json({
+          author_id: message.author.id,
+          author: message.author.username,
+          bot: message.author.bot ?? false,
+          content: message.content,
+          embeds: (message.embeds ?? []).map((embed) => ({
+            title: embed.title ?? null,
+            description: embed.description ?? null,
+          })),
+          attachments: (message.attachments ?? []).map((file) => file.url),
         });
       }),
   );
