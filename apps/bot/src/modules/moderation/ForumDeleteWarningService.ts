@@ -81,22 +81,21 @@ export class ForumDeleteWarningService {
     return new EmbedBuilder()
       .setColor(EMBED_COLOR)
       .setTitle("Aviso de eliminacion de foro")
-      .setDescription(
-        `<@${input.ownerId}>, este foro no cumple las reglas.\n` +
-          `Debes responder en este hilo antes de <t:${unix}:R> o sera eliminado.`,
-      )
+        .setDescription(
+          `<@${input.ownerId}>, este post no corresponde a este foro.\n` +
+            `Se elimina <t:${unix}:R>. Responder aqui no cancela el aviso: ` +
+            "si quieres conservar el contenido, publicalo en el foro correcto.",
+        )
       .addFields(
         { name: "Foro", value: input.threadName.slice(0, 100) || "Sin nombre", inline: true },
         { name: "Plazo", value: formatDuration(input.durationSeconds), inline: true },
         { name: "Eliminacion", value: `<t:${unix}:F>\n<t:${unix}:R>`, inline: true },
         { name: "Motivo", value: reasonText.slice(0, 1000) },
         { name: "Iniciado por", value: `<@${input.actorId}>`, inline: true },
-        {
-          name: "Como cancelar",
-          value:
-            "Si el dueno envia cualquier mensaje en este hilo, el temporizador se cancela. " +
-            "Staff con acceso al dashboard tambien puede cancelarlo.",
-        },
+               {
+            name: "Como cancelar",
+            value: "Solo el staff con acceso al dashboard puede cancelar este aviso.",
+          },
       )
       .setTimestamp(input.expiresAt);
   }
@@ -241,10 +240,10 @@ export class ForumDeleteWarningService {
       })
       .catch(() => undefined);
 
-    return {
-      ok: true,
-      message: `Aviso iniciado. <@${ownerId}> tiene ${formatDuration(clamped)} para responder o el foro se elimina.`,
-    };
+      return {
+        ok: true,
+        message: `Aviso iniciado. <@${ownerId}> tiene ${formatDuration(clamped)} para mover el post al foro correcto o se elimina.`,
+      };
   }
 
   async cancelByStaff(
@@ -292,17 +291,20 @@ export class ForumDeleteWarningService {
     if (!warning) return;
     if (warning.warningMessageId && message.id === warning.warningMessageId) return;
 
-    await this.finalizeCancel(
-      warning.id,
-      message.author.id,
-      "RESPONDED",
-      "El dueno del foro respondio y cancelo el temporizador.",
-    );
-
-    await message.channel
-      .send({
-        content: `<@${message.author.id}> Respuesta detectada. El aviso de eliminacion fue cancelado.`,
-        allowedMentions: { users: [message.author.id] },
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: warning.guildId,
+          actorId: message.author.id,
+          action: "FORUM_DELETE_WARNING_OWNER_REPLIED",
+          targetType: "CHANNEL",
+          targetId: warning.threadId,
+          details: {
+            warningId: warning.id,
+            expiresAt: warning.expiresAt.toISOString(),
+            note: "Responder no cancela el aviso",
+          },
+        },
       })
       .catch(() => undefined);
   }
@@ -445,8 +447,8 @@ export class ForumDeleteWarningService {
       warning.threadId,
       warning.warningMessageId,
       this.buildClosedEmbed({
-        title: "Foro eliminado",
-        description: "El dueno no respondio a tiempo. El foro sera eliminado.",
+          title: "Foro eliminado",
+          description: "El post no corresponde a este foro. Se elimino al vencer el aviso.",
         color: EMBED_COLOR_DELETED,
         actorLabel: "sistema",
       }),

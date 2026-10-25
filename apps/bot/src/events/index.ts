@@ -558,9 +558,9 @@ export function registerEvents(client: Client): void {
     ownerChatModerationService
       .onMessage(message, client)
       .catch((err) => logger.error(err, "Fallo la moderacion por chat del dueno"));
-    forumDeleteWarningService
-      .onOwnerMessage(message)
-      .catch((err) => logger.error(err, "Fallo la cancelacion de aviso de foro por mensaje"));
+      forumDeleteWarningService
+        .onOwnerMessage(message)
+        .catch((err) => logger.error(err, "Fallo el registro de respuesta del dueno en aviso de foro"));
     deletedMessagesService.onMessageCreate(message);
     boostService
       .onMessage(message)

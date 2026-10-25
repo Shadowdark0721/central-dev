@@ -134,8 +134,40 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.delete(
-    "/guilds/:guildId/warnings/:warnId",
+    app.post(
+      "/guilds/:guildId/warnings",
+      { preHandler: [requireGuildAdmin] },
+      async (request, reply) => {
+        const { guildId } = request.params as { guildId: string };
+        const body = request.body as { userId?: string; reason?: string };
+        if (!body?.userId || !/^\d{17,20}$/.test(body.userId)) {
+          return reply.code(400).send({ error: "Usuario invalido" });
+        }
+        const actorId = request.session?.sub;
+        if (!actorId) {
+          return reply.code(401).send({ error: "No autenticado" });
+        }
+        const { guild } = await getBotGuild(guildId);
+        const actor = await guild.members.fetch(actorId).catch(() => null);
+        if (!actor) {
+          return reply.code(403).send({ error: "No estas en el servidor" });
+        }
+        const { moderationService } = await import("@central-dev/bot/services");
+        const result = await moderationService.warn(
+          guild,
+          actor,
+          body.userId,
+          body.reason?.trim() || "Sin razon",
+        );
+        if (!result.ok) {
+          return reply.code(400).send({ error: result.message });
+        }
+        return result;
+      },
+    );
+
+    app.delete(
+      "/guilds/:guildId/warnings/:warnId",
     { preHandler: [requireGuildAdmin] },
     async (request, reply) => {
       const { guildId, warnId } = request.params as {

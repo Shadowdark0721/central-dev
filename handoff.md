@@ -1,48 +1,74 @@
 # Handoff
 
 ## Objetivo
-Cerrar la fase de economia (bonus de dia perfecto) y endurecer el sistema de reputacion/blacklist: que un vouch inventado no pueda mover el puntaje. Antes: pagina publica `/r` del scamlog, premio semanal de actividad, despedida y anti-spam de avisos.
+Reorganizar los foros del servidor de produccion de Central Dev: nombres claros, etiquetas obligatorias y un post fijado de normas en cada foro. El servidor real es `Central Dev` (`1485419548571336737`).
 
 ## Estado actual
 ### Funciona
-- Bonus de dia perfecto (economia): `DailyQuestService.claimPerfectDay(guildId, userId)` es publico e idempotente (revisa el ledger del dia antes de pagar), paga 750 monedas con `QUEST_REWARD` y publica en el feed. `claim()` lo llama al cerrar la quinta mision y devuelve el bonus en el mensaje. Commiteado y pusheado en `437c53a`.
-- Vouch verificado (reputacion): `Vouch` suma `verified`/`verifiedAt`; `createVouch` valida con `verifyVouchProof` (ticket del mismo guild, status CLOSED, y AMBOS usuarios entre `openerId`/`claimedById`). Solo los vouches verificados suman al score, al aviso de ticket y al ranking; los demas se guardan, se muestran con "sin prueba" y no mueven nada.
-- `/reputacion vouch` acepta `ticket`; el dashboard tiene campo "Ticket de prueba" y muestra verificado/sin prueba en cada fila y en la ficha y en la pagina publica.
-- Schema aplicado en prod (Supabase): `Vouch.verified` boolean default false y `Vouch.verifiedAt` timestamp, verificado por information_schema.
-- Typecheck/build limpio en shared, db, bot, api y web. Sim completo 294 PASS / 0 FAIL, con 8 checks nuevos de verificacion de vouches.
+- `apps/mcp-discord/` es una app del monorepo pnpm con 28 tools MCP sobre Discord.
+- Perfiles: `--profile test` usa `TEST_DISCORD_TOKEN`, `--profile prod` usa `DISCORD_TOKEN`. El flag `--guild <id>` sobrescribe el guild del `.env`.
+- Transporte REST por defecto, sin gateway. El bot y el MCP pueden correr a la vez con el mismo token. `--gateway` existe pero no se ha probado.
+- Registrado en CodeBuddy como `discord-prod` (guild real), `discord-tests-guild` y `discord-test`. En Claude como `discord-prod` y `discord-test`, ambos Connected.
+- Tools de foro anadidas: `create_forum_post`, `list_forum_posts`, `set_forum_tags`, `require_forum_tags`, `rename_channel`.
 
-### No funciona
-- Nada conocido en codigo.
+### Foros reorganizados (fase 1)
+| Foro | Nombre nuevo | Etiquetas | require_tag | Post fijado |
+|---|---|---|---|---|
+| `1534738048888082492` | `╭・💼portafolio` | 9 | si | `1563981144087728128` |
+| `1534738055389380748` | `├・🤝comisiones` | 15 | si | `1563982397731512390` |
+| `1534738061643223281` | `├・👥proyectos` | 15 | si | `1563982397803069561` |
+
+- Etiquetas comunes: `Gratis`, `Pago`, `USD`, `Robux`, `Porcentaje`, `Corto`, `Medio`, `Largo`, `Scripter`, `Modelador`, `UI`, `Builder`, `Animador`, `VFX`, `Normas` (solo staff).
+- Portafolio usa `Comisionando` / `No comisionando` en vez de `Gratis` / `Pago`.
+- Emojis del servidor en etiquetas: `Pago` usa `DINERO`, `USD` usa `paypal`, `Robux` usa `robux`, `Gratis` usa `Gifting_Legend`, `Normas` usa `announcement`, `Comisionando` usa `wot_si`, `No comisionando` usa `wot_no`.
+- `set_forum_tags` acepta `string` o `{name, emoji}`; el emoji se resuelve por nombre contra los emojis del guild y cae a `emoji_name` si no existe.
+
+### Pendiente de fase 1
+- `marketplace` (`1534738068106510427`): conservar sus 4 etiquetas actuales y sumar `Gratis`, `Pago`, `USD`, `Robux`, `Assets`, `Plugins`, `Normas`.
+- `ayuda` (`1534738029850132621`), `tutoriales` (`1541694008898883584`), `recursos` (`1534738074226000023`), `promo-juegos` (`1535045787074035833`): etiquetas y post fijado.
+
+### Fase 2 en curso: moderacion de portafolio
+- Portafolio tiene 95 posts. Clasificados por titulo y cuerpo: 15 mal ubicados, 77 se quedan (vitrina u oferta propia).
+- Los 15 recibieron aviso publico con mencion, un `Warn` y una fila en `ForumDeleteWarning` con `expiresAt` a 30 minutos. El `sweep` del bot (cada 15 s) los borra solo.
+- Reparto: 10 a `proyectos`, 2 a `comisiones`, 3 a `marketplace`.
+- Metodo usado: mensaje por REST con el MCP, e insercion directa en Supabase REST (`ForumDeleteWarning` y `Warn`) porque el MCP no puede ejecutar el slash command `/foro-aviso`.
+- Informe completo de los 95 posts en `logs/portafolio-audit.json`.
 
 ### Sin probar
-- Nada de esta fase se probo en Discord ni en el dashboard real: el sim es lo unico que lo vio.
-- Que el ranking quede vacio en prod mientras nadie tenga un ticket cerrado con otro usuario (es el comportamiento esperado, pero es un cambio visible).
+- `edit_message`, `delete_message`, `create_channel`, `edit_channel`, `delete_channel`, `create_role`, `edit_role`, `delete_role`, `assign_role`, `remove_role`, `timeout_member`, `kick_member`, `ban_member`.
+- `--gateway`.
+
+## Modelo de canales aprobado
+- `portafolio`: vitrina pasiva. Muestras trabajo terminado. Sin precio ni contratame. Te contactan por DM. Etiqueta `Comisionando` si aceptas encargos.
+- `comisiones`: pagas para que alguien haga una tarea puntual.
+- `proyectos`: buscas equipo para un proyecto completo o largo plazo.
+- `marketplace`: vendes un producto o asset ya hecho.
+- Eje de decision: mostrar / pagar por tarea / buscar equipo / vender producto.
 
 ## Archivos en vuelo
-- Ningun cambio sin commitear al cerrar (se commitea y pushea al cerrar la fase).
+- Ninguno sin commitear al cerrar.
 
 ## Cambios de sesion
-- `apps/bot/src/modules/retention/DailyQuestService.ts` — `claimPerfectDay` nuevo e idempotente, `dayBounds()` extraido, `claim()` delega.
-- `apps/bot/scripts/simulateFlow.ts` — seccion `retencion`: progreso real (gameRecord + economyTransaction DAILY/WORK) y reclamo de las 4 misiones restantes por el camino real, bonus en ledger, no doble pago, caso sin misiones. Seccion `reputacion`: vouches sin ticket, ticket inexistente, ticket sin cerrar, tercero colgado, ticket cerrado y ranking solo con verificados.
-- `packages/db/prisma/schema.prisma` y `schema.postgres.prisma` — `Vouch.verified`/`verifiedAt`.
-- `packages/db/prisma/migrations/20260918000000_vouch_verification/` y `migrations-postgres/20260918000000_vouch_verification/` — migraciones nuevas.
-- `packages/shared/src/reputation.ts` — `ReputationScoreVouch` exige `verified`; `computeReputationScore` ignora los no verificados.
-- `packages/shared/src/types.ts` — `VouchDTO.verified/verifiedAt`, `PublicReputationVouchDTO.verified`, `verifiedVouches`/`unverifiedVouches` en el perfil y en el publico.
-- `apps/bot/src/modules/reputation/ReputationService.ts` — `verifyVouchProof`, `createVouch` con verificacion, DTOs, perfil, publico, aviso de ticket y ranking filtrado a verificados.
-- `apps/bot/src/commands/reputation.ts` — opcion `ticket` en el subcomando `vouch`.
-- `apps/web/src/pages/ReputacionPage.tsx` y `PublicReputationPage.tsx` — campo de ticket, badges verificado/sin prueba y conteo de vouches con prueba.
-- `scripts/apply-vouch-verification-prod.mjs` — script idempotente que agrega las columnas en prod (ya corrido).
-- `memory.md` — seccion de reputacion actualizada.
+- `apps/mcp-discord/` completo: `env.ts`, `discord.ts`, `server.ts`, `index.ts` y `src/tools/{shared,read,messages,channels,roles,moderation,forums}.ts`.
+- `package.json` raiz: scripts `mcp:build` y `mcp:start`.
+- `C:/Users/Usuario/.codebuddy/.mcp.json`: `discord-test`, `discord-prod` y `discord-tests-guild`.
+- `C:/Users/Usuario/.claude.json`: `discord-test` y `discord-prod` via `claude mcp add`.
+- Foros de Discord: renombres, etiquetas, flag `REQUIRE_TAG` y posts fijados descritos arriba.
 
 ## Intentos fallidos
-- Primer intento de check del bonus: el sim insertaba filas de `GuildDailyQuestCompletion` directo y esperaba el pago, pero nadie disparaba el camino de codigo. Enfoque: escritura directa en DB | Resultado: `null` | Por que fallo: el bonus vivia solo dentro de `claim()` y el sim no reclamaba. Ahora hay un metodo publico idempotente y el sim reclama de verdad.
-- `pnpm sim` fallo con `P2022 The column main.Vouch.verified does not exist` porque la sim DB ya existia sin la columna. Se resolvio con `node scripts/sim-reset.mjs` (la sim la recrea con `db push`).
+- `typescript@5.5.0` y `@types/node@24.0.0` no existen como version exacta. Se usaron rangos `^`.
+- La validacion de jerarquia bloqueaba toda moderacion porque los 53 roles del guild de pruebas comparten `position=1`. Se anadio deteccion de posiciones planas.
+- `get_guild_info` devolvia `member_count: null`; el campo correcto con `with_counts=true` es `approximate_member_count`.
+- `flags: 2` en el body de creacion de post de foro se ignora. Hay que hacer `PATCH` despues de crear.
+- `require_forum_tags` fallaba con "no tags available that can be set by non-moderators" si se llamaba justo despues de crear las etiquetas. Se anadio reintento de 3 intentos con 500 ms.
+- El primer post de portafolio se creo con los saltos de linea colapsados por el escapado del shell. Se corrigio editando el mensaje y construyendo el JSON con `JSON.stringify` desde Node.
+- El primer intento de emojis en etiquetas fallo con `invalid_union` porque `emoji` era obligatorio en el objeto. Se marco opcional.
 
 ## Notas de verificacion
-- `pnpm sim` necesita `DOTENV_CONFIG_PATH=C:\Central Dev\.env`.
-- Antes de correr el sim tras cambiar schema: `node scripts/sim-reset.mjs`.
-- No correr el sim completo y filtros en paralelo (locks de SQLite).
-- El grafo de codebase-memory no indexaba este repo; se reindexo como `Central-Dev`. `apps/bot/scripts/` NO entra al grafo, asi que el sim solo se puede leer a disco.
+- Tras cambiar codigo del MCP hay que correr `pnpm mcp:build`.
+- Para pruebas manuales, generar el JSONL con `node -e` y `JSON.stringify`, nunca con `printf` y escapes a mano.
+- Los logs del MCP van a stderr; stdout es el canal JSON-RPC.
+- El `.env` sigue apuntando `DISCORD_GUILD_ID` al guild de pruebas. No se toco porque el bot lo usa para desplegar comandos.
 
 ## Siguiente paso
-Verificar en el dashboard real (y en Discord) que un vouch con un ticket cerrado queda verificado y que uno sin ticket no mueve el puntaje.
+Terminar la fase 1 en los 5 foros restantes, empezando por `marketplace` (conservar sus etiquetas actuales con `merge`).

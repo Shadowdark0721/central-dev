@@ -19,7 +19,9 @@
     "dev:test": "node scripts/dev-test.mjs",
     "db:push": "pnpm --filter @central-dev/db db:push",
     "sim": "pnpm --filter @central-dev/bot sim",
-    "sim:reset": "node scripts/sim-reset.mjs"
+    "sim:reset": "node scripts/sim-reset.mjs",
+    "mcp:build": "pnpm --filter @central-dev/mcp-discord build",
+    "mcp:start": "pnpm --filter @central-dev/mcp-discord start"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
