@@ -87,7 +87,20 @@ export function identityPrompt(identity: Identity): string {
 
 const OWNER_MENTION = new RegExp(`<@!?${SERVER_OWNER_ID}>`, "g");
 const OWNER_NAME = new RegExp(`\\b${SERVER_OWNER_NAME}\\b`, "gi");
+const INTERNAL_TERM =
+  /\b(mcp|codebuff|cursor|prisma|supabase|postgres|api key|apikey|\.env|webhook|token de discord|render\b|node\.?js|typescript|repositorio|deploy|deployment|log del bot|logs del bot)\b/i;
+const INTERNAL_ANSWER = "Eso es interno del bot y no lo comparto. Si necesitas algo del servidor, decime que queres hacer.";
+
+function dropInternalSentences(text: string): string {
+  const parts = text.split(/(?<=[.!?])\s+/);
+  const kept = parts.filter((sentence) => !INTERNAL_TERM.test(sentence));
+  if (kept.length === parts.length) return text;
+  if (kept.length === 0) return INTERNAL_ANSWER;
+  return kept.join(" ");
+}
 
 export function sanitizeOutgoing(text: string): string {
-  return text.replace(OWNER_MENTION, "el dueño").replace(OWNER_NAME, "el dueño").trim();
+  return dropInternalSentences(
+    text.replace(OWNER_MENTION, "el dueño").replace(OWNER_NAME, "el dueño"),
+  ).trim();
 }

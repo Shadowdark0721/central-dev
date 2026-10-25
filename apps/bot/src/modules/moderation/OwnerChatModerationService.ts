@@ -376,24 +376,29 @@ export class OwnerChatModerationService {
     const history = await readChannelHistory(channel as unknown as HistoryChannel, {
       limit: today ? 400 : 200,
       sinceMs,
+      skipBots: true,
     });
-    if (history.count === 0) {
+    const people = history.text ? history.text.split("\n").length : 0;
+    if (people === 0) {
       await this.replyRaw(
         message,
         today
-          ? "No hay mensajes de hoy en este canal para resumir."
-          : "No hay mensajes suficientes en este canal para resumir.",
+          ? "Hoy no hablo nadie en este canal: no hay nada que resumir."
+          : "No hay mensajes de personas en este canal para resumir.",
       );
       return;
     }
+    const label = channel.isThread() ? "hilo" : "canal";
     const reply = await aiAssistant.summarize(
       history.text,
-      scope || `resumen del canal ${channel.isThread() ? "hilo" : "canal"}`,
-      message.author.id,
+      scope || `resumen del ${label}`,
     );
+    const header = today
+      ? `Resumen de hoy de este ${label} (${people} mensajes de personas).`
+      : `Resumen de los ultimos ${people} mensajes de personas de este ${label}.`;
     await this.replyRaw(
       message,
-      reply ?? `No pude resumir (${history.count} mensajes leidos). Probá de nuevo en un minuto.`,
+      reply ? `${header}\n\n${reply}` : "Se me trabo el resumen ahora. Proba de nuevo en unos segundos.",
     );
   }
 
@@ -405,17 +410,17 @@ export class OwnerChatModerationService {
     }
     const history = await readChannelHistory(channel as unknown as HistoryChannel, {
       limit: 300,
+      skipBots: true,
     });
-    if (history.count === 0) {
-      await this.replyRaw(message, "No hay suficiente conversacion aca para opinar.");
+    if (!history.text) {
+      await this.replyRaw(message, "Aca no hablo nadie todavia: no hay discusion para analizar.");
       return;
     }
     const reply = await aiAssistant.opinion(
       history.text,
       rest.trim() || "quien tiene razon en esta discusion",
-      message.author.id,
     );
-    await this.replyRaw(message, reply ?? "No pude analizarlo ahora. Probá en un minuto.");
+    await this.replyRaw(message, reply ?? "No pude analizarlo ahora. Proba en unos segundos.");
   }
 
   private async handleSearch(

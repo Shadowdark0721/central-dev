@@ -64,9 +64,10 @@ function clock(date: Date): string {
   });
 }
 
-export function formatHistory(messages: Message[]): string {
+export function formatHistory(messages: Message[], skipBots = false): string {
   const lines: string[] = [];
   for (const message of messages) {
+    if (skipBots && message.author?.bot) continue;
     const content = (message.content ?? "").trim().replace(/\s+/g, " ");
     const markers: string[] = [];
     if (message.attachments.size > 0) markers.push(`[${message.attachments.size} adjunto]`);
@@ -81,7 +82,7 @@ export function formatHistory(messages: Message[]): string {
 
 export async function readChannelHistory(
   channel: HistoryChannel,
-  options: { limit?: number; sinceMs?: number; maxChars?: number } = {},
+  options: { limit?: number; sinceMs?: number; maxChars?: number; skipBots?: boolean } = {},
 ): Promise<HistoryResult> {
   const limit = options.limit ?? 150;
   const sinceMs = options.sinceMs ?? null;
@@ -111,7 +112,7 @@ export async function readChannelHistory(
   }
 
   const ascending = collected.sort((a, b) => a.createdTimestamp - b.createdTimestamp);
-  let text = formatHistory(ascending);
+  let text = formatHistory(ascending, options.skipBots === true);
   if (text.length > maxChars) {
     const lines = text.split("\n");
     while (lines.length > 0 && lines.join("\n").length > maxChars) lines.shift();
