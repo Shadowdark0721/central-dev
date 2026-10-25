@@ -48,6 +48,7 @@ Decisiones estables. Sin secretos. Se actualiza solo con cambios estables.
 - Supabase pooler correcto: `aws-1-us-west-2.pooler.supabase.com:6543` (el `aws-0` da "tenant/user not found"). Usar `?pgbouncer=true&connection_limit=1` para Prisma. La conexion directa `db.<ref>.supabase.co` es IPv6-only y no resuelve desde Render.
 - Tipografia dashboard alineada a SelfBot: `Space Grotesk` (+ JetBrains Mono). Pickers copian el patron `friend-picker` (label+subtitle+badge+chevron, panel con borde refract, opciones con meta).
 - Dependencias: `@fastify/static` fijado en `10.1.2` (apps/api) por 4 advisories (path traversal en dir listing, bypass de guards con `%2F`, paths no canonicos). `pnpm audit` limpio.
+- Advisories 2026-10-25: `pnpm.overrides` del root fija `fastify` 5.12.7, `@fastify/busboy` 3.2.2, `brace-expansion` 5.0.12, `fast-uri` (rama 3 y 4) y `source-map-js` 1.2.2, `undici` 6.29.1. Directas: `zod` 4.6.6 en api/shared/mcp-discord (v3 no tiene parche), `vite` 7.3.7 en web y `@modelcontextprotocol/sdk` 1.32.0 en mcp-discord. OJO: el override de `fastify` tiene que seguir por encima de la version de `apps/api` o vuelven los advisories; `pnpm audit` tiene que quedar en 0 antes de pushear.
 - Dashboard estilo "liquid glass": motor en `apps/web/src/lib/liquidGlass.ts` (filtro SVG feDisplacementMap + aberracion cromatica, receta de la regla liquid-glass), fondo animado en `LiquidBackground.tsx`. Fallback a blur simple en navegadores sin soporte SVG.
 
 ## Env
