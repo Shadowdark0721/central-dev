@@ -4,10 +4,13 @@ import { endpointReady } from "./AiConfig.js";
 
 export type AiRole = "chat" | "classifier";
 
+export type AiImage = { mimeType: string; data: string };
+
 export type AiRequest = {
   role: AiRole;
   system: string;
   user: string;
+  images?: AiImage[];
   json?: boolean;
   maxTokens?: number;
   temperature?: number;
@@ -93,9 +96,13 @@ export class AiClient {
 
   private async callGemini(endpoint: AiEndpoint, request: AiRequest): Promise<string> {
     const url = `${endpoint.baseUrl}/models/${endpoint.model}:generateContent?key=${endpoint.apiKey}`;
+    const parts: Record<string, unknown>[] = [{ text: request.user }];
+    for (const image of request.images ?? []) {
+      parts.push({ inlineData: { mimeType: image.mimeType, data: image.data } });
+    }
     const body: Record<string, unknown> = {
       systemInstruction: { parts: [{ text: request.system }] },
-      contents: [{ role: "user", parts: [{ text: request.user }] }],
+      contents: [{ role: "user", parts }],
       generationConfig: {
         temperature: request.temperature ?? 0.4,
         maxOutputTokens: request.maxTokens ?? 400,
@@ -111,11 +118,21 @@ export class AiClient {
 
   private async callOpenAi(endpoint: AiEndpoint, request: AiRequest): Promise<string> {
     const url = `${endpoint.baseUrl}/chat/completions`;
+    const images = request.images ?? [];
+    const userContent = images.length
+      ? [
+          { type: "text", text: request.user },
+          ...images.map((image) => ({
+            type: "image_url",
+            image_url: { url: `data:${image.mimeType};base64,${image.data}` },
+          })),
+        ]
+      : request.user;
     const body: Record<string, unknown> = {
       model: endpoint.model,
       messages: [
         { role: "system", content: request.system },
-        { role: "user", content: request.user },
+        { role: "user", content: userContent },
       ],
       temperature: request.temperature ?? 0.4,
       max_tokens: request.maxTokens ?? 400,

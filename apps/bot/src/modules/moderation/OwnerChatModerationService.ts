@@ -4,6 +4,13 @@ import type { ForcedMuteService } from "./ForcedMuteService.js";
 import type { GhostPingService } from "./GhostPingService.js";
 import type { MessageMonitorService } from "./MessageMonitorService.js";
 import { aiAssistant } from "../ai/AiAssistantService.js";
+import { conversationMemory } from "../ai/ConversationMemory.js";
+import {
+  buildServerContext,
+  canReadMessages,
+  collectImages,
+  searchRecentMessages,
+} from "../ai/ServerContext.js";
 import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
 import { isOwnerUser } from "../../util/admin.js";
 
@@ -42,8 +49,9 @@ const SILENCE_ON_PHRASES = [
 const SILENCE_OFF_PHRASE = "Ok, lo dejo hablar... por ahora.";
 const ANTI_PING_MAX_MINUTES = 10080;
 const ANTI_PING_WARNING =
-  "Spameas y te muteo. Ese al que pingueaste es el dueno del bot. Primer y unico aviso.";
-const OWNER_COMMAND_TRIGGER = /^central(?:\s|,|!|:|$)/i;
+  "Spameas y te muteo. Ese al que pingueaste es el dueno del bot. Primer y unico aviso.";  const CENTRAL_WORD = /\bcentral\b/i;
+  const CENTRAL_STRIP = /\bcentral\b/gi;
+  const SEARCH_COMMAND = /^busca(?:r)?\s+([\s\S]+)$/i;
 
 type MockSend = (payload: { content: string; stickers?: string[] }) => Promise<unknown>;
 
@@ -103,23 +111,33 @@ export class OwnerChatModerationService {
   constructor(deps: OwnerChatDeps) {
     this.deps = deps;
     this.strictReplies = deps.strictReplies;
-  }
-
-  async onMessage(message: Message, client: Client): Promise<void> {
-    if (!message.inGuild() || !message.guild) return;
-    if (message.author.bot || message.webhookId) return;
-    if (!isOwnerUser(message.author.id)) {
-      await this.handleOwnerPing(message);
+  }    async onMessage(message: Message, client: Client): Promise<void> {
+      if (!message.inGuild() || !message.guild) return;
+      if (message.author.bot || message.webhookId) return;
+      conversationMemory.record(message.channelId, message.author.username, message.content ?? "");
+      if (!isOwnerUser(message.author.id)) {
+        await this.handleOwnerPing(message);
+      }
+      const content = message.content ?? "";
+      if (!(await this.isAddressed(message, client, content))) return;
+      await this.handleCommandish(message, client, content);
     }
-    const content = message.content ?? "";
-    const botId = client.user?.id;
-    const mentionedBot = botId
-      ? message.mentions.users.has(botId) ||
-        message.mentions.repliedUser?.id === botId
-      : false;
-    if (!mentionedBot && !OWNER_COMMAND_TRIGGER.test(content)) return;
-    await this.handleCommandish(message, client, content);
-  }
+
+    private async isAddressed(
+      message: Message,
+      client: Client,
+      content: string,
+    ): Promise<boolean> {
+      const botId = client.user?.id;
+      if (!botId) return CENTRAL_WORD.test(content);
+      if (message.mentions.users.has(botId)) return true;
+      if (message.mentions.repliedUser?.id === botId) return true;
+      if (message.reference?.messageId && !message.mentions.repliedUser) {
+        const referenced = await message.fetchReference().catch(() => null);
+        if (referenced?.author.id === botId) return true;
+      }
+      return CENTRAL_WORD.test(content);
+    }
 
   private async handleOwnerPing(message: Message): Promise<void> {
     const guild = message.guild;
@@ -166,62 +184,82 @@ export class OwnerChatModerationService {
     if (!this.strictReplies) return false;
     const replied = message.mentions.repliedUser;
     return replied ? isOwnerUser(replied.id) : false;
-  }
-
-  private async handleCommandish(
-    message: Message,
-    client: Client,
-    content: string,
-  ): Promise<void> {
-    let text = content;
-    const botId = client.user?.id;
-    if (botId) {
-      text = text.replace(new RegExp(`<@!?${botId}>`, "gi"), " ");
-    }
-    text = text.replace(OWNER_COMMAND_TRIGGER, " ").trim();
-    let match = this.matchVerb(text);
-    if (!match) {
+  }    private async handleCommandish(
+      message: Message,
+      client: Client,
+      content: string,
+    ): Promise<void> {
+      let text = content;
+      const botId = client.user?.id;
+      if (botId) {
+        text = text.replace(new RegExp(`<@!?${botId}>`, "gi"), " ");
+      }
+      text = text
+        .replace(CENTRAL_STRIP, " ")
+        .replace(/^[\s,.;:!?\u00bf\u00a1-]+/, "")
+        .trim();
       const channel = message.channel;
       if (!channel.isTextBased() || !("send" in channel)) return;
-      const owner = isOwnerUser(message.author.id);
-      if (owner) {
+
+      const search = text.match(SEARCH_COMMAND);
+      if (search && canReadMessages(channel)) {
+        const found = await searchRecentMessages(channel, search[1]);
+        const reply = found
+          ? `Esto encontre en los ultimos mensajes del canal:\n${found}`
+          : "No encontre nada de eso en los ultimos 100 mensajes de este canal.";
+        await channel
+          .send({ content: reply.slice(0, 1900), allowedMentions: { parse: [] } })
+          .catch(() => undefined);
+        return;
+      }
+
+      let match = this.matchVerb(text);
+      if (!match) {
+        if (!isOwnerUser(message.author.id)) {
+          await this.replyWithChat(message, text);
+          return;
+        }
         const interpreted = await aiAssistant.interpretCommand(text, message.author.id);
         if (!interpreted) {
-          const reply = await aiAssistant.chat({
-            userId: message.author.id,
-            authorName: message.author.username,
-            channelName: channel.isThread() ? channel.name : "canal",
-            text,
-            isOwner: true,
-          });
-          if (reply) {
-            await channel.send({ content: reply, allowedMentions: { parse: [] } }).catch(() => undefined);
-          }
+          await this.replyWithChat(message, text);
           return;
         }
         match = interpreted;
-      } else {
-        const reply = await aiAssistant.chat({
-          userId: message.author.id,
-          authorName: message.author.username,
-          channelName: channel.isThread() ? channel.name : "canal",
-          text,
-          isOwner: false,
-        });
-        if (reply) {
-          await channel.send({ content: reply, allowedMentions: { parse: [] } }).catch(() => undefined);
-        }
+      }
+      if (!isOwnerUser(message.author.id)) {
+        await sendOwnerMock((payload) => channel.send(payload));
         return;
       }
+      await this.executeOwnerCommand(message, client, match.kind, match.rest);
     }
-    if (!isOwnerUser(message.author.id)) {
+
+    private async replyWithChat(message: Message, text: string): Promise<void> {
       const channel = message.channel;
       if (!channel.isTextBased() || !("send" in channel)) return;
-      await sendOwnerMock((payload) => channel.send(payload));
-      return;
+      const guild = message.guild;
+      const history = conversationMemory.read(message.channelId, 11).slice(0, -1);
+      const images = await collectImages(message.attachments.values());
+      const channelName = "name" in channel ? (channel.name ?? null) : null;
+      const reply = await aiAssistant.chat({
+        userId: message.author.id,
+        authorName: message.author.username,
+        channelName: channelName ?? "canal",
+        text,
+        isOwner: isOwnerUser(message.author.id),
+        serverContext: guild
+          ? buildServerContext(guild, {
+              name: channelName,
+              isThread: () => channel.isThread(),
+            })
+          : undefined,
+        history,
+        images,
+      });
+      if (!reply) return;
+      await channel
+        .send({ content: reply, allowedMentions: { parse: [] } })
+        .catch(() => undefined);
     }
-    await this.executeOwnerCommand(message, client, match.kind, match.rest);
-  }
 
   private matchVerb(text: string): { kind: VerbKind; rest: string } | null {
     const patterns: Array<[RegExp, VerbKind]> = [
