@@ -33,11 +33,21 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 - `answerQuestion` responde con pasos numerados, cita hasta dos links y, si hay imagen, guia sobre la captura.
 - Falta la key: hasta que se cargue `EXA_API_KEY` en Render, la autonomia queda apagada (todo lo demas funciona igual).
 
+## Fase entregada: resumenes limpios y sin filtraciones
+
+- **Cupo propio para resumenes**: `summarize` y `opinion` usan `canClassify()` (solo tope diario) en vez de `canCall()` (4 por minuto por usuario). Antes el resumen gastaba el mismo cupo que el chat y moria si ya habias usado la IA ese minuto.
+- **Reintento**: una segunda llamada con 1,2 s de espera si la primera falla; recien despues avisa que no pudo.
+- **Solo personas**: `readChannelHistory(..., skipBots: true)` en resumen y opinion; los mensajes de bots y comandos no entran al texto ni al conteo.
+- **Sin filtrar la cocina**: se prohibe mencionar herramientas internas, MCP, modelos, proveedores, panel, base de datos o configuracion. Ademas `sanitizeOutgoing` borra cualquier frase que nombre `MCP`, `Codebuff`, `Cursor`, `Prisma`, `Supabase`, `Postgres`, `API key`, `.env`, `webhook`, `deploy`, `logs`, `Render`, `Node` o `TypeScript`; si toda la respuesta era de eso, contesta que es interno.
+- **Encabezado util**: el resumen dice cuantos mensajes de personas leyo y si es de hoy o del canal/hilo.
+
 ## Verificacion de esta fase
 
 - `pnpm -r build` y `tsc --noEmit` en apps/bot: limpio.
 - Script temporal (borrado) con 35 checks contra SQLite real y mocks de Discord: alias de capacidades, sanitizacion del dueño, identidad, formato de historial, inicio del dia, permisos (otorgar, listar, revocar, cache), datos de tickets/economia/postulaciones con y sin permiso, stickers, y el routing del chat: sin permiso no banea y recibe burla, con permiso ejecuta, `desmutea` saca el timeout nativo y lo reporta, resumen sin permiso se rechaza. Todo PASS.
 - Migracion `20261025000000_ai_permissions` aplicada en dev (SQLite `db push`) y en Supabase prod via Management API; tablas `AiPermission` y `AiStickerNote` verificadas.
+- Resumenes: `canClassify()` pasa aunque el usuario ya haya gastado su cupo de chat; `formatHistory(..., true)` deja afuera al bot. `sanitizeOutgoing` sobre 4 casos: frase con `MCP` reemplazada por el aviso de interno, frase con `Prisma` eliminada conservando el resto, `yeicxb` convertido en "el dueño", y una frase normal intacta.
+- Render: deploy `78ac2e4` en `live`, `https://central-dev-sljc.onrender.com/api/health` responde 200.
 
 ## Notas de deploy
 
@@ -46,7 +56,8 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 
 ## Siguiente paso
 
-1. Probar en Discord: `central resumen`, `central deja a <staff> resumir tickets`, `central desmutea a X` con timeout nativo, y que un no-delegado no pueda moderar.
+1. Probar en Discord que `central resumen` ya no falle ni hable de MCP, y que responda aunque hayas usado la IA hace un rato.
+2. Probar en Discord: `central resumen`, `central deja a <staff> resumir tickets`, `central desmutea a X` con timeout nativo, y que un no-delegado no pueda moderar.
 2. Confirmar que los stickers aparecen con nota (se analizan al arrancar; si el modelo de vision falla, no se guardan).
 3. Cargar `EXA_API_KEY` en Render (Environment) y en el `.env` local para encender la autonomia; despues probar una pregunta sin nombrar a Central en un canal normal.
 4. Si la autonomia molesta en algun canal, bajar `AI_AUTONOMY_DAILY_LIMIT` o apagarla con `AI_AUTONOMY=false`.
