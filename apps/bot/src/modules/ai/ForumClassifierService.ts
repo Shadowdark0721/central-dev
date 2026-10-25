@@ -2,43 +2,9 @@ import type { Guild, ThreadChannel } from "discord.js";
 import { logger } from "../../logger.js";
 import { forumDeleteWarningService } from "../../services.js";
 import { aiAssistant } from "./AiAssistantService.js";
+import { FORUM_RUBRICS } from "./ForumRubrics.js";
 
-type Rubric = { name: string; rule: string };
-
-export const FORUM_RUBRICS: Record<string, Rubric> = {
-  "1534738048888082492": {
-    name: "portafolio",
-    rule: "Mostrar trabajo propio terminado, con capturas o video. No se piden precios ni se busca equipo ni se venden productos.",
-  },
-  "1534738055389380748": {
-    name: "comisiones",
-    rule: "Encargo puntual a cambio de pago: alguien pide una tarea concreta o alguien ofrece hacerla por dinero.",
-  },
-  "1534738061643223281": {
-    name: "proyectos",
-    rule: "Reclutar equipo para un proyecto completo o de largo plazo, con paga o sin paga. Tambien buscar un proyecto al que unirse.",
-  },
-  "1534738068106510427": {
-    name: "marketplace",
-    rule: "Vender o comprar un producto o asset ya hecho, con precio.",
-  },
-  "1534738029850132621": {
-    name: "ayuda",
-    rule: "Dudas tecnicas concretas sobre desarrollo, errores o como hacer algo.",
-  },
-  "1541694008898883584": {
-    name: "tutoriales",
-    rule: "Guias y tutoriales paso a paso que ensenan algo.",
-  },
-  "1534738074226000023": {
-    name: "recursos",
-    rule: "Compartir assets, plugins, plantillas o documentacion para descargar o consultar.",
-  },
-  "1535045787074035833": {
-    name: "promo-juegos",
-    rule: "Promocionar un juego propio de Roblox, con link y capturas.",
-  },
-};
+export { FORUM_RUBRICS } from "./ForumRubrics.js";
 
 type Verdict = {
   veredicto?: string;
@@ -61,7 +27,9 @@ export class ForumClassifierService {
 
     const starter = await thread.fetchStarterMessage().catch(() => null);
     const text = (starter?.content ?? "").trim();
-    if (text.length < 12) return;
+    const files = starter?.attachments.size ?? 0;
+    const embeds = starter?.embeds.length ?? 0;
+    if (text.length < 12 && files === 0 && embeds === 0) return;
 
     const others = Object.entries(FORUM_RUBRICS)
       .filter(([id]) => id !== parentId)
@@ -73,8 +41,10 @@ export class ForumClassifierService {
       `Regla del foro actual: ${rubric.rule}`,
       "Otros foros:",
       others,
+      `Titulo del post: ${thread.name}`,
+      `Adjuntos: ${files} archivos, ${embeds} embeds`,
       "Texto del post:",
-      text.slice(0, 1500),
+      text.slice(0, 1500) || "(sin texto)",
     ].join("\n");
 
     let verdict: Verdict;

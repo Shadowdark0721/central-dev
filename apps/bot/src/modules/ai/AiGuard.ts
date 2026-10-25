@@ -34,6 +34,11 @@ export class AiGuard {
     return true;
   }
 
+  canClassify(): boolean {
+    this.rollDay();
+    return this.callsToday < this.dailyCallLimit;
+  }
+
   noteCall(): void {
     this.rollDay();
     this.callsToday += 1;
