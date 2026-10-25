@@ -4,11 +4,22 @@ import type { ForcedMuteService } from "./ForcedMuteService.js";
 import type { GhostPingService } from "./GhostPingService.js";
 import type { MessageMonitorService } from "./MessageMonitorService.js";
 import { aiAssistant } from "../ai/AiAssistantService.js";
-import { conversationMemory } from "../ai/ConversationMemory.js";
+import {
+  AI_CAPABILITIES,
+  aiPermissions,
+  capabilityLabel,
+  parseCapability,
+  type AiCapability,
+} from "../ai/AiPermissions.js";
+import { identityPrompt, resolveIdentity, sanitizeOutgoing, type Identity } from "../ai/IdentityContext.js";
+import { readChannelHistory, startOfToday, type HistoryChannel } from "../ai/ChannelHistory.js";
+import { buildGuildData, looksLikeDataQuestion } from "../ai/GuildData.js";
+import { extractStickers, stickerCatalog, stickerPrompt } from "../ai/Stickers.js";
 import {
   buildServerContext,
   canReadMessages,
   collectImages,
+  searchGuild,
   searchRecentMessages,
 } from "../ai/ServerContext.js";
 import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
@@ -52,6 +63,25 @@ const ANTI_PING_WARNING =
   "Spameas y te muteo. Ese al que pingueaste es el dueno del bot. Primer y unico aviso.";  const CENTRAL_WORD = /\bcentral\b/i;
   const CENTRAL_STRIP = /\bcentral\b/gi;
   const SEARCH_COMMAND = /^busca(?:r)?\s+([\s\S]+)$/i;
+  const SUMMARY_COMMAND =
+    /^(?:(?:hace|haceme|dame|tira|tirame)\s+)?(?:un\s+)?(?:resumen|resumi|resumime|resumilo|resumir)\b[\s,]*(?:de\s+|lo\s+|lo de\s+)?([\s\S]*)$/i;
+  const OPINION_COMMAND =
+    /^(?:a\s+)?qui[eé]n\s+le\s+das\s+la\s+raz[oó]n\b[\s,]*(?:a\s+|de\s+)?([\s\S]*)$/i;
+  const GRANT_COMMAND =
+    /^(?:deja|permite|dale|da|habilita)\s+(?:que\s+)?(?:a\s+)?([\s\S]+)$/i;
+  const REVOKE_COMMAND =
+    /^quita(?:le|r)?\s+(?:el\s+permiso\s+)?(?:de\s+)?(?:a\s+)?([\s\S]+)$/i;
+  const PERMISSIONS_COMMAND = /^permisos\s+(?:de\s+|para\s+)?([\s\S]+)$/i;
+  const VERB_CAPABILITY: Record<VerbKind, AiCapability> = {
+    mutea: "mutea",
+    desmutea: "desmutea",
+    banea: "banea",
+    desbanea: "desbanea",
+    molesta: "molesta",
+    "molestar-off": "molesta",
+    "hablar-on": "silenciar",
+    "hablar-off": "silenciar",
+  };
 
 type MockSend = (payload: { content: string; stickers?: string[] }) => Promise<unknown>;
 
@@ -114,7 +144,6 @@ export class OwnerChatModerationService {
   }    async onMessage(message: Message, client: Client): Promise<void> {
       if (!message.inGuild() || !message.guild) return;
       if (message.author.bot || message.webhookId) return;
-      conversationMemory.record(message.channelId, message.author.username, message.content ?? "");
       if (!isOwnerUser(message.author.id)) {
         await this.handleOwnerPing(message);
       }
@@ -184,82 +213,326 @@ export class OwnerChatModerationService {
     if (!this.strictReplies) return false;
     const replied = message.mentions.repliedUser;
     return replied ? isOwnerUser(replied.id) : false;
-  }    private async handleCommandish(
-      message: Message,
-      client: Client,
-      content: string,
-    ): Promise<void> {
-      let text = content;
-      const botId = client.user?.id;
-      if (botId) {
-        text = text.replace(new RegExp(`<@!?${botId}>`, "gi"), " ");
-      }
-      text = text
-        .replace(CENTRAL_STRIP, " ")
-        .replace(/^[\s,.;:!?\u00bf\u00a1-]+/, "")
-        .trim();
-      const channel = message.channel;
-      if (!channel.isTextBased() || !("send" in channel)) return;
+  }
 
-      const search = text.match(SEARCH_COMMAND);
-      if (search && canReadMessages(channel)) {
-        const found = await searchRecentMessages(channel, search[1]);
-        const reply = found
-          ? `Esto encontre en los ultimos mensajes del canal:\n${found}`
-          : "No encontre nada de eso en los ultimos 100 mensajes de este canal.";
-        await channel
-          .send({ content: reply.slice(0, 1900), allowedMentions: { parse: [] } })
-          .catch(() => undefined);
+  private async handleCommandish(
+    message: Message,
+    client: Client,
+    content: string,
+  ): Promise<void> {
+    let text = content;
+    const botId = client.user?.id;
+    if (botId) {
+      text = text.replace(new RegExp(`<@!?${botId}>`, "gi"), " ");
+    }
+    text = text
+      .replace(CENTRAL_STRIP, " ")
+      .replace(/^[\s,.;:!?\u00bf\u00a1-]+/, "")
+      .trim();
+    const channel = message.channel;
+    if (!channel.isTextBased() || !("send" in channel)) return;
+    const guild = message.guild;
+    const member =
+      message.member ??
+      (guild ? await guild.members.fetch(message.author.id).catch(() => null) : null);
+    if (!guild || !member) return;
+
+    const identity = await resolveIdentity(member, guild.id);
+    const canSummarize = identity.capabilities.includes("resumir");
+
+    const summary = text.match(SUMMARY_COMMAND);
+    if (summary) {
+      if (!canSummarize) {
+        await this.replyRaw(message, "Los resumenes son del creador y de quien tenga el permiso.");
         return;
       }
-
-      let match = this.matchVerb(text);
-      if (!match) {
-        if (!isOwnerUser(message.author.id)) {
-          await this.replyWithChat(message, text);
-          return;
-        }
-        const interpreted = await aiAssistant.interpretCommand(text, message.author.id);
-        if (!interpreted) {
-          await this.replyWithChat(message, text);
-          return;
-        }
-        match = interpreted;
-      }
-      if (!isOwnerUser(message.author.id)) {
-        await sendOwnerMock((payload) => channel.send(payload));
-        return;
-      }
-      await this.executeOwnerCommand(message, client, match.kind, match.rest);
+      await this.handleSummary(message, guild, summary[1] ?? "");
+      return;
     }
 
-    private async replyWithChat(message: Message, text: string): Promise<void> {
-      const channel = message.channel;
-      if (!channel.isTextBased() || !("send" in channel)) return;
-      const guild = message.guild;
-      const history = conversationMemory.read(message.channelId, 11).slice(0, -1);
-      const images = await collectImages(message.attachments.values());
-      const channelName = "name" in channel ? (channel.name ?? null) : null;
-      const reply = await aiAssistant.chat({
-        userId: message.author.id,
-        authorName: message.author.username,
-        channelName: channelName ?? "canal",
-        text,
-        isOwner: isOwnerUser(message.author.id),
-        serverContext: guild
-          ? buildServerContext(guild, {
-              name: channelName,
-              isThread: () => channel.isThread(),
-            })
-          : undefined,
-        history,
-        images,
-      });
-      if (!reply) return;
+    const opinion = text.match(OPINION_COMMAND);
+    if (opinion) {
+      if (!canSummarize) {
+        await this.replyRaw(message, "Las opiniones sobre tickets son del creador y de quien tenga el permiso.");
+        return;
+      }
+      await this.handleOpinion(message, opinion[1] ?? "");
+      return;
+    }
+
+    const search = text.match(SEARCH_COMMAND);
+    if (search) {
+      await this.handleSearch(message, guild, member, search[1]);
+      return;
+    }
+
+    if (identity.isOperator) {
+      const grant = text.match(GRANT_COMMAND);
+      if (grant) {
+        await this.handleGrant(message, guild, grant[1]);
+        return;
+      }
+      const revoke = text.match(REVOKE_COMMAND);
+      if (revoke) {
+        await this.handleRevoke(message, guild, revoke[1]);
+        return;
+      }
+      const permissions = text.match(PERMISSIONS_COMMAND);
+      if (permissions) {
+        await this.handlePermissions(message, guild, permissions[1]);
+        return;
+      }
+    }
+
+    let match = this.matchVerb(text);
+    if (!match) {
+      if (identity.isOperator) {
+        const interpreted = await aiAssistant.interpretCommand(text, message.author.id);
+        if (interpreted) match = interpreted;
+      }
+      if (!match) {
+        await this.replyWithChat(message, guild, member, identity, text);
+        return;
+      }
+    }
+
+    const capability = VERB_CAPABILITY[match.kind];
+    if (!identity.capabilities.includes(capability)) {
+      await sendOwnerMock((payload) => channel.send(payload));
+      return;
+    }
+    await this.executeOwnerCommand(message, client, match.kind, match.rest);
+  }
+
+  private async replyRaw(message: Message, content: string): Promise<void> {
+    const channel = message.channel;
+    if (!channel.isTextBased() || !("send" in channel)) return;
+    const clean = sanitizeOutgoing(content).slice(0, 1900);
+    if (!clean) return;
+    await channel
+      .send({ content: clean, allowedMentions: { parse: [] } })
+      .catch(() => undefined);
+  }
+
+  private async handleSummary(
+    message: Message,
+    guild: Guild,
+    rest: string,
+  ): Promise<void> {
+    const channel = message.channel;
+    if (!canReadMessages(channel)) {
+      await this.replyRaw(message, "No puedo leer el historial de este canal.");
+      return;
+    }
+    const scope = rest.trim().toLowerCase();
+    const today = /\bhoy\b/.test(scope);
+    const sinceMs = today ? startOfToday().getTime() : undefined;
+    const history = await readChannelHistory(channel as unknown as HistoryChannel, {
+      limit: today ? 400 : 200,
+      sinceMs,
+    });
+    if (history.count === 0) {
+      await this.replyRaw(
+        message,
+        today
+          ? "No hay mensajes de hoy en este canal para resumir."
+          : "No hay mensajes suficientes en este canal para resumir.",
+      );
+      return;
+    }
+    const reply = await aiAssistant.summarize(
+      history.text,
+      scope || `resumen del canal ${channel.isThread() ? "hilo" : "canal"}`,
+      message.author.id,
+    );
+    await this.replyRaw(
+      message,
+      reply ?? `No pude resumir (${history.count} mensajes leidos). Probá de nuevo en un minuto.`,
+    );
+  }
+
+  private async handleOpinion(message: Message, rest: string): Promise<void> {
+    const channel = message.channel;
+    if (!canReadMessages(channel)) {
+      await this.replyRaw(message, "No puedo leer el historial de este canal.");
+      return;
+    }
+    const history = await readChannelHistory(channel as unknown as HistoryChannel, {
+      limit: 300,
+    });
+    if (history.count === 0) {
+      await this.replyRaw(message, "No hay suficiente conversacion aca para opinar.");
+      return;
+    }
+    const reply = await aiAssistant.opinion(
+      history.text,
+      rest.trim() || "quien tiene razon en esta discusion",
+      message.author.id,
+    );
+    await this.replyRaw(message, reply ?? "No pude analizarlo ahora. Probá en un minuto.");
+  }
+
+  private async handleSearch(
+    message: Message,
+    guild: Guild,
+    member: GuildMember,
+    query: string,
+  ): Promise<void> {
+    const found = await searchGuild(guild, member, query);
+    await this.replyRaw(
+      message,
+      found
+        ? `Esto encontre en los canales que podes ver:\n${found}`
+        : "No encontre nada de eso en los canales que podes ver.",
+    );
+  }
+
+  private async splitTarget(
+    guild: Guild,
+    rest: string,
+  ): Promise<{ member: GuildMember; capability: AiCapability | "todo" } | null> {
+    const words = rest.trim().split(/\s+/);
+    for (let take = Math.min(3, words.length - 1); take >= 1; take -= 1) {
+      const candidate = words.slice(0, take).join(" ");
+      const member = await this.resolveTarget(guild, candidate);
+      if (!member) continue;
+      const tail = words.slice(take).join(" ").trim();
+      if (/^todo\b/i.test(tail)) return { member, capability: "todo" };
+      const capability = parseCapability(tail);
+      if (capability) return { member, capability };
+    }
+    const mention = rest.match(/<@!?(\d{17,20})>/);
+    if (mention) {
+      const member = await guild.members.fetch(mention[1]).catch(() => null);
+      const tail = rest.replace(mention[0], " ").trim();
+      if (member && /^todo\b/i.test(tail)) return { member, capability: "todo" };
+      const capability = parseCapability(tail);
+      if (member && capability) return { member, capability };
+    }
+    return null;
+  }
+
+  private async handleGrant(message: Message, guild: Guild, rest: string): Promise<void> {
+    const parsed = await this.splitTarget(guild, rest);
+    if (!parsed) {
+      await this.replyRaw(
+        message,
+        "No entendi a quien ni que permiso. Ejemplo: central deja a pepe resumir tickets.",
+      );
+      return;
+    }
+    const capabilities = parsed.capability === "todo" ? [...AI_CAPABILITIES] : [parsed.capability];
+    for (const capability of capabilities) {
+      await aiPermissions.grant(guild.id, parsed.member.id, capability, message.author.id);
+    }
+    const labels = capabilities.map((capability) => capabilityLabel(capability)).join(", ");
+    await this.replyRaw(
+      message,
+      `Listo: <@${parsed.member.id}> ahora puede ${labels}. Lo diste vos y podés quitarlo cuando quieras.`,
+    );
+  }
+
+  private async handleRevoke(message: Message, guild: Guild, rest: string): Promise<void> {
+    const parsed = await this.splitTarget(guild, rest);
+    if (!parsed) {
+      await this.replyRaw(
+        message,
+        "No entendi a quien ni que permiso. Ejemplo: central quita a pepe resumir.",
+      );
+      return;
+    }
+    const removed = await aiPermissions.revoke(
+      guild.id,
+      parsed.member.id,
+      parsed.capability === "todo" ? undefined : parsed.capability,
+    );
+    await this.replyRaw(
+      message,
+      removed > 0
+        ? `Listo: <@${parsed.member.id}> ya no tiene ${removed === 1 ? "ese permiso" : "esos permisos"}.`
+        : `Ese usuario no tenia ese permiso.`,
+    );
+  }
+
+  private async handlePermissions(message: Message, guild: Guild, rest: string): Promise<void> {
+    const target = rest.trim();
+    if (!target || /^(?:todos|quien(?:es)?|lista)$/i.test(target)) {
+      const grants = await aiPermissions.grantedUsers(guild.id);
+      if (grants.size === 0) {
+        await this.replyRaw(message, "Nadie tiene permisos delegados. Solo vos.");
+        return;
+      }
+      const lines: string[] = [];
+      for (const [userId, capabilities] of grants) {
+        lines.push(`<@${userId}>: ${capabilities.map(capabilityLabel).join(", ")}`);
+      }
+      await this.replyRaw(message, `Permisos delegados:\n${lines.join("\n")}`);
+      return;
+    }
+    const member = await this.resolveTarget(guild, target);
+    if (!member) {
+      await this.replyRaw(message, "No encontre a ese usuario.");
+      return;
+    }
+    if (isOwnerUser(member.id)) {
+      await this.replyRaw(message, "Es el creador: tiene todos los permisos por definicion.");
+      return;
+    }
+    const capabilities = await aiPermissions.list(guild.id, member.id);
+    await this.replyRaw(
+      message,
+      capabilities.length > 0
+        ? `<@${member.id}> puede ${capabilities.map(capabilityLabel).join(", ")}.`
+        : `<@${member.id}> no tiene permisos delegados.`,
+    );
+  }
+
+  private async replyWithChat(
+    message: Message,
+    guild: Guild,
+    member: GuildMember,
+    identity: Identity,
+    text: string,
+  ): Promise<void> {
+    const channel = message.channel;
+    if (!channel.isTextBased() || !("send" in channel)) return;
+    const history = canReadMessages(channel)
+      ? await readChannelHistory(channel as unknown as HistoryChannel, { limit: 12 })
+      : null;
+    const images = await collectImages(message.attachments.values());
+    const stickers = await stickerCatalog(guild).catch(() => []);
+    const guildData = looksLikeDataQuestion(text)
+      ? await buildGuildData(guild.id, identity.capabilities)
+      : null;
+    const channelName = "name" in channel ? (channel.name ?? null) : null;
+    const reply = await aiAssistant.chat({
+      userId: message.author.id,
+      authorName: member.user.username,
+      channelName: channelName ?? "canal",
+      text,
+      identity: identityPrompt(identity),
+      serverContext: buildServerContext(guild, {
+        name: channelName,
+        isThread: () => channel.isThread(),
+      }),
+      historyText: history?.text || undefined,
+      guildData: guildData ?? undefined,
+      stickerList: stickerPrompt(stickers) ?? undefined,
+      images,
+    });
+    if (!reply) return;
+    const parsed = extractStickers(sanitizeOutgoing(reply), stickers);
+    if (parsed.text) {
+      const content = parsed.text.slice(0, 1900);
       await channel
-        .send({ content: reply, allowedMentions: { parse: [] } })
+        .send({ content, allowedMentions: { parse: [] } })
         .catch(() => undefined);
     }
+    const stickerId = parsed.stickerIds[0];
+    if (stickerId) {
+      await channel.send({ stickers: [stickerId] }).catch(() => undefined);
+    }
+  }
 
   private matchVerb(text: string): { kind: VerbKind; rest: string } | null {
     const patterns: Array<[RegExp, VerbKind]> = [
@@ -328,16 +601,40 @@ export class OwnerChatModerationService {
         );
         await this.replyResult(message, result.message);
         return;
-      }
-      case "desmutea": {
-        const result = await this.deps.forcedMuteService.release(
-          guild,
-          message.author.id,
-          target.id,
-        );
-        await this.replyResult(message, result.message);
-        return;
-      }
+      }        case "desmutea": {
+          const forced = await this.deps.forcedMuteService.getForcedMute(guild.id, target.id);
+          const member = await guild.members.fetch(target.id).catch(() => null);
+          const nativeUntil = member?.communicationDisabledUntilTimestamp ?? null;
+          const hadNative = Boolean(nativeUntil && nativeUntil > Date.now());
+          if (forced) {
+            await this.deps.forcedMuteService.release(guild, message.author.id, target.id);
+          } else if (hadNative && member) {
+            await member
+              .timeout(null, "Timeout de Discord retirado por el creador")
+              .catch(() => undefined);
+          }
+          if (!forced && !hadNative) {
+            await this.replyResult(
+              message,
+              `<@${target.id}> no tiene ningun mute activo: ni forzado ni timeout de Discord.`,
+            );
+            return;
+          }
+          const removed: string[] = [];
+          if (forced) removed.push("el mute forzado");
+          if (hadNative) removed.push("el timeout nativo de Discord");
+          const remaining =
+            hadNative && nativeUntil
+              ? Math.max(1, Math.round((nativeUntil - Date.now()) / 60_000))
+              : 0;
+          await this.replyResult(
+            message,
+            `Listo: le saque ${removed.join(" y ")} a <@${target.id}>${
+              remaining > 0 ? ` (le quedaban ${remaining} minutos)` : ""
+            }.`,
+          );
+          return;
+        }
       case "banea": {
         const actor =
           message.member ??

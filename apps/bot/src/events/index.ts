@@ -62,6 +62,7 @@ function closeConfirmRow() {
 
 import { ownerChatModerationService } from "../services.js";
 import { forumClassifierService } from "../modules/ai/ForumClassifierService.js";
+import { warmStickerNotes } from "../modules/ai/Stickers.js";
 import { sweepExpiredNumbers } from "../util/expiry.js";
 
 const processedMessages = new Map<string, number>();
@@ -71,6 +72,11 @@ export function registerEvents(client: Client): void {
   client.once(Events.ClientReady, (readyClient) => {
     logger.info(`Conectado como ${readyClient.user.tag}`);
     readyClient.user.setActivity("tickets", { type: ActivityType.Watching });
+    for (const guild of readyClient.guilds.cache.values()) {
+      warmStickerNotes(guild).catch((err) =>
+        logger.warn({ err }, "Fallo el analisis de stickers"),
+      );
+    }
   });
 
   client.on(Events.Raw, (packet) => {

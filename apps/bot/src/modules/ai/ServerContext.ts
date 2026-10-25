@@ -1,4 +1,5 @@
-import type { Collection, Guild, Message } from "discord.js";
+import type { Guild, GuildMember, GuildTextBasedChannel, Message } from "discord.js";
+import { normalizeWords } from "./AiPermissions.js";
 
 type ChannelInfo = { name: string | null; isThread: () => boolean };
 
@@ -44,7 +45,7 @@ export async function collectImages(
 
 type RecentMessagesChannel = {
   messages: {
-    fetch: (options: { limit: number }) => Promise<Collection<string, Message>>;
+    fetch: (options: { limit: number }) => Promise<{ values: () => IterableIterator<Message> }>;
   };
 };
 
@@ -53,28 +54,31 @@ export function canReadMessages(channel: unknown): channel is RecentMessagesChan
   return "messages" in channel;
 }
 
+function searchTerms(query: string): string[] {
+  return normalizeWords(query)
+    .split(/[^a-z0-9]+/)
+    .filter((term) => term.length > 2)
+    .slice(0, 4);
+}
+
 export async function searchRecentMessages(
   channel: RecentMessagesChannel,
   query: string,
   limit = 100,
 ): Promise<string | null> {
-  const terms = query
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((term) => term.length > 2)
-    .slice(0, 4);
+  const terms = searchTerms(query);
   if (terms.length === 0) return null;
   const fetched = await channel.messages.fetch({ limit }).catch(() => null);
   if (!fetched) return null;
-  const hits = [...fetched.values()]
-    .filter((message) => !message.author.bot && message.content.length > 0)
-    .filter((message) => {
-      const text = message.content.toLowerCase();
-      return terms.some((term) => text.includes(term));
-    })
-    .slice(0, 3);
+  const hits: Message[] = [];
+  for (const message of fetched.values()) {
+    if (message.author.bot || !message.content) continue;
+    const text = normalizeWords(message.content);
+    if (terms.some((term) => text.includes(term))) hits.push(message);
+  }
   if (hits.length === 0) return null;
   return hits
+    .slice(0, 3)
     .map(
       (message) =>
         `- ${message.author.username}: ${message.content
@@ -82,4 +86,55 @@ export async function searchRecentMessages(
           .replace(/\s+/g, " ")} (${message.url})`,
     )
     .join("\n");
+}
+
+export async function searchGuild(
+  guild: Guild,
+  member: GuildMember,
+  query: string,
+  options: { channelLimit?: number; perChannel?: number; hits?: number } = {},
+): Promise<string | null> {
+  const terms = searchTerms(query);
+  if (terms.length === 0) return null;
+  const channelLimit = options.channelLimit ?? 12;
+  const perChannel = options.perChannel ?? 50;
+  const maxHits = options.hits ?? 5;
+  const me = guild.members.me;
+
+  const channels = Array.from(
+    guild.channels.cache
+      .filter((channel): channel is GuildTextBasedChannel => channel.isTextBased() && !channel.isThread())
+      .filter((channel) => Boolean(channel.permissionsFor(member)?.has("ViewChannel")))
+      .filter((channel) =>
+        me
+          ? Boolean(channel.permissionsFor(me)?.has("ViewChannel")) &&
+            Boolean(channel.permissionsFor(me)?.has("ReadMessageHistory"))
+          : false,
+      )
+      .sort(
+        (a, b) =>
+          (b.lastMessage?.createdTimestamp ?? 0) - (a.lastMessage?.createdTimestamp ?? 0),
+      )
+      .values(),
+  ).slice(0, channelLimit);
+
+  const found: string[] = [];
+  for (const channel of channels) {
+    if (found.length >= maxHits) break;
+    const batch = await channel.messages.fetch({ limit: perChannel }).catch(() => null);
+    if (!batch) continue;
+    for (const message of batch.values()) {
+      if (found.length >= maxHits) break;
+      if (message.author.bot || !message.content) continue;
+      const text = normalizeWords(message.content);
+      if (!terms.some((term) => text.includes(term))) continue;
+      found.push(
+        `- #${channel.name} | ${message.author.username}: ${message.content
+          .slice(0, 140)
+          .replace(/\s+/g, " ")} (${message.url})`,
+      );
+    }
+  }
+
+  return found.length > 0 ? found.join("\n") : null;
 }
