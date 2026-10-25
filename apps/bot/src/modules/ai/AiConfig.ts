@@ -20,7 +20,7 @@ export type AiConfig = {
 const DEFAULT_MODELS: Record<AiProvider, string> = {
   gemini: "gemini-3.5-flash-lite",
   opencode: "jev-1.13-free",
-  cloudflare: "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+  cloudflare: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   mock: "mock",
 };
 

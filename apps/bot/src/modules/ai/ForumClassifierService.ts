@@ -95,6 +95,7 @@ export class ForumClassifierService {
       ([, entry]) => entry.name === target,
     )?.[0];
     if (!destinationId) return;
+    if (destinationId === parentId) return;
 
     logger.info(
       {
