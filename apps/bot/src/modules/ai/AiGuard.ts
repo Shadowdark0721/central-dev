@@ -1,5 +1,9 @@
 type Bucket = { count: number; resetAt: number };
 
+export type CallStatus = "ok" | "rate" | "daily";
+
+const OWNER_RATE_PER_MINUTE = 20;
+
 export class AiGuard {
   private readonly users = new Map<string, Bucket>();
   private dayKey = "";
@@ -20,18 +24,23 @@ export class AiGuard {
     }
   }
 
-  canCall(userId: string): boolean {
+  tryCall(userId: string, owner = false): CallStatus {
     this.rollDay();
-    if (this.callsToday >= this.dailyCallLimit) return false;
+    if (this.callsToday >= this.dailyCallLimit) return "daily";
     const now = Date.now();
+    const limit = owner ? Math.max(this.userRatePerMinute, OWNER_RATE_PER_MINUTE) : this.userRatePerMinute;
     const bucket = this.users.get(userId);
     if (!bucket || bucket.resetAt <= now) {
       this.users.set(userId, { count: 1, resetAt: now + 60_000 });
-      return true;
+      return "ok";
     }
-    if (bucket.count >= this.userRatePerMinute) return false;
+    if (bucket.count >= limit) return "rate";
     bucket.count += 1;
-    return true;
+    return "ok";
+  }
+
+  canCall(userId: string): boolean {
+    return this.tryCall(userId) === "ok";
   }
 
   canClassify(): boolean {

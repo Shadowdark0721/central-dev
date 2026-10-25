@@ -82,7 +82,13 @@ export function formatHistory(messages: Message[], skipBots = false): string {
 
 export async function readChannelHistory(
   channel: HistoryChannel,
-  options: { limit?: number; sinceMs?: number; maxChars?: number; skipBots?: boolean } = {},
+  options: {
+    limit?: number;
+    sinceMs?: number;
+    maxChars?: number;
+    skipBots?: boolean;
+    filter?: (message: Message) => boolean;
+  } = {},
 ): Promise<HistoryResult> {
   const limit = options.limit ?? 150;
   const sinceMs = options.sinceMs ?? null;
@@ -103,6 +109,7 @@ export async function readChannelHistory(
         reachedBoundary = true;
         break;
       }
+      if (options.filter && !options.filter(message)) continue;
       collected.push(message);
     }
     const oldest = ordered[ordered.length - 1];

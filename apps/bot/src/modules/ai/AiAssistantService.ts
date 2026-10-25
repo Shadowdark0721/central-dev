@@ -98,7 +98,14 @@ export class AiAssistantService {
       const images = input.images ?? [];
       const clean = input.text.trim().slice(0, 800);
       if (clean.length < 2 && images.length === 0) return null;
-      if (!this.guard.canCall(input.userId)) return null;
+      const owner = isOwnerUser(input.userId);
+      const status = this.guard.tryCall(input.userId, owner);
+      if (status === "daily") return null;
+      if (status === "rate") {
+        return owner
+          ? "Pará un toque: me estas tirando mensajes muy rapido. Dame un minuto y te contesto bien."
+          : null;
+      }
 
       const sections: string[] = [];
       if (input.identity) sections.push(input.identity);
@@ -155,7 +162,7 @@ export class AiAssistantService {
             logger.warn({ err: error }, "Fallo el resumen de Central");
             return null;
           }
-          await new Promise((resolve) => setTimeout(resolve, 1200));
+          await new Promise((resolve) => setTimeout(resolve, 2500));
         }
       }
       return null;
@@ -189,7 +196,7 @@ export class AiAssistantService {
             logger.warn({ err: error }, "Fallo la opinion de Central");
             return null;
           }
-          await new Promise((resolve) => setTimeout(resolve, 1200));
+          await new Promise((resolve) => setTimeout(resolve, 2500));
         }
       }
       return null;

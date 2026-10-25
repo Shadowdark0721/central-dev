@@ -25,6 +25,20 @@ type OpenAiResponse = {
 };
 
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+const MAX_ATTEMPTS = 3;
+const MAX_WAIT_MS = 15_000;
+const MIN_GAP_MS = 900;
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function retryDelayMs(error: Error): number | null {
+  const match = /^AI_\d{3}:(\d+)/.exec(error.message);
+  if (!match) return null;
+  const value = Number(match[1]);
+  return Number.isFinite(value) && value > 0 ? Math.min(value, MAX_WAIT_MS) : null;
+}
 
 function stripJson(text: string): string {
   const trimmed = text.trim();
@@ -38,7 +52,23 @@ function stripJson(text: string): string {
 }
 
 export class AiClient {
+  private queue: Promise<void> = Promise.resolve();
+  private lastCallAt = 0;
+
   constructor(private readonly config: AiConfig) {}
+
+  private async throttle(): Promise<void> {
+    const previous = this.queue;
+    let release: () => void = () => undefined;
+    this.queue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    const gap = this.lastCallAt + MIN_GAP_MS - Date.now();
+    if (gap > 0) await wait(gap);
+    this.lastCallAt = Date.now();
+    release();
+  }
 
   isReady(role: AiRole): boolean {
     if (!this.config.enabled) return false;
@@ -70,14 +100,16 @@ export class AiClient {
       return request.json ? '{"action":"ninguna"}' : "Modo mock: no hay proveedor configurado.";
     }
     let lastError: Error | null = null;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
       try {
+        await this.throttle();
         const text = await this.call(endpoint, request);
         return request.json ? stripJson(text) : text.trim();
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
-        if (!this.isRetryable(lastError) || attempt === 1) break;
-        await new Promise((resolve) => setTimeout(resolve, 900));
+        if (!this.isRetryable(lastError) || attempt === MAX_ATTEMPTS - 1) break;
+        const suggested = retryDelayMs(lastError);
+        await wait(suggested ?? 1500 * (attempt + 1));
       }
     }
     throw lastError ?? new Error("Fallo la llamada a la IA");
@@ -170,7 +202,9 @@ export class AiClient {
         { status: response.status, body: raw.slice(0, 200), url: url.split("?")[0] },
         "Fallo la llamada a la IA",
       );
-      throw new Error(`AI_${response.status}: ${raw.slice(0, 160)}`);
+      const suggested = /"retryDelay":\s*"(\d+)(?:\.\d+)?s"/.exec(raw);
+      const retryMs = suggested ? Number(suggested[1]) * 1000 : 0;
+      throw new Error(`AI_${response.status}:${retryMs}: ${raw.slice(0, 160)}`);
     }
     try {
       return { status: response.status, body: JSON.parse(raw) };

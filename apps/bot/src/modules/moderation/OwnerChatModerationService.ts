@@ -73,7 +73,7 @@ const ANTI_PING_WARNING =
     /^(?:deja|permite|dale|da|habilita)\s+(?:que\s+)?(?:a\s+)?([\s\S]+)$/i;
   const REVOKE_COMMAND =
     /^quita(?:le|r)?\s+(?:el\s+permiso\s+)?(?:de\s+)?(?:a\s+)?([\s\S]+)$/i;
-  const PERMISSIONS_COMMAND = /^permisos\s+(?:de\s+|para\s+)?([\s\S]+)$/i;
+  const PERMISSIONS_COMMAND = /^permisos(?:\s+(?:de\s+|para\s+)?([\s\S]+))?$/i;
   const VERB_CAPABILITY: Record<VerbKind, AiCapability> = {
     mutea: "mutea",
     desmutea: "desmutea",
@@ -242,6 +242,14 @@ export class OwnerChatModerationService {
       (guild ? await guild.members.fetch(message.author.id).catch(() => null) : null);
     if (!guild || !member) return;
 
+    if (!text && message.attachments.size === 0) {
+      await this.replyRaw(
+        message,
+        "Decime que necesitas: resumen, permisos, busca o una orden de moderacion.",
+      );
+      return;
+    }
+
     const identity = await resolveIdentity(member, guild.id);
     const canSummarize = identity.capabilities.includes("resumir");
 
@@ -273,18 +281,12 @@ export class OwnerChatModerationService {
 
     if (identity.isOperator) {
       const grant = text.match(GRANT_COMMAND);
-      if (grant) {
-        await this.handleGrant(message, guild, grant[1]);
-        return;
-      }
+      if (grant && (await this.handleGrant(message, guild, grant[1] ?? ""))) return;
       const revoke = text.match(REVOKE_COMMAND);
-      if (revoke) {
-        await this.handleRevoke(message, guild, revoke[1]);
-        return;
-      }
+      if (revoke && (await this.handleRevoke(message, guild, revoke[1] ?? ""))) return;
       const permissions = text.match(PERMISSIONS_COMMAND);
       if (permissions) {
-        await this.handlePermissions(message, guild, permissions[1]);
+        await this.handlePermissions(message, guild, permissions[1] ?? "");
         return;
       }
     }
@@ -377,6 +379,7 @@ export class OwnerChatModerationService {
       limit: today ? 400 : 200,
       sinceMs,
       skipBots: true,
+      filter: (entry) => !CENTRAL_WORD.test(entry.content ?? ""),
     });
     const people = history.text ? history.text.split("\n").length : 0;
     if (people === 0) {
@@ -411,6 +414,7 @@ export class OwnerChatModerationService {
     const history = await readChannelHistory(channel as unknown as HistoryChannel, {
       limit: 300,
       skipBots: true,
+      filter: (entry) => !CENTRAL_WORD.test(entry.content ?? ""),
     });
     if (!history.text) {
       await this.replyRaw(message, "Aca no hablo nadie todavia: no hay discusion para analizar.");
@@ -463,15 +467,9 @@ export class OwnerChatModerationService {
     return null;
   }
 
-  private async handleGrant(message: Message, guild: Guild, rest: string): Promise<void> {
+  private async handleGrant(message: Message, guild: Guild, rest: string): Promise<boolean> {
     const parsed = await this.splitTarget(guild, rest);
-    if (!parsed) {
-      await this.replyRaw(
-        message,
-        "No entendi a quien ni que permiso. Ejemplo: central deja a pepe resumir tickets.",
-      );
-      return;
-    }
+    if (!parsed) return false;
     const capabilities = parsed.capability === "todo" ? [...AI_CAPABILITIES] : [parsed.capability];
     for (const capability of capabilities) {
       await aiPermissions.grant(guild.id, parsed.member.id, capability, message.author.id);
@@ -481,17 +479,12 @@ export class OwnerChatModerationService {
       message,
       `Listo: <@${parsed.member.id}> ahora puede ${labels}. Lo diste vos y podés quitarlo cuando quieras.`,
     );
+    return true;
   }
 
-  private async handleRevoke(message: Message, guild: Guild, rest: string): Promise<void> {
+  private async handleRevoke(message: Message, guild: Guild, rest: string): Promise<boolean> {
     const parsed = await this.splitTarget(guild, rest);
-    if (!parsed) {
-      await this.replyRaw(
-        message,
-        "No entendi a quien ni que permiso. Ejemplo: central quita a pepe resumir.",
-      );
-      return;
-    }
+    if (!parsed) return false;
     const removed = await aiPermissions.revoke(
       guild.id,
       parsed.member.id,
@@ -503,6 +496,7 @@ export class OwnerChatModerationService {
         ? `Listo: <@${parsed.member.id}> ya no tiene ${removed === 1 ? "ese permiso" : "esos permisos"}.`
         : `Ese usuario no tenia ese permiso.`,
     );
+    return true;
   }
 
   private async handlePermissions(message: Message, guild: Guild, rest: string): Promise<void> {
