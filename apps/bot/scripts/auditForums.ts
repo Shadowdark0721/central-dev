@@ -66,21 +66,27 @@ async function listThreads(forumId: string): Promise<Thread[]> {
   return [...seen.values()];
 }
 
-async function starterInfo(
+async function threadInfo(
   threadId: string,
 ): Promise<{ text: string; files: number; embeds: number; error: string | null }> {
   try {
-    const message = (await api(`/channels/${threadId}/messages/${threadId}`)) as {
+    const messages = (await api(`/channels/${threadId}/messages?limit=10`)) as {
+      id: string;
       content?: string;
       attachments?: unknown[];
       embeds?: unknown[];
-    };
-    return {
-      text: (message.content ?? "").trim(),
-      files: message.attachments?.length ?? 0,
-      embeds: message.embeds?.length ?? 0,
-      error: null,
-    };
+    }[];
+    const ordered = [...messages].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+    let files = 0;
+    let embeds = 0;
+    const parts: string[] = [];
+    for (const message of ordered) {
+      files += message.attachments?.length ?? 0;
+      embeds += message.embeds?.length ?? 0;
+      const content = (message.content ?? "").trim();
+      if (content) parts.push(content);
+    }
+    return { text: parts.join("\n").trim(), files, embeds, error: null };
   } catch (error) {
     return { text: "", files: 0, embeds: 0, error: String(error).slice(0, 120) };
   }
@@ -139,7 +145,7 @@ async function main(): Promise<void> {
       let files = 0;
       let embeds = 0;
       let fetchError: string | null = null;
-      const info = await starterInfo(thread.id);
+      const info = await threadInfo(thread.id);
       text = info.text;
       files = info.files;
       embeds = info.embeds;
