@@ -26,11 +26,12 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 - **Mute separado**: `desmutea` distingue mute forzado (fila `ForcedMute`) de timeout nativo de Discord y avisa cual saco.
 - **Stickers**: catalogo del guild con notas generadas por vision y cacheadas en `AiStickerNote`; el modelo pide uno con `[[sticker:NOMBRE]]` y el bot lo manda aparte.
 
-## Pendiente: autonomia web (fase siguiente)
+## Fase entregada: autonomia web
 
-- Detectar preguntas abiertas en el chat (sin que lo nombren) y responder con busqueda web y pasos concretos ("click aca, despues aca").
-- Si hay imagen, analizarla y guiar sobre esa captura.
-- Falta elegir proveedor de busqueda con API key, definir en que canales puede hablar solo, cuantos mensajes por hora y como evitar spam. Sin esas reglas no se implementa.
+- `AutonomyPolicy` decide cuando contesta sin que lo nombren: solo canales de texto (no hilos), mensajes con forma de pregunta, sin mencion a otra persona y sin links. Cooldown por canal (`AI_AUTONOMY_COOLDOWN_MS`, 120 s), tope diario (`AI_AUTONOMY_DAILY_LIMIT`, 40) y switch `AI_AUTONOMY`.
+- `WebSearch` usa Exa por REST (`EXA_API_KEY`) con cache de 10 minutos; sin resultados no contesta.
+- `answerQuestion` responde con pasos numerados, cita hasta dos links y, si hay imagen, guia sobre la captura.
+- Falta la key: hasta que se cargue `EXA_API_KEY` en Render, la autonomia queda apagada (todo lo demas funciona igual).
 
 ## Verificacion de esta fase
 
@@ -47,4 +48,5 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 
 1. Probar en Discord: `central resumen`, `central deja a <staff> resumir tickets`, `central desmutea a X` con timeout nativo, y que un no-delegado no pueda moderar.
 2. Confirmar que los stickers aparecen con nota (se analizan al arrancar; si el modelo de vision falla, no se guardan).
-3. Definir proveedor de busqueda y reglas de autonomia para la fase web.
+3. Cargar `EXA_API_KEY` en Render (Environment) y en el `.env` local para encender la autonomia; despues probar una pregunta sin nombrar a Central en un canal normal.
+4. Si la autonomia molesta en algun canal, bajar `AI_AUTONOMY_DAILY_LIMIT` o apagarla con `AI_AUTONOMY=false`.

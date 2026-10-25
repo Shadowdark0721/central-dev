@@ -15,6 +15,8 @@ import { identityPrompt, resolveIdentity, sanitizeOutgoing, type Identity } from
 import { readChannelHistory, startOfToday, type HistoryChannel } from "../ai/ChannelHistory.js";
 import { buildGuildData, looksLikeDataQuestion } from "../ai/GuildData.js";
 import { extractStickers, stickerCatalog, stickerPrompt } from "../ai/Stickers.js";
+import { canAnswer, looksLikeQuestion, noteAnswer, questionQuery } from "../ai/AutonomyPolicy.js";
+import { formatWebResults, searchWeb, webSearchReady } from "../ai/WebSearch.js";
 import {
   buildServerContext,
   canReadMessages,
@@ -148,7 +150,10 @@ export class OwnerChatModerationService {
         await this.handleOwnerPing(message);
       }
       const content = message.content ?? "";
-      if (!(await this.isAddressed(message, client, content))) return;
+      if (!(await this.isAddressed(message, client, content))) {
+        await this.maybeAutoAnswer(message);
+        return;
+      }
       await this.handleCommandish(message, client, content);
     }
 
@@ -302,6 +307,47 @@ export class OwnerChatModerationService {
       return;
     }
     await this.executeOwnerCommand(message, client, match.kind, match.rest);
+  }
+
+  private async maybeAutoAnswer(message: Message): Promise<void> {
+    if (!aiAssistant.enabled || !webSearchReady()) return;
+    const guild = message.guild;
+    const channel = message.channel;
+    if (!guild || !channel.isTextBased() || !("send" in channel)) return;
+    if (channel.isThread()) return;
+    const content = message.content ?? "";
+    if (!looksLikeQuestion(content)) return;
+    if (!canAnswer(channel.id)) return;
+    const member =
+      message.member ??
+      (await guild.members.fetch(message.author.id).catch(() => null));
+    if (!member) return;
+    const query = questionQuery(content);
+    const results = await searchWeb(query);
+    if (!results || results.length === 0) return;
+    const history = canReadMessages(channel)
+      ? await readChannelHistory(channel as unknown as HistoryChannel, { limit: 8 })
+      : null;
+    const images = await collectImages(message.attachments.values());
+    const identity = await resolveIdentity(member, guild.id);
+    const reply = await aiAssistant.answerQuestion({
+      userId: message.author.id,
+      authorName: member.user.username,
+      channelName: "name" in channel ? (channel.name ?? "canal") : "canal",
+      question: query,
+      identity: identityPrompt(identity),
+      internet: formatWebResults(results),
+      historyText: history?.text || undefined,
+      images,
+    });
+    if (!reply) return;
+    noteAnswer(channel.id);
+    await channel
+      .send({
+        content: sanitizeOutgoing(reply).slice(0, 1900),
+        allowedMentions: { parse: [] },
+      })
+      .catch(() => undefined);
   }
 
   private async replyRaw(message: Message, content: string): Promise<void> {
