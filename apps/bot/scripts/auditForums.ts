@@ -162,9 +162,12 @@ async function main(): Promise<void> {
         continue;
       }
       calls += 1;
-      const raw = await aiAssistant.classifyPost(
-        buildPayload(name, rubric.rule, thread.name, files, embeds, text),
-      );
+      const payload = buildPayload(name, rubric.rule, thread.name, files, embeds, text);
+      let raw = await aiAssistant.classifyPost(payload);
+      if (!raw) {
+        await sleep(1200);
+        raw = await aiAssistant.classifyPost(payload);
+      }
       if (!raw) {
         rows.push({ forum: name, threadId: thread.id, title: thread.name, ownerId: thread.owner_id ?? null, verdict: "error", destination: "", confidence: "", motivo: "", error: "sin respuesta" });
         continue;
