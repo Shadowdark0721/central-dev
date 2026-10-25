@@ -36,13 +36,13 @@ Reorganizar los foros del servidor de produccion de Central Dev: nombres claros,
 
 ### Fase 2: moderacion
 - portafolio (95 posts): 15 avisos. Dos se habian librado por respuesta y se borraron a mano (`1554904386336063579`, `1551725181217538078`); sus filas quedaron en `DELETED`.
-- tutoriales: 1 aviso, `como aprendo los scripts` (pregunta, va en ayuda).
-- recursos: 2 avisos (moon animator duplicado de tutoriales, pack de sonidos pedido en vez de compartido) y 2 posts vacios duplicados borrados (`Server con assets`, `Server Con ASETS`).
-- Los dos avisos de recursos son de usuarios que ya salieron del guild: `warn_user` devuelve `Unknown Member`, pero el aviso y el borrado programado si quedaron.
+- tutoriales: el post `cual es la manera mas facil de aprender scripts` se borro directo, sin aviso. El `Warn` que se habia creado quedo revocado (`revokedAt`).
+- recursos: los 2 posts vacios duplicados (`Server con assets`, `Server Con ASETS`) se borraron. Los 2 avisos que se habian publicado (moon animator y pack de sonidos) quedaron cancelados y sus mensajes editados a "Aviso cancelado por staff".
+- Criterio del usuario: recursos se deja quieto. Lo importante son los 3 foros principales (portafolio, comisiones, proyectos).
 
 ### Pendiente de fase 2
-- marketplace 19 posts, comisiones 24, proyectos 73, ayuda 94.
-- Casos ambiguos sin criterio cerrado: guias y videos dentro de `recursos` (podrian ir en `tutoriales`), y contenido tipo "Moon Animator gratis" (posible pirateria).
+- comisiones 24 posts, proyectos 73.
+- marketplace, ayuda, tutoriales, recursos y promo-juegos no se tocan mas: solo quedan con la fase 1 (etiquetas, `require_tag` y post de normas).
 
 ## Modelo de canales aprobado
 - `portafolio`: vitrina pasiva de trabajo terminado. Sin precio ni contratame.
