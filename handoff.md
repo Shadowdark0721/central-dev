@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Asistente IA del servidor Central Dev: responde en el chat con identidad verificada, historial bajo pedido, datos del servidor y stickers; clasifica posts de foro; y ejecuta moderacion solo a quien tenga permiso real. Gemini responde, Cloudflare clasifica.
+Asistente IA del servidor Central Dev: responde en el chat con identidad verificada, historial bajo pedido, datos del servidor y stickers; clasifica posts de foro; y ejecuta moderacion solo a quien tenga permiso real. Gemini responde y Cloudflare clasifica, con Cloudflare como respaldo del chat.
 
 ## Identidades (no mezclar)
 
@@ -13,51 +13,51 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 
 - `SERVER_OWNER_ID` en `IdentityContext.ts` (env `SERVER_OWNER_DISCORD_ID` si hace falta cambiarlo).
 - `sanitizeOutgoing` reemplaza su mencion y su nombre por "el dueño" en toda respuesta.
-- Si preguntan quien manda, el bot no lo menciona.
+- Bots reales: `Central Dev Resurfaced` (`1534781480939688138`, prod) y `Central Dev Test` (`1534792803966648320`). En el guild hay OTRO bot ajeno llamado `Central Support AI` (`1536293126904352798`) que no es de este repo y que en ticket #14 inventaba estado de investigacion.
 
 ## Fase entregada: identidad, permisos y contexto
 
-- **Identidad verificada**: `resolveIdentity` combina `isOwnerUser`, roles `AdminRole`/`StaffRole`/`CloseRole`, `DashboardAccess` y permisos de Discord. El prompt lleva el bloque "Identidad verificada" y la regla de no creerle a quien dice ser staff.
-- **Permisos por capacidad** (`AiPermission`): resumir, buscar, tickets, economia, postulaciones, mutea, desmutea, banea, desbanea, molesta, silenciar. El creador tiene todo. Por chat: `central deja a X resumir tickets`, `central quita a X banear`, `central permisos de X`, `central permisos`.
-- **Sin memoria pasiva**: se elimino `ConversationMemory`. El historial se lee al momento (`ChannelHistory`): 12 mensajes para chat, hasta 400 con "hoy" para resumenes.
-- **Resumenes**: `central resumen`, `central resumi lo de hoy`, `central a quien le das la razon` (cap `resumir`, solo creador o delegados).
-- **Busqueda global**: `central busca X` en hasta 12 canales que el que pregunta puede ver, 50 mensajes por canal, 5 coincidencias con link.
-- **Datos**: tickets, economia y postulaciones se inyectan solo si el usuario tiene la capacidad y la pregunta parece de ese tema.
-- **Mute separado**: `desmutea` distingue mute forzado (fila `ForcedMute`) de timeout nativo de Discord y avisa cual saco.
-- **Stickers**: catalogo del guild con notas generadas por vision y cacheadas en `AiStickerNote`; el modelo pide uno con `[[sticker:NOMBRE]]` y el bot lo manda aparte.
+- **Identidad verificada**: `resolveIdentity` combina `isOwnerUser`, roles `AdminRole`/`StaffRole`/`CloseRole`, `DashboardAccess` y permisos de Discord.
+- **Permisos por capacidad** (`AiPermission`): resumir, buscar, tickets, economia, postulaciones, mutea, desmutea, banea, desbanea, molesta, silenciar. Por chat: `central deja a X resumir tickets`, `central quita a X banear`, `central permisos de X`, `central permisos`.
+- **Historial al momento** (`ChannelHistory`): 12 mensajes para chat, hasta 400 con "hoy" para resumenes. Resumen y opinion ignoran bots y ademas los mensajes dirigidos a Central (el propio pedido no ensucia el resumen).
+- **Busqueda global**: `central busca X` en hasta 12 canales visibles, 50 mensajes por canal, 5 coincidencias con link.
+- **Mute separado**: `desmutea` distingue mute forzado (`ForcedMute`), timeout nativo de Discord y "no tiene ninguno", y avisa los minutos que quedaban.
+- **Stickers**: notas por vision en `AiStickerNote`, el modelo pide `[[sticker:NOMBRE]]` y el bot lo manda aparte.
 
 ## Fase entregada: autonomia web
 
-- `AutonomyPolicy` decide cuando contesta sin que lo nombren: solo canales de texto (no hilos), mensajes con forma de pregunta, sin mencion a otra persona y sin links. Cooldown por canal (`AI_AUTONOMY_COOLDOWN_MS`, 120 s), tope diario (`AI_AUTONOMY_DAILY_LIMIT`, 40) y switch `AI_AUTONOMY`.
-- `WebSearch` usa Exa por REST (`EXA_API_KEY`) con cache de 10 minutos; sin resultados no contesta.
-- `answerQuestion` responde con pasos numerados, cita hasta dos links y, si hay imagen, guia sobre la captura.
-- Falta la key: hasta que se cargue `EXA_API_KEY` en Render, la autonomia queda apagada (todo lo demas funciona igual).
+- `AutonomyPolicy` contesta sin que lo nombren solo en canales (no hilos), con forma de pregunta, con cooldown y tope diario. `WebSearch` usa Exa (`EXA_API_KEY`). Falta cargar la key en Render: sin ella la autonomia queda apagada.
 
-## Fase entregada: resumenes limpios y sin filtraciones
+## Fase entregada: respuestas que no se caen
 
-- **Cupo propio para resumenes**: `summarize` y `opinion` usan `canClassify()` (solo tope diario) en vez de `canCall()` (4 por minuto por usuario). Antes el resumen gastaba el mismo cupo que el chat y moria si ya habias usado la IA ese minuto.
-- **Reintento**: una segunda llamada con 1,2 s de espera si la primera falla; recien despues avisa que no pudo.
-- **Solo personas**: `readChannelHistory(..., skipBots: true)` en resumen y opinion; los mensajes de bots y comandos no entran al texto ni al conteo.
-- **Sin filtrar la cocina**: se prohibe mencionar herramientas internas, MCP, modelos, proveedores, panel, base de datos o configuracion. Ademas `sanitizeOutgoing` borra cualquier frase que nombre `MCP`, `Codebuff`, `Cursor`, `Prisma`, `Supabase`, `Postgres`, `API key`, `.env`, `webhook`, `deploy`, `logs`, `Render`, `Node` o `TypeScript`; si toda la respuesta era de eso, contesta que es interno.
-- **Encabezado util**: el resumen dice cuantos mensajes de personas leyo y si es de hoy o del canal/hilo.
+- **Causa raiz del silencio**: Gemini devolvio `429` con "You exceeded your current quota" en rafaga (19 veces en una corrida de pruebas). El cliente reintentaba una sola vez con 900 ms y el resumen/opinion dos veces con 1,2 s, asi que la respuesta terminaba en un mensaje de error o directo en nada.
+- **Backoff**: `AiClient` hace hasta 3 intentos, respeta el `retryDelay` que devuelve Gemini (tope 15 s) y usa 1,5 s / 3 s si no viene.
+- **Cola**: las llamadas al chat pasan por una cola con separacion minima de 900 ms (`throttle`), asi una rafaga no se come la cuota de un minuto.
+- **Respaldo**: si el proveedor principal falla igual, `AI_PROVIDER_FALLBACK=cloudflare` contesta con `@cf/meta/llama-3.3-70b-instruct-fp8-fast` (misma key que el clasificador). Probado forzando un `baseUrl` roto: responde el respaldo.
+- **Cupo del creador**: era 4/min y el creador se quedaba en silencio; ahora tiene 20/min y, si se pasa, recibe un aviso en vez de nada. Los usuarios comunes siguen en 4/min y en silencio para no dar de comer al spam.
+- **`central` a secas** ya no deja mudo al bot: contesta con la guia de comandos si no hay texto ni adjuntos.
+- **"deja"/"quita" sin objetivo** ya no contestan "No entendi a quien": caen al chat. Antes "central dale, podes revisar el ticket?" disparaba el parser de permisos.
+- **`central permisos`** sin argumento lista los delegados (antes solo funcionaba con nombre).
+
+## Suite e2e
+
+- `pnpm --filter @central-dev/bot test:e2e` (`apps/bot/scripts/e2eAi.ts`): 57 checks contra la base real de desarrollo, Gemini real y Cloudflare real, con tres "tickets" simulados (texto, no hilos) y canal #general.
+- Cubre: sanitizacion del dueño y de terminos internos, cupos, respaldo de proveedor, historial sin bots, resumen y resumen de hoy, opinion, permisos (otorgar/listar/revocar y corte al revocar), moderacion denegada, ban al creador denegado, desmuteo (forzado, timeout nativo, ninguno), busqueda, ticket sin mensajes de personas, inyeccion de prompt, mentira de identidad, mayusculas, respuesta a un mensaje del bot, e invariantes sobre TODO lo enviado (sin `yeicxb`, sin terminos internos, menos de 1900 chars).
 
 ## Verificacion de esta fase
 
-- `pnpm -r build` y `tsc --noEmit` en apps/bot: limpio.
-- Script temporal (borrado) con 35 checks contra SQLite real y mocks de Discord: alias de capacidades, sanitizacion del dueño, identidad, formato de historial, inicio del dia, permisos (otorgar, listar, revocar, cache), datos de tickets/economia/postulaciones con y sin permiso, stickers, y el routing del chat: sin permiso no banea y recibe burla, con permiso ejecuta, `desmutea` saca el timeout nativo y lo reporta, resumen sin permiso se rechaza. Todo PASS.
-- Migracion `20261025000000_ai_permissions` aplicada en dev (SQLite `db push`) y en Supabase prod via Management API; tablas `AiPermission` y `AiStickerNote` verificadas.
-- Resumenes: `canClassify()` pasa aunque el usuario ya haya gastado su cupo de chat; `formatHistory(..., true)` deja afuera al bot. `sanitizeOutgoing` sobre 4 casos: frase con `MCP` reemplazada por el aviso de interno, frase con `Prisma` eliminada conservando el resto, `yeicxb` convertido en "el dueño", y una frase normal intacta.
-- Render: deploy `78ac2e4` en `live`, `https://central-dev-sljc.onrender.com/api/health` responde 200.
+- `tsc --noEmit` y `pnpm --filter @central-dev/bot build`: limpios.
+- `pnpm test:e2e`: 57 PASS, 0 FAIL, dos corridas seguidas incluyendo la que antes daba 429.
+- Render: `849145d` y `dac81d0` en `live`; `https://central-dev-sljc.onrender.com/api/health` responde 200.
 
 ## Notas de deploy
 
-- `pnpm audit` en cero y 0 alertas de Dependabot desde el commit `4578e46`.
 - Render redeploya con cada push a `main`; usar `[skip render]` para commits de solo documentacion.
+- El ticket #14 de prod (`1536924116211339295`) lo contesta otro bot, `Central Support AI`, que no esta en este repo. No usar ese canal como prueba de este bot.
 
 ## Siguiente paso
 
-1. Probar en Discord que `central resumen` ya no falle ni hable de MCP, y que responda aunque hayas usado la IA hace un rato.
-2. Probar en Discord: `central resumen`, `central deja a <staff> resumir tickets`, `central desmutea a X` con timeout nativo, y que un no-delegado no pueda moderar.
-2. Confirmar que los stickers aparecen con nota (se analizan al arrancar; si el modelo de vision falla, no se guardan).
-3. Cargar `EXA_API_KEY` en Render (Environment) y en el `.env` local para encender la autonomia; despues probar una pregunta sin nombrar a Central en un canal normal.
-4. Si la autonomia molesta en algun canal, bajar `AI_AUTONOMY_DAILY_LIMIT` o apagarla con `AI_AUTONOMY=false`.
+1. Probar en un ticket nuevo del guild: `central resumen`, `central resumi lo de hoy`, `central a quien le das la razon`, `central deja a un staff resumir tickets`, `central desmutea a alguien con timeout nativo`.
+2. Repetir el resumen en el canal donde antes delato el MCP y confirmar que no aparece nada interno.
+3. Cargar `EXA_API_KEY` en Render para encender la autonomia y probar una pregunta sin nombrar a Central.
+4. Si la cuota de Gemini sigue cortando en horario pico, activar billing (Tier 1) o dejar que el respaldo de Cloudflare conteste.
