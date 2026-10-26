@@ -147,6 +147,7 @@ export class OwnerChatModerationService {
   private readonly strikes = new Map<string, { count: number; lastAt: number }>();
   private readonly mockAt = new Map<string, number>();
   private readonly seen = new Set<string>();
+  private readonly summaryAt = new Map<string, number>();
 
   constructor(deps: OwnerChatDeps) {
     this.deps = deps;
@@ -381,6 +382,11 @@ export class OwnerChatModerationService {
     await sendOwnerMock((payload) => channel.send(payload));
   }
 
+  private async typing(channel: unknown): Promise<void> {
+    const target = channel as { sendTyping?: () => Promise<void> };
+    await target.sendTyping?.().catch(() => undefined);
+  }
+
   private async replyRaw(message: Message, content: string): Promise<void> {
     const channel = message.channel;
     if (!channel.isTextBased() || !("send" in channel)) return;
@@ -401,6 +407,7 @@ export class OwnerChatModerationService {
       await this.replyRaw(message, "No puedo leer el historial de este canal.");
       return;
     }
+    await this.typing(channel);
     const scope = rest.trim().toLowerCase();
     const today = /\bhoy\b/.test(scope);
     const sinceMs = today ? startOfToday().getTime() : undefined;
@@ -430,12 +437,18 @@ export class OwnerChatModerationService {
     const header = today
       ? `Resumen de hoy de este ${label} (${people} mensajes de personas).`
       : `Resumen de los ultimos ${people} mensajes de personas de este ${label}${from}.`;
-    await this.replyRaw(
-      message,
-      reply
-        ? `${header}\n\n${reply}`
-        : "Se me trabo el resumen dos veces seguidas. Proba de nuevo en un minuto.",
-    );
+    if (reply) {
+      this.summaryAt.set(channel.id, Date.now());
+      await this.replyRaw(message, `${header}\n\n${reply}`);
+      return;
+    }
+    const recent = Date.now() - (this.summaryAt.get(channel.id) ?? 0) < 120_000;
+    if (!recent) {
+      await this.replyRaw(
+        message,
+        "Se me trabo el resumen dos veces seguidas. Proba de nuevo en un minuto.",
+      );
+    }
   }
 
   private async handleOpinion(message: Message, rest: string): Promise<void> {
@@ -444,6 +457,7 @@ export class OwnerChatModerationService {
       await this.replyRaw(message, "No puedo leer el historial de este canal.");
       return;
     }
+    await this.typing(channel);
     const history = await readChannelHistory(channel as unknown as HistoryChannel, {
       limit: 300,
       skipBots: true,
@@ -574,6 +588,7 @@ export class OwnerChatModerationService {
   ): Promise<void> {
     const channel = message.channel;
     if (!channel.isTextBased() || !("send" in channel)) return;
+    await this.typing(channel);
     const history = canReadMessages(channel)
       ? await readChannelHistory(channel as unknown as HistoryChannel, { limit: 12 })
       : null;

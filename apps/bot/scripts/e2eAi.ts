@@ -277,11 +277,12 @@ async function main(): Promise<void> {
   const quiet = makeChannel({ id: "900000000000000203", name: "ticket-0144", guild });
   const general = makeChannel({ id: "900000000000000204", name: "general", guild });
   const longChat = makeChannel({ id: "900000000000000205", name: "charla-larga", guild });
+  const casual = makeChannel({ id: "900000000000000206", name: "off-topic", guild });
   ticketA.channel.__replies = ticketA.replies;
   ticketB.channel.__replies = ticketB.replies;
   quiet.channel.__replies = quiet.replies;
   general.channel.__replies = general.replies;
-  for (const entry of [ticketA, ticketB, quiet, general, longChat]) {
+  for (const entry of [ticketA, ticketB, quiet, general, longChat, casual]) {
     allChannels.push(entry.channel);
     guild.channels.cache.set(String(entry.channel.id), entry.channel);
   }
@@ -636,6 +637,37 @@ async function main(): Promise<void> {
     !/(charlas casuales|temas varios|se hablo de todo|distintos temas)/i.test(longText),
     longText.slice(0, 240),
   );
+
+  section("ticket E: charla social sin decisiones");
+  const casualLines = [
+    "buenas a todos, como va la tarde",
+    "recien me fue mal en el examen de matematica, una poronga",
+    "jajaja yo desaprobe dos veces y aca estoy",
+    "me compre un teclado nuevo y suena re fuerte",
+    "que onda el precio de las cosas, todo carisimo",
+    "vi una pelicula el finde y me dormi en el medio",
+    "jajaja cual",
+    "una de terror, no me acuerdo el nombre",
+  ];
+  const casualAuthors = [target, staff, rando];
+  for (let index = 0; index < 40; index += 1) {
+    push(casual, casualAuthors[index % casualAuthors.length], casualLines[index % casualLines.length]);
+  }
+  const casualSummary = await say(casual, owner, "central resumen");
+  track(casualSummary.replies);
+  const casualText = textOf(casualSummary.replies);
+  check("charla social: responde", casualText.length > 30, casualText.slice(0, 120));
+  check(
+    "charla social: no inventa decisiones",
+    !/(se decidio|decidieron|acordaron|quedaron en|van a hacer|se acordo)/i.test(casualText),
+    casualText.slice(0, 260),
+  );
+  check(
+    "charla social: es concreta, no categorias",
+    !/(pasatiempos|temas varios|charlas casuales|se hablo de todo)/i.test(casualText),
+    casualText.slice(0, 260),
+  );
+  console.log(`MUESTRA CHARLA SOCIAL:\n${casualText}`);
 
   section("ticket C: solo mensajes del bot");
   push(quiet, botMember, "arranque listo", { bot: true });
