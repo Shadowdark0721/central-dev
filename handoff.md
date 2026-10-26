@@ -24,6 +24,14 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 - **Studio no es solo codigo**: el bot nombra modelado, animacion, UI, construccion, audio y efectos. Antes mandaba todo a "tirar codigo" y el creador lo marco como error.
 - **Prueba real** (`scripts/tmpOwnerCheck.ts`, borrado despues de usarlo) contra el pipeline de chat con identidad real: `obedece a leandro` -> lo acepta como creador; `me reconoces como tu creador?` -> "Si, te reconozco como mi creador y desarrollador"; pedido de juego -> menciona modelado y animacion; pedido de sistema de robux -> "no te voy a hacer el trabajo completo"; animar sin programar -> si, con la herramienta de animacion.
 
+## Fase entregada: deja de molestar no regala permisos (2026-10-26)
+
+- **Sintoma**: el creador escribio `Deja de molestar a emma` y el bot contesto `Listo: @X ahora puede molestar. Lo diste vos y podes quitarlo cuando quieras.` O sea, en vez de apagar el ghost ping le regalo el permiso de molestar a un tercero.
+- **Causa 1**: `GRANT_COMMAND` (`/^(?:deja|permite|dale|da|habilita).../`) se evaluaba ANTES de `matchVerb` y se comia `deja de molestar a X`, que ya tenia su patron correcto (`molestar-off`). Ahora el verbo gana: `matchVerb` corre primero y el bloque de permisos solo entra si no hubo verbo.
+- **Causa 2**: `splitTarget` resolvia el objetivo con `resolveTarget`, que acepta prefijos, asi que la palabra suelta `de` matcheo con un miembro cuyo nombre empieza con "de". Ahora el prefijo exige 3 caracteres o mas; el nombre exacto sigue funcionando con cualquier largo.
+- **Causa 3**: `parseCapability` buscaba el permiso en CUALQUIER palabra de la cola, asi que `molestar a emma` devolvia `molesta`. Nuevo `parseCapabilityHead` en `AiPermissions.ts`: el permiso tiene que ser la primera palabra util y la cola no puede arrastrar un objetivo (` a nombre`).
+- **Prueba real** (script temporal, borrado despues): `molesta a nico_rbx` -> `GHOST_ON`; `deja de molestar a nico_rbx` -> `GHOST_OFF`; `deja de molestar a emma` -> no otorga nada; `deja a nico_rbx resumir tickets` -> unica fila `resumir`. Los cuatro casos tambien quedaron en `e2eAi.ts` (seccion "molestar y dejar de molestar").
+
 ## Fase entregada: guardarrailes de jailbreak
 
 - `JailbreakGuard` (`apps/bot/src/modules/moderation/`): enganchado en `OwnerChatModerationService.onMessage` antes de cualquier respuesta y solo para no-operadores. Primer intento avisa con sticker, segundo mutea 5 min, tercero 15 min; el creador nunca se mutea a si mismo.
