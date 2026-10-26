@@ -19,7 +19,7 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 
 - **Anti-ping apagado por env**: `OwnerChatModerationService` ya no avisa ni mutea a quien etiqueta al dueño. Nuevo flag `ANTI_PING_ENABLED` (`apps/bot/src/env.ts`, default `true`), inyectado como `antiPingEnabled` en `OwnerChatDeps` (`services.ts`) y evaluado en `onMessage` antes de `handleOwnerPing`. `render.yaml` lo setea en `false`, asi que en prod queda apagado sin borrar codigo. `ANTI_PING_STRICT` sigue existiendo para cuando se vuelva a prender.
 - **Categoria STAFF de prod** (`1485419548571336737` / categoria `1534737940310134854`), estilo `╭・├・╰・` con emoji como el resto del server:
-  - `╭・📢anuncios-staff` `1564394237552889866` (nuevo): el staff lee, solo alto mando escribe.
+  - `╭・📢anuncios-staff` `1564394237552889866` (nuevo): el staff y el resto del alto mando lee, pero solo Dirección de Comunidad y Yeicxb escriben.
   - `├・💬staff` `1534738175472439430` (era `comandos-mod`): canal general del staff.
   - `├・📋logs` `1541592582591877130` (sigue admin-only).
   - `├・🚨logs-de-reporte` `1542523441687560192` (Soporte).
