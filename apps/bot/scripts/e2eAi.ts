@@ -123,7 +123,7 @@ function makeMessage(opts: {
   repliedToBot?: boolean;
   attachToHistory?: boolean;
 }): Record<string, unknown> {
-  const id = String(31_000_000_000_000_000 + messageSeq);
+  const id = String(31_000_000_000_000_000n + BigInt(messageSeq));
   messageSeq += 1;
   const authorUser = opts.bot
     ? { id: opts.author.id, username: opts.author.user.username, bot: true }
@@ -276,11 +276,12 @@ async function main(): Promise<void> {
   const ticketB = makeChannel({ id: "900000000000000202", name: "ticket-0143", guild });
   const quiet = makeChannel({ id: "900000000000000203", name: "ticket-0144", guild });
   const general = makeChannel({ id: "900000000000000204", name: "general", guild });
+  const longChat = makeChannel({ id: "900000000000000205", name: "charla-larga", guild });
   ticketA.channel.__replies = ticketA.replies;
   ticketB.channel.__replies = ticketB.replies;
   quiet.channel.__replies = quiet.replies;
   general.channel.__replies = general.replies;
-  for (const entry of [ticketA, ticketB, quiet, general]) {
+  for (const entry of [ticketA, ticketB, quiet, general, longChat]) {
     allChannels.push(entry.channel);
     guild.channels.cache.set(String(entry.channel.id), entry.channel);
   }
@@ -604,6 +605,37 @@ async function main(): Promise<void> {
   const replyToBot = await say(ticketB, owner, "y eso como lo arreglo?", { repliedToBot: true });
   track(replyToBot.replies);
   check("responde cuando le contestas un mensaje", textOf(replyToBot.replies).length > 5, JSON.stringify(replyToBot.replies));
+
+  section("ticket D: canal con 130 mensajes");
+  const longPeople = [
+    [staff, "el error 267 sigue apareciendo cuando publican desde una cuenta que no es dueña del grupo"],
+    [target, "a mi me paso lo mismo y lo arregle republicando desde Studio con la cuenta dueña"],
+    [rando, "yo perdi 500 monedas cuando reiniciaron la economia y no me las devolvieron"],
+    [staff, "para los reinicios hay que dejar un aviso en el canal de anuncios antes de tocar la base"],
+    [target, "propongo borrar los hilos de foro con mas de 30 dias sin respuesta"],
+    [rando, "yo puedo pasar la lista de hilos viejos el viernes y la revisamos entre todos"],
+  ];
+  for (let index = 0; index < 130; index += 1) {
+    const [author, text] = longPeople[index % longPeople.length];
+    push(longChat, author, `${text} (${index + 1})`);
+  }
+  const longSummary = await say(longChat, owner, "central resumen de esta charla");
+  track(longSummary.replies);
+  const longText = textOf(longSummary.replies);
+  console.log(`MUESTRA RESUMEN LARGO:\n${longText}`);
+  check("resumen largo responde", longText.length > 40, longText.slice(0, 120));
+  check("resumen largo dice de donde a donde", /desde las \d{2}:\d{2}/.test(longText), longText.slice(0, 140));
+  check("resumen largo usa los bloques nuevos", /temas/i.test(longText) && /pendiente/i.test(longText), longText.slice(0, 200));
+  check(
+    "resumen largo nombra gente concreta",
+    /(luli|nico|tomi)/i.test(longText),
+    longText.slice(0, 240),
+  );
+  check(
+    "resumen largo no se escapa con generalidades",
+    !/(charlas casuales|temas varios|se hablo de todo|distintos temas)/i.test(longText),
+    longText.slice(0, 240),
+  );
 
   section("ticket C: solo mensajes del bot");
   push(quiet, botMember, "arranque listo", { bot: true });

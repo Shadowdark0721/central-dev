@@ -12,7 +12,12 @@ import {
   type AiCapability,
 } from "../ai/AiPermissions.js";
 import { identityPrompt, resolveIdentity, sanitizeOutgoing, type Identity } from "../ai/IdentityContext.js";
-import { readChannelHistory, startOfToday, type HistoryChannel } from "../ai/ChannelHistory.js";
+import {
+  formatClock,
+  readChannelHistory,
+  startOfToday,
+  type HistoryChannel,
+} from "../ai/ChannelHistory.js";
 import { buildGuildData, looksLikeDataQuestion } from "../ai/GuildData.js";
 import { extractStickers, stickerCatalog, stickerPrompt } from "../ai/Stickers.js";
 import { canAnswer, looksLikeQuestion, noteAnswer, questionQuery } from "../ai/AutonomyPolicy.js";
@@ -141,13 +146,19 @@ export class OwnerChatModerationService {
   private readonly strictReplies: boolean;
   private readonly strikes = new Map<string, { count: number; lastAt: number }>();
   private readonly mockAt = new Map<string, number>();
+  private readonly seen = new Set<string>();
 
   constructor(deps: OwnerChatDeps) {
     this.deps = deps;
-    this.strictReplies = deps.strictReplies;
-  }    async onMessage(message: Message, client: Client): Promise<void> {
+    this.strictReplies = deps.strictReplies;    }    async onMessage(message: Message, client: Client): Promise<void> {
       if (!message.inGuild() || !message.guild) return;
       if (message.author.bot || message.webhookId) return;
+      if (this.seen.has(message.id)) return;
+      this.seen.add(message.id);
+      if (this.seen.size > 600) {
+        const oldest = this.seen.values().next().value;
+        if (oldest) this.seen.delete(oldest);
+      }
       if (!isOwnerUser(message.author.id)) {
         await this.handleOwnerPing(message);
       }
@@ -394,8 +405,9 @@ export class OwnerChatModerationService {
     const today = /\bhoy\b/.test(scope);
     const sinceMs = today ? startOfToday().getTime() : undefined;
     const history = await readChannelHistory(channel as unknown as HistoryChannel, {
-      limit: today ? 400 : 200,
+      limit: today ? 400 : 100,
       sinceMs,
+      maxChars: 18_000,
       skipBots: true,
       filter: (entry) => !CENTRAL_WORD.test(entry.content ?? ""),
     });
@@ -414,12 +426,15 @@ export class OwnerChatModerationService {
       history.text,
       scope || `resumen del ${label}`,
     );
+    const from = history.oldest ? ` (desde las ${formatClock(history.oldest)})` : "";
     const header = today
       ? `Resumen de hoy de este ${label} (${people} mensajes de personas).`
-      : `Resumen de los ultimos ${people} mensajes de personas de este ${label}.`;
+      : `Resumen de los ultimos ${people} mensajes de personas de este ${label}${from}.`;
     await this.replyRaw(
       message,
-      reply ? `${header}\n\n${reply}` : "Se me trabo el resumen ahora. Proba de nuevo en unos segundos.",
+      reply
+        ? `${header}\n\n${reply}`
+        : "Se me trabo el resumen dos veces seguidas. Proba de nuevo en un minuto.",
     );
   }
 

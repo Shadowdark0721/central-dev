@@ -147,7 +147,7 @@ function makeMessage(opts: {
   bot?: boolean;
   repliedToBot?: boolean;
 }): Record<string, unknown> {
-  const id = String(41_000_000_000_000_000 + messageSeq);
+  const id = String(41_000_000_000_000_000n + BigInt(messageSeq));
   messageSeq += 1;
   clockMs += 30_000;
   const author = opts.bot

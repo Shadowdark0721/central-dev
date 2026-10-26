@@ -61,7 +61,12 @@ function clock(date: Date): string {
     timeZone: TIMEZONE,
     hour: "2-digit",
     minute: "2-digit",
+    hour12: false,
   });
+}
+
+export function formatClock(date: Date): string {
+  return clock(date);
 }
 
 export function formatHistory(messages: Message[], skipBots = false): string {
