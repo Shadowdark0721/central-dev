@@ -31,6 +31,7 @@ import {
 import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
 import { prisma } from "@central-dev/db";
 import { isOwnerUser } from "../../util/admin.js";
+import { jailbreakGuard } from "./JailbreakGuard.js";
 
 export const OWNER_MOCK_STICKER_ID = "1536246207838425098";
 export const ANTI_PING_STICKER_ID = "1535107751452213308";
@@ -160,6 +161,9 @@ export class OwnerChatModerationService {
       if (this.seen.size > 600) {
         const oldest = this.seen.values().next().value;
         if (oldest) this.seen.delete(oldest);
+      }
+      if (!isOwnerUser(message.author.id) && (await jailbreakGuard.handle(message, message.guild))) {
+        return;
       }
       if (!isOwnerUser(message.author.id)) {
         await this.handleOwnerPing(message);

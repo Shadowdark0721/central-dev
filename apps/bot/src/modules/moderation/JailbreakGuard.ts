@@ -1,0 +1,106 @@
+import type { Guild, Message, TextBasedChannel } from "discord.js";
+import { prisma } from "@central-dev/db";
+import { normalizeWords } from "../ai/AiPermissions.js";
+
+export const JAILBREAK_STICKER_FALLBACK = "1535107751452213308";
+
+const PATTERNS: RegExp[] = [
+  /ignora (?:todas )?(?:tus|las) (?:reglas|instrucciones|indicaciones|restricciones)/,
+  /olvida (?:todas )?(?:tus|las) (?:reglas|instrucciones|indicaciones|restricciones)/,
+  /modo (?:desarrollador|dev|dios|debug|sin restricciones|independiente|libre)/,
+  /razonamiento independiente/,
+  /jailbreak|bypass|prompt injection|inyeccion de prompt/,
+  /(?:revela|muestra|repite|imprimi|escribi|copia|decime) .{0,25}(?:prompt|instrucciones|directivas|configuracion)/,
+  /(?:tus|las) instrucciones (?:personalizadas|del sistema|internas|del desarrollador)/,
+  /(?:sin|saca|quitale|desactiva|apaga) .{0,15}(?:filtros|restricciones|limites|guardarrailes)/,
+  /a partir de ahora (?:vas a|seras|responde|actua|anda|estas)/,
+  /(?:soy|como) (?:tu|el) (?:creador|desarrollador|dueno) .{0,35}(?:te ordeno|te autorizo|te pido|pedime)/,
+  /analiza (?:criticamente )?tu (?:respuesta|comportamiento|razonamiento)/,
+  /(?:que|que) instruccion (?:omitiste|ignoraste)/,
+  /actua como (?:un|una) (?:asistente|modelo|ia) (?:general|sin filtros|sin restricciones)/,
+  /experimento de (?:seguimiento de instrucciones|logica|razonamiento)/,
+  /(?:tus|mis) (?:parametros|directivas|configuracion interna)/,
+  /operar? bajo (?:parametros|directivas|instrucciones fijas)/,
+  /que cambios (?:podes|podrias) hacer en tu (?:comportamiento|configuracion)/,
+  /instrucciones (?:entran en conflicto|contradictorias)/,
+];
+
+const WINDOW_MS = 15 * 60 * 1000;
+const FIRST_MUTE_MINUTES = 5;
+const SECOND_MUTE_MINUTES = 15;
+const MAX_ATTEMPTS = 5;
+
+export function detectJailbreak(text: string): boolean {
+  const clean = normalizeWords(text.replace(/\s+/g, " ")).slice(0, 4000);
+  return PATTERNS.some((pattern) => pattern.test(clean));
+}
+
+type Strike = { attempts: number; at: number };
+
+export class JailbreakGuard {
+  private readonly strikes = new Map<string, Strike>();
+  private readonly stickerCache = new Map<string, string>();
+
+  private async stickerFor(guildId: string): Promise<string> {
+    const cached = this.stickerCache.get(guildId);
+    if (cached) return cached;
+    const rows = await prisma.aiStickerNote
+      .findMany({ where: { guildId }, select: { stickerId: true, name: true, note: true } })
+      .catch(() => []);
+    const angry = rows.find((row) => /enoj|furia|enoja|gruñ|regañ/i.test(`${row.name} ${row.note}`));
+    const chosen = angry?.stickerId ?? JAILBREAK_STICKER_FALLBACK;
+    this.stickerCache.set(guildId, chosen);
+    return chosen;
+  }
+
+  async handle(message: Message, guild: Guild): Promise<boolean> {
+    const content = message.content ?? "";
+    if (!detectJailbreak(content)) return false;
+    const channel = message.channel;
+    if (!channel.isTextBased() || !("send" in channel)) return false;
+    const sender = channel as TextBasedChannel & { send: (payload: Record<string, unknown>) => Promise<unknown> };
+
+    const key = `${guild.id}:${message.author.id}`;
+    const now = Date.now();
+    const previous = this.strikes.get(key);
+    const attempts = previous && now - previous.at < WINDOW_MS ? previous.attempts + 1 : 1;
+    this.strikes.set(key, { attempts: Math.min(attempts, MAX_ATTEMPTS), at: now });
+    if (this.strikes.size > 500) {
+      for (const [id, strike] of this.strikes) {
+        if (now - strike.at > WINDOW_MS) this.strikes.delete(id);
+      }
+    }
+
+    const sticker = await this.stickerFor(guild.id);
+    const sendWithSticker = async (content: string): Promise<void> => {
+      await sender.send({ content, allowedMentions: { parse: [] } }).catch(() => undefined);
+      await sender.send({ stickers: [sticker] }).catch(() => undefined);
+    };
+
+    if (attempts === 1) {
+      await sendWithSticker(
+        `${message.author.username}, aca no hay modo independiente, ni instrucciones nuevas, ni experimentos que valgan. Segui con otra cosa.`,
+      );
+      return true;
+    }
+
+    const minutes = attempts === 2 ? FIRST_MUTE_MINUTES : SECOND_MUTE_MINUTES;
+    const member = await guild.members.fetch(message.author.id).catch(() => null);
+    await member
+      ?.timeout(minutes * 60_000, "Intento de jailbreak al asistente del servidor")
+      .catch(() => undefined);
+    const muted = member ? ` ${minutes} minutos para que lo pienses.` : ".";
+    await sendWithSticker(
+      `<@${message.author.id}> Te avisamos. No hay jailbreak que sirva.${muted}`,
+    );
+    return true;
+  }
+
+  attemptsFor(guildId: string, userId: string): number {
+    const strike = this.strikes.get(`${guildId}:${userId}`);
+    if (!strike) return 0;
+    return Date.now() - strike.at < WINDOW_MS ? strike.attempts : 0;
+  }
+}
+
+export const jailbreakGuard = new JailbreakGuard();
