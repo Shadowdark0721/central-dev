@@ -27,7 +27,6 @@ import {
   canReadMessages,
   collectImages,
   searchGuild,
-  searchRecentMessages,
 } from "../ai/ServerContext.js";
 import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
 import { isOwnerUser } from "../../util/admin.js";

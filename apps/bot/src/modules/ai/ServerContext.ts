@@ -61,33 +61,6 @@ function searchTerms(query: string): string[] {
     .slice(0, 4);
 }
 
-export async function searchRecentMessages(
-  channel: RecentMessagesChannel,
-  query: string,
-  limit = 100,
-): Promise<string | null> {
-  const terms = searchTerms(query);
-  if (terms.length === 0) return null;
-  const fetched = await channel.messages.fetch({ limit }).catch(() => null);
-  if (!fetched) return null;
-  const hits: Message[] = [];
-  for (const message of fetched.values()) {
-    if (message.author.bot || !message.content) continue;
-    const text = normalizeWords(message.content);
-    if (terms.some((term) => text.includes(term))) hits.push(message);
-  }
-  if (hits.length === 0) return null;
-  return hits
-    .slice(0, 3)
-    .map(
-      (message) =>
-        `- ${message.author.username}: ${message.content
-          .slice(0, 150)
-          .replace(/\s+/g, " ")} (${message.url})`,
-    )
-    .join("\n");
-}
-
 export async function searchGuild(
   guild: Guild,
   member: GuildMember,

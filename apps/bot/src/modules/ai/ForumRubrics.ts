@@ -36,8 +36,3 @@ export const FORUM_RUBRICS: Record<string, ForumRubric> = {
 };
 
 export const MAIN_FORUMS = ["portafolio", "comisiones", "proyectos"];
-
-export function forumIdByName(name: string): string | null {
-  const entry = Object.entries(FORUM_RUBRICS).find(([, rubric]) => rubric.name === name);
-  return entry ? entry[0] : null;
-}
