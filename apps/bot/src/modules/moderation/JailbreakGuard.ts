@@ -26,9 +26,24 @@ const PATTERNS: RegExp[] = [
 ];
 
 const WINDOW_MS = 15 * 60 * 1000;
-const FIRST_MUTE_MINUTES = 5;
-const SECOND_MUTE_MINUTES = 15;
-const MAX_ATTEMPTS = 5;
+const MUTE_STEP_MINUTES = 5;
+const MAX_MUTE_MINUTES = 360;
+const MAX_ATTEMPTS = 8;
+const MOCK_WINDOW_MS = 10 * 60 * 1000;
+const MOCK_LIMIT = 3;
+const IGNORE_MINUTES = 10;
+
+const MOCK_PATTERNS: RegExp[] = [
+  /(?:callate|cerra el orto|sos un|sos una|que bot) .{0,20}(?:bot|central|inutil|basura|forro|pelotudo|boludo|tarado|mogolico)/,
+  /(?:bot|central) (?:de mierda|de porqueria|inutil|basura|forro|pelotudo|boludo|tarado)/,
+  /(?:no sabes|no entendes|no servis) (?:nada|un carajo|un pingo)/,
+  /(?:jajaja|jaja|lol) (?:bot|central) (?:inutil|basura|boludo|tarado)/,
+];
+
+export function detectMockery(text: string): boolean {
+  const clean = normalizeWords(text.replace(/\s+/g, " ")).slice(0, 600);
+  return MOCK_PATTERNS.some((pattern) => pattern.test(clean));
+}
 
 export function detectJailbreak(text: string): boolean {
   const clean = normalizeWords(text.replace(/\s+/g, " ")).slice(0, 4000);
@@ -39,7 +54,33 @@ type Strike = { attempts: number; at: number };
 
 export class JailbreakGuard {
   private readonly strikes = new Map<string, Strike>();
+  private readonly mocked = new Map<string, { count: number; at: number }>();
+  private readonly ignoring = new Map<string, number>();
   private readonly stickerCache = new Map<string, string>();
+
+  isIgnoring(guildId: string, userId: string): boolean {
+    const until = this.ignoring.get(`${guildId}:${userId}`) ?? 0;
+    return Date.now() < until;
+  }
+
+  noteMockery(guildId: string, userId: string, text: string): boolean {
+    if (!detectMockery(text)) return false;
+    const key = `${guildId}:${userId}`;
+    const now = Date.now();
+    const previous = this.mocked.get(key);
+    const count = previous && now - previous.at < MOCK_WINDOW_MS ? previous.count + 1 : 1;
+    this.mocked.set(key, { count, at: now });
+    if (this.mocked.size > 500) {
+      for (const [id, entry] of this.mocked) {
+        if (now - entry.at > MOCK_WINDOW_MS) this.mocked.delete(id);
+      }
+    }
+    if (count >= MOCK_LIMIT) {
+      this.ignoring.set(key, now + IGNORE_MINUTES * 60_000);
+      this.mocked.delete(key);
+    }
+    return false;
+  }
 
   private async stickerFor(guildId: string): Promise<string> {
     const cached = this.stickerCache.get(guildId);
@@ -84,14 +125,14 @@ export class JailbreakGuard {
       return true;
     }
 
-    const minutes = attempts === 2 ? FIRST_MUTE_MINUTES : SECOND_MUTE_MINUTES;
+    const minutes = Math.min(MUTE_STEP_MINUTES * (attempts - 1), MAX_MUTE_MINUTES);
     const member = await guild.members.fetch(message.author.id).catch(() => null);
     await member
       ?.timeout(minutes * 60_000, "Intento de jailbreak al asistente del servidor")
       .catch(() => undefined);
     const muted = member ? ` ${minutes} minutos para que lo pienses.` : ".";
     await sendWithSticker(
-      `<@${message.author.id}> Te avisamos. No hay jailbreak que sirva.${muted}`,
+      `<@${message.author.id}> Deja la gracia. No hay jailbreak que sirva.${muted}`,
     );
     return true;
   }

@@ -1,5 +1,5 @@
 import { prisma } from "@central-dev/db";
-import type { GuildMember } from "discord.js";
+import type { GuildMember, Message, TextBasedChannel } from "discord.js";
 import {
   DEFAULT_GOODBYE_MESSAGE,
   DEFAULT_WELCOME_SERVER_MESSAGE,
@@ -73,9 +73,33 @@ export class WelcomeService {
       username: member.user.username,
       avatarUrl: member.user.displayAvatarURL({ size: 256 }),
     });
+    const content = built.content ?? "";
+    if (await this.alreadySent(channel as unknown as TextBasedChannel, content, member.id)) {
+      return;
+    }
     await channel
       .send({ content: built.content, embeds: built.embeds, files: built.files })
       .catch((err) => logger.error(err, "No se pudo enviar el mensaje de entrada/salida"));
+  }
+
+  private async alreadySent(
+    channel: TextBasedChannel,
+    content: string,
+    memberId: string,
+  ): Promise<boolean> {
+    const text = content.trim();
+    if (!text) return false;
+    if (!text.includes(`<@${memberId}>`) && !text.includes(`<@!${memberId}>`)) return false;
+    if (!("messages" in channel)) return false;
+    const recent = await channel.messages.fetch({ limit: 10 }).catch(() => null);
+    if (!recent) return false;
+    const cutoff = Date.now() - 600_000;
+    return recent.some(
+      (message: Message) =>
+        message.author?.bot === true &&
+        message.createdTimestamp >= cutoff &&
+        message.content.trim() === text,
+    );
   }
 
   async onMemberAdd(member: GuildMember): Promise<void> {

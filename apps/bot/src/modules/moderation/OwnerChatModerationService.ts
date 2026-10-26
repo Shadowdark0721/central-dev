@@ -162,8 +162,10 @@ export class OwnerChatModerationService {
         const oldest = this.seen.values().next().value;
         if (oldest) this.seen.delete(oldest);
       }
-      if (!isOwnerUser(message.author.id) && (await jailbreakGuard.handle(message, message.guild))) {
-        return;
+      if (!isOwnerUser(message.author.id)) {
+        if (jailbreakGuard.isIgnoring(message.guild.id, message.author.id)) return;
+        jailbreakGuard.noteMockery(message.guild.id, message.author.id, message.content ?? "");
+        if (await jailbreakGuard.handle(message, message.guild)) return;
       }
       if (!isOwnerUser(message.author.id)) {
         await this.handleOwnerPing(message);
