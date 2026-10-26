@@ -204,7 +204,7 @@ export class AiAssistantService {
         "Si un dato no esta en los resumenes parciales, no lo inventes. Mejor decir que fue charla informal que inventar un plan.",
       ].join(" ");
 
-      const chunks = AiAssistantService.splitChunks(historyText, 6000).slice(-3);
+      const chunks = AiAssistantService.splitChunks(historyText, 9000).slice(-4);
       let source = historyText.slice(-12_000);
       if (chunks.length > 1) {
         const partials: string[] = [];

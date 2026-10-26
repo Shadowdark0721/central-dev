@@ -29,6 +29,7 @@ import {
   searchGuild,
 } from "../ai/ServerContext.js";
 import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
+import { prisma } from "@central-dev/db";
 import { isOwnerUser } from "../../util/admin.js";
 
 export const OWNER_MOCK_STICKER_ID = "1536246207838425098";
@@ -419,10 +420,14 @@ export class OwnerChatModerationService {
     const scope = rest.trim().toLowerCase();
     const today = /\bhoy\b/.test(scope);
     const sinceMs = today ? startOfToday().getTime() : undefined;
+    const ticket = await prisma.ticket
+      .findUnique({ where: { channelId: channel.id }, select: { number: true } })
+      .catch(() => null);
+    const wide = today || Boolean(ticket);
     const history = await readChannelHistory(channel as unknown as HistoryChannel, {
-      limit: today ? 400 : 100,
+      limit: wide ? 400 : 100,
       sinceMs,
-      maxChars: 18_000,
+      maxChars: wide ? 40_000 : 18_000,
       skipBots: true,
       filter: (entry) => !CENTRAL_WORD.test(entry.content ?? ""),
     });
@@ -442,9 +447,10 @@ export class OwnerChatModerationService {
       scope || `resumen del ${label}`,
     );
     const from = history.oldest ? ` (desde las ${formatClock(history.oldest)})` : "";
+    const ticketLabel = ticket ? ` del ticket #${ticket.number}` : "";
     const header = today
-      ? `Resumen de hoy de este ${label} (${people} mensajes de personas).`
-      : `Resumen de los ultimos ${people} mensajes de personas de este ${label}${from}.`;
+      ? `Resumen de hoy de este ${label}${ticketLabel} (${people} mensajes de personas).`
+      : `Resumen de los ultimos ${people} mensajes de personas de este ${label}${ticketLabel}${from}.`;
     if (reply) {
       this.summaryAt.set(channel.id, Date.now());
       await this.replyRaw(message, `${header}\n\n${reply}`);
