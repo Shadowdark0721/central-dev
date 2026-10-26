@@ -15,6 +15,13 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 - `sanitizeOutgoing` reemplaza su mencion y su nombre por "el dueño" en toda respuesta.
 - Bots reales: `Central Dev Resurfaced` (`1534781480939688138`, prod) y `Central Dev Test` (`1534792803966648320`). En el guild hay OTRO bot ajeno llamado `Central Support AI` (`1536293126904352798`) que no es de este repo y que en ticket #14 inventaba estado de investigacion.
 
+## Fase entregada: foros que no se borraban (2026-10-26)
+
+- **Sintoma**: el clasificador marcaba posts fuera de foro pero no borraba ninguno. Causa: `AI_FORUM_AUTODELETE` estaba en `false` en el dashboard de Render (no en `render.yaml`), asi que `ForumClassifierService.onThreadCreate` solo logueaba `Post clasificado fuera de lugar` y volvia. Segunda causa: solo corre al crear el post, los viejos nunca se re-evaluaron.
+- **Arreglo**: `AI_FORUM_AUTODELETE=true` puesto por API en Render (`PUT /v1/services/{id}/env-vars/AI_FORUM_AUTODELETE`) y deploy manual, porque el cambio de env no disparo deploy solo.
+- **Limpieza**: borrados los 9 posts de `portafolio` que la tabla marcaba fuera de lugar (`1562952799409668207`, `1560349353061646476`, `1558884829083336714`, `1552519203716735036`, `1548989867923345458`, `1559997740111503360`, `1539088055112040469`, `1541898975777529906`, `1560599421517824000`). Uno ya no existia (lo habia barrido el sweep de avisos vencidos). Verificado: los 9 dan 404.
+- **Flujo nuevo**: post fuera de foro + confianza alta -> aviso con el foro correcto -> borrado a los 30 min. Se cancela con el boton "Cancelar aviso" (solo staff con acceso de escritura al dashboard).
+
 ## Fase entregada: anti-ping apagado y categoria STAFF ordenada (2026-10-26)
 
 - **Anti-ping apagado por env**: `OwnerChatModerationService` ya no avisa ni mutea a quien etiqueta al dueño. Nuevo flag `ANTI_PING_ENABLED` (`apps/bot/src/env.ts`, default `true`), inyectado como `antiPingEnabled` en `OwnerChatDeps` (`services.ts`) y evaluado en `onMessage` antes de `handleOwnerPing`. `render.yaml` lo setea en `false`, asi que en prod queda apagado sin borrar codigo. `ANTI_PING_STRICT` sigue existiendo para cuando se vuelva a prender.
