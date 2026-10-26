@@ -53,6 +53,7 @@ const STRIKE_PHRASES = [
 ];
 
 const ANTI_PING_BASE_MINUTES = 2;
+const MOCK_COOLDOWN_MS = 30_000;
 
 const SILENCE_ON_PHRASES = [
   (who: string) => `Hecho. Lo que escriba <@${who}> va directo a la nada.`,
@@ -139,6 +140,7 @@ export class OwnerChatModerationService {
   private readonly deps: OwnerChatDeps;
   private readonly strictReplies: boolean;
   private readonly strikes = new Map<string, { count: number; lastAt: number }>();
+  private readonly mockAt = new Map<string, number>();
 
   constructor(deps: OwnerChatDeps) {
     this.deps = deps;
@@ -305,7 +307,7 @@ export class OwnerChatModerationService {
 
     const capability = VERB_CAPABILITY[match.kind];
     if (!identity.capabilities.includes(capability)) {
-      await sendOwnerMock((payload) => channel.send(payload));
+      await this.sendMock(channel, message.author.id);
       return;
     }
     await this.executeOwnerCommand(message, client, match.kind, match.rest);
@@ -350,6 +352,22 @@ export class OwnerChatModerationService {
         allowedMentions: { parse: [] },
       })
       .catch(() => undefined);
+  }
+
+  private async sendMock(
+    channel: { send: (payload: { content: string; stickers?: string[] }) => Promise<unknown> },
+    userId: string,
+  ): Promise<void> {
+    const last = this.mockAt.get(userId) ?? 0;
+    if (Date.now() - last < MOCK_COOLDOWN_MS) return;
+    this.mockAt.set(userId, Date.now());
+    if (this.mockAt.size > 500) {
+      const cutoff = Date.now() - MOCK_COOLDOWN_MS;
+      for (const [key, at] of this.mockAt) {
+        if (at < cutoff) this.mockAt.delete(key);
+      }
+    }
+    await sendOwnerMock((payload) => channel.send(payload));
   }
 
   private async replyRaw(message: Message, content: string): Promise<void> {

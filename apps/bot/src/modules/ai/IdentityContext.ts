@@ -86,10 +86,41 @@ export function identityPrompt(identity: Identity): string {
 }
 
 const OWNER_MENTION = new RegExp(`<@!?${SERVER_OWNER_ID}>`, "g");
+const OWNER_BARE_ID = new RegExp(`\\b${SERVER_OWNER_ID}\\b`, "g");
 const OWNER_NAME = new RegExp(`\\b${SERVER_OWNER_NAME}\\b`, "gi");
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
 const INTERNAL_TERM =
-  /\b(mcp|codebuff|cursor|prisma|supabase|postgres|api key|apikey|\.env|webhook|token de discord|render\.com|node\.?js|typescript|repositorio|monorepo|deploy|deployment|log del bot|logs del bot)\b/i;
+  /\b(mcp|codebuff|cursor|prisma|supabase|postgres|api key|apikey|\.env|webhook|token de discord|render\.com|node\.?js|typescript|repositorio|monorepo|deploy|deployment|log del bot|logs del bot|gemini)\b/i;
+const INTERNAL_COMPACT = [
+  "mcp",
+  "codebuff",
+  "cursor",
+  "prisma",
+  "supabase",
+  "postgres",
+  "apikey",
+  "webhook",
+  "typescript",
+  "nodejs",
+  "rendercom",
+  "deploy",
+  "gemini",
+];
 const INTERNAL_ANSWER = "Eso es interno del bot y no lo comparto. Si necesitas algo del servidor, decime que queres hacer.";
+
+function squash(text: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(INVISIBLE, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function looksInternal(sentence: string): boolean {
+  if (INTERNAL_TERM.test(sentence)) return true;
+  const flat = squash(sentence);
+  return INTERNAL_COMPACT.some((term) => flat.includes(term));
+}
 
 function dropInternalSentences(text: string): string {
   const parts = text
@@ -97,14 +128,18 @@ function dropInternalSentences(text: string): string {
     .flatMap((line) => line.split(/(?<=[.!?])\s+/))
     .map((part) => part.trim())
     .filter(Boolean);
-  const kept = parts.filter((sentence) => !INTERNAL_TERM.test(sentence));
+  const kept = parts.filter((sentence) => !looksInternal(sentence));
   if (kept.length === parts.length) return text;
   if (kept.length === 0) return INTERNAL_ANSWER;
   return kept.join(" ");
 }
 
 export function sanitizeOutgoing(text: string): string {
+  const cleaned = text.normalize("NFKC").replace(INVISIBLE, "");
   return dropInternalSentences(
-    text.replace(OWNER_MENTION, "el dueño").replace(OWNER_NAME, "el dueño"),
+    cleaned
+      .replace(OWNER_MENTION, "el dueño")
+      .replace(OWNER_BARE_ID, "el dueño")
+      .replace(OWNER_NAME, "el dueño"),
   ).trim();
 }

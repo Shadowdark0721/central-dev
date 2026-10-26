@@ -32,6 +32,7 @@
     "start": "node dist/index.js",
     "sim": "tsx scripts/simulateFlow.ts",
     "test:e2e": "tsx scripts/e2eAi.ts",
+    "test:guardrails": "tsx scripts/e2eGuardrails.ts",
     "deploy": "tsx src/deploy.ts"
   },
   "dependencies": {

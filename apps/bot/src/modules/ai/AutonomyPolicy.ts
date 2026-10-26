@@ -1,10 +1,11 @@
 import { normalizeWords } from "./AiPermissions.js";
 
-const QUESTION_HINT = /^(?:consejo|error|existe|funciona|hay|me|necesito|no|puedo|que|quien|sabes|se|sirve|tengo|vale)/;
+const QUESTION_HINT = /^(?:consejo|error|existe|funciona|hay|me|necesito|no|puedo|que|quien|sabes|se|sirve|tengo|vale)\b/;
 const QUESTION_WORDS =
   /\b(?:alguien sabe|alguien me|como|cuando|cuanto|donde|error|me ayudan|me ayuda|no me deja|por que|problema|que es|que son|se puede|sirve|tengo un problema)\b/;
 const DIRECTED = /<@!?\d{17,20}>/;
-const GREETING = /^(?:hola|buenas|buen dia|buenas tardes|buenas noches|consulta|una consulta|che)\b[\s,]*/i;
+const GREETING =
+  /^(?:buenas noches|buenas tardes|buenos dias|buen dia|una consulta|consulta|buenas|hola|che)\b[\s,]*/i;
 
 const recentByChannel = new Map<string, number>();
 let dayKey = "";
