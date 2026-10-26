@@ -29,6 +29,6 @@ export const config = {
   deletedMessagesEnabled: (process.env.DELETED_MESSAGES_ENABLED ?? "true") === "true",
   reputationEnabled: (process.env.REPUTATION_ENABLED ?? "true") === "true",
   antiPingStrict: (process.env.ANTI_PING_STRICT ?? "false") === "true",
-  antiPingEnabled: (process.env.ANTI_PING_ENABLED ?? "true") === "true",
+  antiPingEnabled: (process.env.ANTI_PING_ENABLED ?? "false") === "true",
   publicUrl: process.env.PUBLIC_URL ?? "",
 };
