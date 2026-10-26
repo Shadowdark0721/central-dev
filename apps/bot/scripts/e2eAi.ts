@@ -570,6 +570,21 @@ async function main(): Promise<void> {
     textOf(selfTarget.replies).slice(0, 120),
   );
 
+  section("molestar y dejar de molestar");
+  const ghostOn = await say(ticketA, owner, "central molesta a nico_rbx diciendole che");
+  track(ghostOn.replies);
+  check("activa el ghost ping", /GHOST_ON/.test(textOf(ghostOn.replies)), textOf(ghostOn.replies).slice(0, 160));
+
+  const ghostOff = await say(ticketA, owner, "central deja de molestar a nico_rbx");
+  track(ghostOff.replies);
+  const ghostOffText = textOf(ghostOff.replies);
+  check("deja de molestar apaga el ghost ping", /GHOST_OFF/.test(ghostOffText), ghostOffText.slice(0, 160));
+  check("deja de molestar no da permisos", !/ahora puede/i.test(ghostOffText), ghostOffText.slice(0, 160));
+  check(
+    "deja de molestar no escribe permisos en la base",
+    (await prisma.aiPermission.count({ where: { guildId: GUILD_ID, userId: TARGET_ID } })) === 0,
+  );
+
   section("ticket B: monedas perdidas");
   push(ticketB, rando, "perdi 500 monedas despues del reinicio del bot");
   push(ticketB, staff, "a mi me paso y me las devolvieron con el historial de balance");

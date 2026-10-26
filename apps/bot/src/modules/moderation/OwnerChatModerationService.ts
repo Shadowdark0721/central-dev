@@ -8,7 +8,7 @@ import {
   AI_CAPABILITIES,
   aiPermissions,
   capabilityLabel,
-  parseCapability,
+  parseCapabilityHead,
   type AiCapability,
 } from "../ai/AiPermissions.js";
 import { identityPrompt, resolveIdentity, sanitizeOutgoing, type Identity } from "../ai/IdentityContext.js";
@@ -78,7 +78,7 @@ const ANTI_PING_WARNING =
   const OPINION_COMMAND =
     /^(?:a\s+)?qui[eé]n\s+le\s+das\s+la\s+raz[oó]n\b[\s,]*(?:a\s+|de\s+)?([\s\S]*)$/i;
   const GRANT_COMMAND =
-    /^(?:deja|permite|dale|da|habilita)\s+(?:que\s+)?(?:a\s+)?([\s\S]+)$/i;
+    /^(?:(?:deja(?!\s+de\b))|permite|dale|da|habilita)\s+(?:que\s+)?(?:a\s+)?([\s\S]+)$/i;
   const REVOKE_COMMAND =
     /^quita(?:le|r)?\s+(?:el\s+permiso\s+)?(?:de\s+)?(?:a\s+)?([\s\S]+)$/i;
   const PERMISSIONS_COMMAND = /^permisos(?:\s+(?:de\s+|para\s+)?([\s\S]+))?$/i;
@@ -298,7 +298,8 @@ export class OwnerChatModerationService {
       return;
     }
 
-    if (identity.isOperator) {
+    let match = this.matchVerb(text);
+    if (!match && identity.isOperator) {
       const grant = text.match(GRANT_COMMAND);
       if (grant && (await this.handleGrant(message, guild, grant[1] ?? ""))) return;
       const revoke = text.match(REVOKE_COMMAND);
@@ -310,7 +311,6 @@ export class OwnerChatModerationService {
       }
     }
 
-    let match = this.matchVerb(text);
     if (!match) {
       if (identity.isOperator) {
         const interpreted = await aiAssistant.interpretCommand(text, message.author.id);
@@ -542,11 +542,12 @@ export class OwnerChatModerationService {
     const words = rest.trim().split(/\s+/);
     for (let take = Math.min(3, words.length - 1); take >= 1; take -= 1) {
       const candidate = words.slice(0, take).join(" ");
+      if (candidate.replace(/[^\p{L}\p{N}]/gu, "").length < 3) continue;
       const member = await this.resolveTarget(guild, candidate);
       if (!member) continue;
       const tail = words.slice(take).join(" ").trim();
       if (/^todo\b/i.test(tail)) return { member, capability: "todo" };
-      const capability = parseCapability(tail);
+      const capability = parseCapabilityHead(tail);
       if (capability) return { member, capability };
     }
     const mention = rest.match(/<@!?(\d{17,20})>/);
@@ -554,7 +555,7 @@ export class OwnerChatModerationService {
       const member = await guild.members.fetch(mention[1]).catch(() => null);
       const tail = rest.replace(mention[0], " ").trim();
       if (member && /^todo\b/i.test(tail)) return { member, capability: "todo" };
-      const capability = parseCapability(tail);
+      const capability = parseCapabilityHead(tail);
       if (member && capability) return { member, capability };
     }
     return null;
@@ -897,6 +898,7 @@ export class OwnerChatModerationService {
         member.displayName.toLowerCase() === query,
     );
     if (exact) return exact;
+    if (query.length < 3) return null;
     return (
       cache.find(
         (member) =>

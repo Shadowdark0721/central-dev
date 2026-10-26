@@ -87,6 +87,15 @@ export function parseCapability(text: string): AiCapability | null {
   return null;
 }
 
+export function parseCapabilityHead(text: string): AiCapability | null {
+  const clean = normalizeWords(text)
+    .replace(/\b(?:que|pueda|puede|permiso|permisos|para|el|la|los|las|de|del|en)\b/g, " ")
+    .trim();
+  if (/\ba\s+\S+/.test(clean)) return null;
+  const head = clean.split(/[^a-z]+/).filter(Boolean)[0];
+  return head ? ALIASES[head] ?? null : null;
+}
+
 export function capabilityLabel(capability: AiCapability): string {
   return LABELS[capability];
 }
