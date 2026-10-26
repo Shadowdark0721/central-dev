@@ -451,6 +451,20 @@ async function main(): Promise<void> {
   check("resumen no habla de MCP", !/mcp|codebuff/i.test(summaryAText), summaryAText.slice(0, 200));
   check("resumen no dice que no pudo", !/no pude resumir/i.test(summaryAText), summaryAText.slice(0, 120));
 
+  const repeated = await say(ticketA, owner, "central resumen");
+  track(repeated.replies);
+  check(
+    "el segundo resumen seguido no gasta otra llamada",
+    /ya te mande un resumen/i.test(textOf(repeated.replies)),
+    textOf(repeated.replies).slice(0, 160),
+  );
+  check(
+    "el segundo resumen no muestra error",
+    !/se me trabo/i.test(textOf(repeated.replies)),
+    textOf(repeated.replies).slice(0, 160),
+  );
+  process.env.AI_SUMMARY_COOLDOWN_MS = "0";
+
   const today = await say(ticketA, owner, "central resumi lo de hoy");
   track(today.replies);
   const todayText = textOf(today.replies);

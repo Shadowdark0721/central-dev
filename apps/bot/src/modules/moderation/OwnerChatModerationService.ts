@@ -407,6 +407,15 @@ export class OwnerChatModerationService {
       await this.replyRaw(message, "No puedo leer el historial de este canal.");
       return;
     }
+    const cooldownMs = Number(process.env.AI_SUMMARY_COOLDOWN_MS ?? 180_000);
+    const lastSummary = this.summaryAt.get(channel.id) ?? 0;
+    if (Number.isFinite(cooldownMs) && cooldownMs > 0 && Date.now() - lastSummary < cooldownMs) {
+      await this.replyRaw(
+        message,
+        "Ya te mande un resumen hace un toque. Si queres otro con lo nuevo, pedilo en un par de minutos.",
+      );
+      return;
+    }
     await this.typing(channel);
     const scope = rest.trim().toLowerCase();
     const today = /\bhoy\b/.test(scope);
