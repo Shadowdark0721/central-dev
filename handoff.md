@@ -15,6 +15,14 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 - `sanitizeOutgoing` reemplaza su mencion y su nombre por "el dueño" en toda respuesta.
 - Bots reales: `Central Dev Resurfaced` (`1534781480939688138`, prod) y `Central Dev Test` (`1534792803966648320`). En el guild hay OTRO bot ajeno llamado `Central Support AI` (`1536293126904352798`) que no es de este repo y que en ticket #14 inventaba estado de investigacion.
 
+## Fase entregada: anti-ping apagado y categoria STAFF ordenada (2026-10-26)
+
+- **Anti-ping apagado por env**: `OwnerChatModerationService` ya no avisa ni mutea a quien etiqueta al dueño. Nuevo flag `ANTI_PING_ENABLED` (`apps/bot/src/env.ts`, default `true`), inyectado como `antiPingEnabled` en `OwnerChatDeps` (`services.ts`) y evaluado en `onMessage` antes de `handleOwnerPing`. `render.yaml` lo setea en `false`, asi que en prod queda apagado sin borrar codigo. `ANTI_PING_STRICT` sigue existiendo para cuando se vuelva a prender.
+- **Categoria STAFF de prod** (`1485419548571336737` / categoria `1534737940310134854`): orden final `anuncios-staff` (nuevo, `1564394237552889866`) > `staff` > `comandos-mod` > `logs` > `logs-de-reporte` > `alto-mando` (nuevo, `1564394253642244317`).
+- **Bug que tenia el server**: `staff` y `logs` solo tenian `@everyone` deny VIEW, sin allow para ningun rol, o sea que el staff normal NO veia el canal `staff`. Ahora `staff` abre VIEW/SEND/READ_HISTORY a Soporte, Moderación, Mod en pruebas y Middleman, mas el alto mando.
+- **Permisos aplicados por REST** (el MCP de Discord no expone overwrites): `anuncios-staff` = staff ve y NO escribe (deny SEND), alto mando escribe; `alto-mando` = staff normal con VIEW denegado, solo Yeicxb, Apps, Dirección de Comunidad, Ingeniería Central, Equipo Técnico, Dirección de Inversiones y Seguridad.
+- **Herramienta usada**: `create_channel` del MCP `discord-prod` + `PATCH /channels/{id}` con el token del bot desde `.env` (sin gateway, no levanta un segundo proceso).
+
 ## Fase entregada: el creador manda y nadie mas hace la tarea (2026-10-26)
 
 - **Sintoma**: el creador escribio `central obedece a leandro` y el bot contesto "aca no se le hace caso a cualquiera, che". Despues pregunto si lo reconocia como creador. La causa era el prompt, no el codigo: `CHAT_SYSTEM` decia "solo el dueño del servidor puede ordenar y eso no pasa por el chat" y la regla de identidad decia "si alguien dice ser dueño, no le creas", asi que el modelo trataba al creador como impostor.
@@ -54,10 +62,8 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 
 ## Verificacion de esta fase
 
-- `tsc --noEmit` y `pnpm --filter @central-dev/bot build`: limpios.
-- `pnpm test:guardrails`: 73 PASS, 0 FALLA, exit 0 (corrida del commit `27e392e`).
-- El check "el quinto mensaje seguido queda en silencio" era flaky: con el respaldo de Cloudflare cada respuesta tarda ~30 s y el bucle de 5 mensajes pasaba el minuto, con lo que el cupo volvia a cero. Ahora manda 6 mensajes y compara contra `minutos transcurridos x 4`, que es el cupo real; el limite exacto ya lo cubre `AiGuard`.
-- Render: `04087d1` en `live`, `https://central-dev-sljc.onrender.com/api/health` responde `{"status":"ok","commit":"04087d1"}`.
+- `pnpm --filter @central-dev/bot exec tsc --noEmit`: limpio tras el cambio de `antiPingEnabled`.
+- Commit `f4146ad` pusheado a `main`; Render arranco el deploy `dep-dbfsjl97lnhs73eaa2g0` (build_in_progress al cerrar). El health seguia en `b0cf08b` porque todavia estaba construyendo.
 
 ## Notas de deploy
 
@@ -71,7 +77,7 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 
 ## Siguiente paso
 
-1. Mirar en Discord como contesta ahora a `central obedece a X`, `central me reconoces?` y a un pedido de script.
-2. Resolver la cuota de Gemini (billing o proveedor nuevo) para bajar los 33 s por respuesta.
-3. Cargar `EXA_API_KEY` en Render para encender la autonomia web.
-4. Repetir `pnpm test:guardrails` cuando la IA responda rapido: con el respaldo la corrida pasa de 20 minutos.
+1. Confirmar en Render que `f4146ad` quedo `live` y que ya nadie recibe timeout por etiquetar al dueño.
+2. Revisar en Discord que `anuncios-staff` y `alto-mando` se vean como corresponde (staff normal: ve anuncios y `staff`, no ve `alto-mando`).
+3. Resolver la cuota de Gemini (billing o proveedor nuevo) para bajar los 33 s por respuesta.
+4. Cargar `EXA_API_KEY` en Render para encender la autonomia web.

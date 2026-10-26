@@ -298,3 +298,10 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - `JailbreakGuard` mutea intentos de jailbreak de no-operadores (5 min al segundo, 15 al tercero) y el creador nunca se mutea.
 - Deploy: el auto-deploy de Render a veces no dispara; el workaround es `POST /v1/services/srv-d9qj8a142hec73eeg64g/deploys` con `RENDER_API_KEY`. Health en `https://central-dev-sljc.onrender.com/api/health`.
 - Cuota de Gemini agotada (429 en todas las llamadas): responde el respaldo de Cloudflare en ~33 s por mensaje.
+
+## Anti-ping y categoria STAFF (2026-10-26)
+
+- `ANTI_PING_ENABLED` (default `true`) apaga el aviso/mute por etiquetar al dueño; `render.yaml` lo setea en `false`. El codigo sigue en `OwnerChatModerationService.handleOwnerPing` detras del flag, con `ANTI_PING_STRICT` para el modo que tambien cuenta respuestas.
+- Categoria STAFF de prod: se agregaron `anuncios-staff` (`1564394237552889866`) y `alto-mando` (`1564394253642244317`). `staff` y `logs` estaban solo con `@everyone` deny VIEW y sin allow de ningun rol, o sea invisibles para el staff normal; ahora `staff` abre a Soporte, Moderación, Mod en pruebas y Middleman.
+- El MCP `discord-prod` NO expone overwrites de canal: los permisos se aplican con `PATCH https://discord.com/api/v10/channels/{id}` usando `DISCORD_TOKEN` del `.env` (sin gateway, no levanta un segundo bot). Bits usados: VIEW 1024, SEND 2048, READ_HISTORY 65536.
+
