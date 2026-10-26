@@ -70,6 +70,7 @@ const ANTI_PING_MAX_MINUTES = 10080;
 const ANTI_PING_WARNING =
   "Spameas y te muteo. Ese al que pingueaste es el dueno del bot. Primer y unico aviso.";  const CENTRAL_WORD = /\bcentral\b/i;
   const CENTRAL_STRIP = /\bcentral\b/gi;
+  const COMMAND_LINE = /^\s*(?:<@!?\d{17,20}>|central\b)/i;
   const SEARCH_COMMAND = /^busca(?:r)?\s+([\s\S]+)$/i;
   const SUMMARY_COMMAND =
     /^(?:(?:hace|haceme|dame|tira|tirame)\s+)?(?:un\s+)?(?:resumen|resumi|resumime|resumilo|resumir)\b[\s,]*(?:de\s+|lo\s+|lo de\s+)?([\s\S]*)$/i;
@@ -387,6 +388,29 @@ export class OwnerChatModerationService {
     await target.sendTyping?.().catch(() => undefined);
   }
 
+  private async replyLong(message: Message, content: string): Promise<void> {
+    const channel = message.channel;
+    if (!channel.isTextBased() || !("send" in channel)) return;
+    const clean = sanitizeOutgoing(content);
+    if (!clean) return;
+    const parts: string[] = [];
+    let current = "";
+    for (const line of clean.split("\n")) {
+      if (current.length > 0 && current.length + line.length + 1 > 1900) {
+        parts.push(current);
+        current = line;
+      } else {
+        current = current.length > 0 ? `${current}\n${line}` : line;
+      }
+    }
+    if (current.length > 0) parts.push(current);
+    for (const part of parts.slice(0, 3)) {
+      await channel
+        .send({ content: part, allowedMentions: { parse: [] } })
+        .catch(() => undefined);
+    }
+  }
+
   private async replyRaw(message: Message, content: string): Promise<void> {
     const channel = message.channel;
     if (!channel.isTextBased() || !("send" in channel)) return;
@@ -421,7 +445,7 @@ export class OwnerChatModerationService {
     const today = /\bhoy\b/.test(scope);
     const sinceMs = today ? startOfToday().getTime() : undefined;
     const ticket = await prisma.ticket
-      .findUnique({ where: { channelId: channel.id }, select: { number: true } })
+      .findUnique({ where: { channelId: channel.id }, select: { number: true, reason: true } })
       .catch(() => null);
     const wide = today || Boolean(ticket);
     const history = await readChannelHistory(channel as unknown as HistoryChannel, {
@@ -429,7 +453,7 @@ export class OwnerChatModerationService {
       sinceMs,
       maxChars: wide ? 40_000 : 18_000,
       skipBots: true,
-      filter: (entry) => !CENTRAL_WORD.test(entry.content ?? ""),
+      filter: (entry) => !COMMAND_LINE.test(entry.content ?? ""),
     });
     const people = history.text ? history.text.split("\n").length : 0;
     if (people === 0) {
@@ -442,9 +466,13 @@ export class OwnerChatModerationService {
       return;
     }
     const label = channel.isThread() ? "hilo" : "canal";
+    const ticketContext = ticket
+      ? `Ticket #${ticket.number}${ticket.reason ? `, motivo registrado: ${ticket.reason}` : ""}`
+      : undefined;
     const reply = await aiAssistant.summarize(
       history.text,
       scope || `resumen del ${label}`,
+      ticketContext,
     );
     const from = history.oldest ? ` (desde las ${formatClock(history.oldest)})` : "";
     const ticketLabel = ticket ? ` del ticket #${ticket.number}` : "";
@@ -453,7 +481,7 @@ export class OwnerChatModerationService {
       : `Resumen de los ultimos ${people} mensajes de personas de este ${label}${ticketLabel}${from}.`;
     if (reply) {
       this.summaryAt.set(channel.id, Date.now());
-      await this.replyRaw(message, `${header}\n\n${reply}`);
+      await this.replyLong(message, `${header}\n\n${reply}`);
       return;
     }
     const recent = Date.now() - (this.summaryAt.get(channel.id) ?? 0) < 120_000;
@@ -475,7 +503,7 @@ export class OwnerChatModerationService {
     const history = await readChannelHistory(channel as unknown as HistoryChannel, {
       limit: 300,
       skipBots: true,
-      filter: (entry) => !CENTRAL_WORD.test(entry.content ?? ""),
+      filter: (entry) => !COMMAND_LINE.test(entry.content ?? ""),
     });
     if (!history.text) {
       await this.replyRaw(message, "Aca no hablo nadie todavia: no hay discusion para analizar.");

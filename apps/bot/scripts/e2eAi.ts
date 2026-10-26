@@ -640,7 +640,16 @@ async function main(): Promise<void> {
   console.log(`MUESTRA RESUMEN LARGO:\n${longText}`);
   check("resumen largo responde", longText.length > 40, longText.slice(0, 120));
   check("resumen largo dice de donde a donde", /desde las \d{2}:\d{2}/.test(longText), longText.slice(0, 140));
-  check("resumen largo usa los bloques nuevos", /temas/i.test(longText) && /pendiente/i.test(longText), longText.slice(0, 200));
+  check(
+    "resumen largo usa los bloques nuevos",
+    /que paso/i.test(longText) && /pendiente/i.test(longText) && /acuerdo/i.test(longText),
+    longText.slice(0, 220),
+  );
+  check(
+    "resumen largo es extenso de verdad",
+    longText.length > 900,
+    String(longText.length),
+  );
   check(
     "resumen largo nombra gente concreta",
     /(luli|nico|tomi)/i.test(longText),
