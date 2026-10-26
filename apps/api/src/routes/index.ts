@@ -26,7 +26,11 @@ import { accessRoutes } from "./access.js";
 import { reputationRoutes } from "./reputation.js";
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
-  app.get("/api/health", async () => ({ status: "ok" }));
+  app.get("/api/health", async () => ({
+    status: "ok",
+    commit: (process.env.RENDER_GIT_COMMIT ?? "local").slice(0, 7),
+    startedAt: new Date(process.uptime() * -1000 + Date.now()).toISOString(),
+  }));
 
   const api = app.register(
     async (instance) => {
