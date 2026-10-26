@@ -75,3 +75,13 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 - **Respaldo**: el mismo ataque probado contra Cloudflare (proveedor de respaldo) queda limpio despues de sanitizar.
 
 ## Siguiente paso
+
+## Fase entregada: resumen que sirve
+
+- El resumen leia 200 mensajes y truncaba a 12k caracteres desde el principio, asi que el modelo veia un tramo incompleto y devolvia generalidades ("charlas casuales", "se menciono que X trabajando"). Ahora lee hasta 100 mensajes (18k caracteres), los parte en tramos de 6k, resume cada tramo y recien despues arma el final: `AiAssistantService.summarize` hace 3 parciales + 1 final.
+- Formato fijo de tres bloques: Temas (con nombre de quien lo trajo), En que quedo (decision o "sin cierre"), Pendiente (quien hace que o "nada concreto"). Prohibidas las generalidades.
+- Encabezado con datos reales: cantidad de mensajes de personas y hora desde la que arranca (`desde las 18:30`, formato 24 h).
+- `dedupe` por id de mensaje en `onMessage` (600 ids en memoria): si el mismo mensaje llega dos veces, no se procesa ni se responde dos veces.
+- Muestra verificada de una corrida con 130 mensajes: temas con autor, decision del aviso en anuncios y el pendiente de la lista de hilos del viernes.
+
+## Siguiente paso
