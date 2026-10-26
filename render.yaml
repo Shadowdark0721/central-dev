@@ -37,3 +37,5 @@ services:
         value: "true"
       - key: BACKUPS_ENABLED
         value: "false"
+      - key: ANTI_PING_ENABLED
+        value: "false"

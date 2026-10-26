@@ -111,6 +111,7 @@ interface OwnerChatDeps {
   ghostPingService: GhostPingService;
   messageMonitorService: MessageMonitorService;
   strictReplies: boolean;
+  antiPingEnabled: boolean;
 }
 
 let lastMockIndex = -1;
@@ -167,7 +168,7 @@ export class OwnerChatModerationService {
         jailbreakGuard.noteMockery(message.guild.id, message.author.id, message.content ?? "");
         if (await jailbreakGuard.handle(message, message.guild)) return;
       }
-      if (!isOwnerUser(message.author.id)) {
+      if (!isOwnerUser(message.author.id) && this.deps.antiPingEnabled) {
         await this.handleOwnerPing(message);
       }
       const content = message.content ?? "";

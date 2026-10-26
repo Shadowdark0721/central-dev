@@ -88,6 +88,7 @@ export const ownerChatModerationService = new OwnerChatModerationService({
   ghostPingService,
   messageMonitorService,
   strictReplies: config.antiPingStrict,
+  antiPingEnabled: config.antiPingEnabled,
 });
 
 export const reviewService = new ReviewService();
