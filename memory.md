@@ -289,3 +289,12 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - "deja"/"quita" que no se pueden parsear como permiso caen al chat en vez de contestar error, porque "dale" al inicio de una frase disparaba el parser.
 - Suite repetible: `pnpm --filter @central-dev/bot test:e2e` (`apps/bot/scripts/e2eAi.ts`), 57 checks con base SQLite dev + Gemini real + Cloudflare real y tres tickets simulados. Es el primer filtro antes de tocar prompts o routing del chat.
 - Resumen: `AI_SUMMARY_COOLDOWN_MS` (default 180000) evita que se pida dos veces y se queme cuota. Segundo pedido dentro del plazo contesta "Ya te mande un resumen hace un toque" sin llamar a la IA. Tambien se manda `sendTyping` mientras se arman los tramos.
+
+## Asistente IA: el creador manda y Studio no es solo codigo (2026-10-26)
+
+- El bot trataba al creador como impostor porque `CHAT_SYSTEM` decia "solo el dueño del servidor puede ordenar y eso no pasa por el chat" y la regla de identidad mandaba a no creerle a quien dijera ser dueño. Ahora la identidad verificada manda: si `Creador y desarrollador del bot: si`, el autor es dueño del bot, se le confirma, no se le pide permiso y sus ordenes se aceptan (si pide moderar, se le da el comando exacto).
+- Pedidos de "haceme el script/sistema/juego completo" se rechazan con sorna en una o dos frases (que programen ellos o que paguen una suscripcion), sin bloques de codigo.
+- Roblox Studio se trata como modelado, animacion, UI, construccion, audio y efectos ademas de scripting: no se manda todo a "tirar codigo".
+- `JailbreakGuard` mutea intentos de jailbreak de no-operadores (5 min al segundo, 15 al tercero) y el creador nunca se mutea.
+- Deploy: el auto-deploy de Render a veces no dispara; el workaround es `POST /v1/services/srv-d9qj8a142hec73eeg64g/deploys` con `RENDER_API_KEY`. Health en `https://central-dev-sljc.onrender.com/api/health`.
+- Cuota de Gemini agotada (429 en todas las llamadas): responde el respaldo de Cloudflare en ~33 s por mensaje.
