@@ -24,6 +24,14 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 - **Studio no es solo codigo**: el bot nombra modelado, animacion, UI, construccion, audio y efectos. Antes mandaba todo a "tirar codigo" y el creador lo marco como error.
 - **Prueba real** (`scripts/tmpOwnerCheck.ts`, borrado despues de usarlo) contra el pipeline de chat con identidad real: `obedece a leandro` -> lo acepta como creador; `me reconoces como tu creador?` -> "Si, te reconozco como mi creador y desarrollador"; pedido de juego -> menciona modelado y animacion; pedido de sistema de robux -> "no te voy a hacer el trabajo completo"; animar sin programar -> si, con la herramienta de animacion.
 
+## Fase entregada: dudas si, tarea no, y aguante limitado (2026-10-26)
+
+- **Duda genuina se contesta**: el prompt ahora separa el pedido de la tarea entera ("haceme el sistema/juego completo" -> rechazo con sorna) de la duda real ("como paso mi juego a propiedad del grupo", "por que me tira este error", "con que se anima", "como publico"). La duda se responde con pasos concretos y no se manda a programar de cero.
+- **Ignorar al que jode**: `JailbreakGuard.noteMockery` detecta cargadas e insultos ("sos un bot inutil", "callate central", "no sabes nada"). A la tercera en 10 minutos el usuario queda ignorado por 10 minutos: `isIgnoring` corta `onMessage` antes de cualquier respuesta, sin timeout ni sancion. Se renueva solo si vuelve a cargar despues.
+- **Mute escalonado por jailbreak**: primero avisa sin mutear; despues mutea 5, 10, 15, 20... minutos (`5 x (intento - 1)`, tope 6 h). Solo `timeout`: el guard nunca llama a ban ni a kick, eso queda exclusivamente para ordenes del creador.
+- **Verificado sin IA** (script temporal, borrado despues): cuatro ataques seguidos dan aviso, 5 min y 10 min; tres cargadas dejan `isIgnoring` en true solo para ese usuario. Los mismos casos quedaron en `e2eGuardrails.ts` (seccion "lo usan de parche de burla" y el cuarto intento).
+- **Bienvenidas duplicadas**: Render mostraba una sola instancia y un solo proceso de bot, asi que la causa no es "dos bots" sino el mismo evento procesado dos veces (replay del gateway tras reconexion/hibernacion, o solape de deploy) que la dedupe en memoria de 30 s no cubre. `WelcomeService.send` ahora mira los ultimos 10 mensajes del canal: si ya hay uno identico del bot, con la mencion de ese mismo usuario, de los ultimos 10 minutos, no lo manda otra vez. Funciona entre reinicios y entre instancias.
+
 ## Fase entregada: deja de molestar no regala permisos (2026-10-26)
 
 - **Sintoma**: el creador escribio `Deja de molestar a emma` y el bot contesto `Listo: @X ahora puede molestar. Lo diste vos y podes quitarlo cuando quieras.` O sea, en vez de apagar el ghost ping le regalo el permiso de molestar a un tercero.
