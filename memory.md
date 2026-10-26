@@ -302,6 +302,6 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 ## Anti-ping y categoria STAFF (2026-10-26)
 
 - `ANTI_PING_ENABLED` (default `true`) apaga el aviso/mute por etiquetar al dueño; `render.yaml` lo setea en `false`. El codigo sigue en `OwnerChatModerationService.handleOwnerPing` detras del flag, con `ANTI_PING_STRICT` para el modo que tambien cuenta respuestas.
-- Categoria STAFF de prod: se agregaron `anuncios-staff` (`1564394237552889866`) y `alto-mando` (`1564394253642244317`). `staff` y `logs` estaban solo con `@everyone` deny VIEW y sin allow de ningun rol, o sea invisibles para el staff normal; ahora `staff` abre a Soporte, Moderación, Mod en pruebas y Middleman.
+- Categoria STAFF de prod con el estilo `╭・├・╰・` + emoji del resto del server: `╭・📢anuncios-staff` (`1564394237552889866`), `├・💬staff` (`1534738175472439430`, era `comandos-mod`), `├・📋logs` (`1541592582591877130`), `├・🚨logs-de-reporte` (`1542523441687560192`), `╰・🔒alto-mando` (`1490050087450050641`, era `staff`). `staff` y `logs` estaban solo con `@everyone` deny VIEW y sin allow de ningun rol, o sea invisibles para el staff normal; ahora `├・💬staff` abre a Soporte, Moderación, Mod en pruebas, Middleman y alto mando.
 - El MCP `discord-prod` NO expone overwrites de canal: los permisos se aplican con `PATCH https://discord.com/api/v10/channels/{id}` usando `DISCORD_TOKEN` del `.env` (sin gateway, no levanta un segundo bot). Bits usados: VIEW 1024, SEND 2048, READ_HISTORY 65536.
 

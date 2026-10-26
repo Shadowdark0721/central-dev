@@ -18,9 +18,14 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 ## Fase entregada: anti-ping apagado y categoria STAFF ordenada (2026-10-26)
 
 - **Anti-ping apagado por env**: `OwnerChatModerationService` ya no avisa ni mutea a quien etiqueta al dueño. Nuevo flag `ANTI_PING_ENABLED` (`apps/bot/src/env.ts`, default `true`), inyectado como `antiPingEnabled` en `OwnerChatDeps` (`services.ts`) y evaluado en `onMessage` antes de `handleOwnerPing`. `render.yaml` lo setea en `false`, asi que en prod queda apagado sin borrar codigo. `ANTI_PING_STRICT` sigue existiendo para cuando se vuelva a prender.
-- **Categoria STAFF de prod** (`1485419548571336737` / categoria `1534737940310134854`): orden final `anuncios-staff` (nuevo, `1564394237552889866`) > `staff` > `comandos-mod` > `logs` > `logs-de-reporte` > `alto-mando` (nuevo, `1564394253642244317`).
-- **Bug que tenia el server**: `staff` y `logs` solo tenian `@everyone` deny VIEW, sin allow para ningun rol, o sea que el staff normal NO veia el canal `staff`. Ahora `staff` abre VIEW/SEND/READ_HISTORY a Soporte, Moderación, Mod en pruebas y Middleman, mas el alto mando.
-- **Permisos aplicados por REST** (el MCP de Discord no expone overwrites): `anuncios-staff` = staff ve y NO escribe (deny SEND), alto mando escribe; `alto-mando` = staff normal con VIEW denegado, solo Yeicxb, Apps, Dirección de Comunidad, Ingeniería Central, Equipo Técnico, Dirección de Inversiones y Seguridad.
+- **Categoria STAFF de prod** (`1485419548571336737` / categoria `1534737940310134854`), estilo `╭・├・╰・` con emoji como el resto del server:
+  - `╭・📢anuncios-staff` `1564394237552889866` (nuevo): el staff lee, solo alto mando escribe.
+  - `├・💬staff` `1534738175472439430` (era `comandos-mod`): canal general del staff.
+  - `├・📋logs` `1541592582591877130` (sigue admin-only).
+  - `├・🚨logs-de-reporte` `1542523441687560192` (Soporte).
+  - `╰・🔒alto-mando` `1490050087450050641` (era `staff`): privado, staff normal con VIEW denegado.
+- **Bug que tenia el server**: `staff` (hoy `alto-mando`) y `logs` solo tenian `@everyone` deny VIEW y ningun allow, o sea que el staff normal NO veia el canal `staff`. Ahora `├・💬staff` abre VIEW/SEND/READ_HISTORY a Soporte, Moderación, Mod en pruebas, Middleman y a todo el alto mando.
+- **Permisos aplicados por REST** (el MCP de Discord no expone overwrites): alto mando = Yeicxb, Apps, Dirección de Comunidad, Ingeniería Central, Equipo Técnico, Dirección de Inversiones y Seguridad. El `alto-mando` duplicado que habia creado antes se borro.
 - **Herramienta usada**: `create_channel` del MCP `discord-prod` + `PATCH /channels/{id}` con el token del bot desde `.env` (sin gateway, no levanta un segundo proceso).
 
 ## Fase entregada: el creador manda y nadie mas hace la tarea (2026-10-26)
