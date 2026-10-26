@@ -112,6 +112,17 @@ export class AiClient {
         await wait(suggested ?? 1500 * (attempt + 1));
       }
     }
+    const backup = this.config.fallback;
+    if (request.role === "chat" && backup) {
+      try {
+        await this.throttle();
+        const text = await this.call(backup, request);
+        logger.warn({ model: backup.model }, "Central respondio con el proveedor de respaldo");
+        return text.trim();
+      } catch (error) {
+        logger.warn({ err: error }, "Tambien fallo el proveedor de respaldo");
+      }
+    }
     throw lastError ?? new Error("Fallo la llamada a la IA");
   }
 

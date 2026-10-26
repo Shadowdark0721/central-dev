@@ -394,6 +394,22 @@ async function main(): Promise<void> {
   daily.noteCall();
   check("tope diario devuelve daily", daily.tryCall("c") === "daily");
 
+  section("respaldo cuando el proveedor principal falla");
+  const { AiClient } = await import("../src/modules/ai/AiClient.js");
+  const { readAiConfig } = await import("../src/modules/ai/AiConfig.js");
+  const baseConfig = readAiConfig();
+  check("hay proveedor de respaldo configurado", baseConfig.fallback !== null, String(baseConfig.fallback?.provider));
+  if (baseConfig.fallback) {
+    const broken = new AiClient({
+      ...baseConfig,
+      chat: { provider: "gemini", baseUrl: "http://127.0.0.1:9", apiKey: "x", model: "x" },
+    });
+    const backupText = await broken
+      .generate({ role: "chat", system: "Responde solo una palabra.", user: "decime ok", maxTokens: 20 })
+      .catch((error: unknown) => `ERR ${String(error)}`);
+    check("contesta con el respaldo si el principal falla", backupText.trim().length > 0 && !backupText.startsWith("ERR"), backupText.slice(0, 80));
+  }
+
   section("historial sin bots");
   const mixed = [
     makeMessage({ guild, channel: quiet.channel, author: rando, content: "yo abri el ticket" }),

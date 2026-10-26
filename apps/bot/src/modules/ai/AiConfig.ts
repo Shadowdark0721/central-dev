@@ -11,6 +11,7 @@ export type AiConfig = {
   enabled: boolean;
   chat: AiEndpoint;
   classifier: AiEndpoint;
+  fallback: AiEndpoint | null;
   timeoutMs: number;
   dailyCallLimit: number;
   userRatePerMinute: number;
@@ -74,12 +75,28 @@ export function endpointReady(endpoint: AiEndpoint): boolean {
   return endpoint.apiKey.length > 0 && endpoint.baseUrl.length > 0;
 }
 
+function readFallbackEndpoint(provider: AiProvider, primary: AiEndpoint): AiEndpoint | null {
+  if (provider === "mock" || provider === primary.provider) return null;
+  const endpoint: AiEndpoint = {
+    provider,
+    baseUrl: process.env.AI_BASE_URL_FALLBACK?.trim() || readBaseUrl(provider),
+    apiKey: readApiKey(provider),
+    model: process.env.AI_MODEL_FALLBACK?.trim() || DEFAULT_MODELS[provider],
+  };
+  return endpointReady(endpoint) ? endpoint : null;
+}
+
 export function readAiConfig(): AiConfig {
   const fallback = readProvider(process.env.AI_PROVIDER, "gemini");
+  const chat = readEndpoint("CHAT", fallback);
   return {
     enabled: process.env.AI_ENABLED?.trim() !== "false",
-    chat: readEndpoint("CHAT", fallback),
+    chat,
     classifier: readEndpoint("CLASSIFIER", fallback),
+    fallback: readFallbackEndpoint(
+      readProvider(process.env.AI_PROVIDER_FALLBACK, "cloudflare"),
+      chat,
+    ),
     timeoutMs: readNumber(process.env.AI_TIMEOUT_MS, 15000),
     dailyCallLimit: readNumber(process.env.AI_DAILY_CALL_LIMIT, 600),
     userRatePerMinute: readNumber(process.env.AI_USER_RATE_PER_MINUTE, 4),
