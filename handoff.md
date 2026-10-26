@@ -95,3 +95,13 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 - Doble mensaje (resumen + "se me trabo"): el resumen tarda por los tramos y el usuario lo pide de nuevo; el segundo intento fallaba por cuota y el error aparecia debajo del resumen bueno. Ahora el canal recibe `sendTyping` mientras trabaja y, si ya hubo un resumen en ese canal hace menos de 2 minutos, el error no se manda (queda solo el resumen).
 
 ## Siguiente paso
+
+## Fase entregada: resumen extenso de ticket
+
+- Formato nuevo: De que se trataba / Que paso (6 a 10 vinetas cronologicas con nombre) / Acuerdos / Pendientes / Sin resolver. Apunta a 1200-1800 caracteres y se manda partido en hasta 3 mensajes de 1900 (Discord no acepta mas por mensaje).
+- Si el canal es un ticket (fila `Ticket` por `channelId`) lee hasta 400 mensajes y 40k caracteres, arma tramos de 9k y resume el ticket completo; en un canal comun sigue en 100 mensajes.
+- El motivo registrado del ticket se le pasa al resumen final para que "De que se trataba" no sea adivinanza, y se le prohibe repetirlo en "Que paso".
+- El filtro de historial ya no descarta cualquier mensaje que nombre a Central: descarta los que empiezan con la mencion del bot o con la palabra central. Asi las charlas que mencionan a Central a mitad de frase quedan.
+- Herramienta de prueba: `cd apps/bot && pnpm exec tsx scripts/previewTicketSummary.ts <channelId>` corre el pipeline real contra el historial real del canal y muestra la salida sin postear nada.
+
+## Siguiente paso
