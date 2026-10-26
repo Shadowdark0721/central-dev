@@ -85,3 +85,13 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 - Muestra verificada de una corrida con 130 mensajes: temas con autor, decision del aviso en anuncios y el pendiente de la lista de hilos del viernes.
 
 ## Siguiente paso
+
+## Fase entregada: resumen honesto (sin categorias inventadas)
+
+- El prompt anterior pedia "tema concreto y quien lo trajo", y el modelo respondia con categorias ("trabajo en ingenieria y pasatiempos, traido por X e Y") e inventaba cierres ("decidio esforzarse"). En charla social no hay decisiones, asi que inventaba.
+- Reglas nuevas en el parcial: 2 a 4 vinetas con hechos concretos, prohibido categorizar (trabajo, estudios, pasatiempos, temas varios), si no esta claro el autor se omite en vez de adivinar, charla social sin contenido = "charla informal".
+- Reglas nuevas en el final: maximo 4 temas; "En que quedo" solo decisiones explicitas o "charla informal, sin decisiones"; "Pendiente" solo tareas con nombre o "nada concreto".
+- Muestra verificada con 40 mensajes de charla social: "luli_dev comento que le fue mal en un examen de matematica", "nico_rbx conto que se compro un teclado", cierre "charla informal, sin decisiones", pendiente "nada concreto".
+- Doble mensaje (resumen + "se me trabo"): el resumen tarda por los tramos y el usuario lo pide de nuevo; el segundo intento fallaba por cuota y el error aparecia debajo del resumen bueno. Ahora el canal recibe `sendTyping` mientras trabaja y, si ya hubo un resumen en ese canal hace menos de 2 minutos, el error no se manda (queda solo el resumen).
+
+## Siguiente paso
