@@ -1,8 +1,8 @@
-import type { Guild, ThreadChannel } from "discord.js";
+import type { Guild, Message, ThreadChannel } from "discord.js";
 import { logger } from "../../logger.js";
 import { forumDeleteWarningService } from "../../services.js";
 import { aiAssistant } from "./AiAssistantService.js";
-import { FORUM_RUBRICS } from "./ForumRubrics.js";
+import { FORUM_RUBRICS, buildClassifierPayload, type ForumPostBody } from "./ForumRubrics.js";
 
 export { FORUM_RUBRICS } from "./ForumRubrics.js";
 
@@ -11,10 +11,21 @@ type Verdict = {
   foro?: string;
   confianza?: string;
   motivo?: string;
+  pago?: string;
+  precio_justo?: string;
 };
+
+type PostBody = ForumPostBody;
+
+const PAYMENT_WINDOW_SECONDS = 3600;
+const DODGE_WINDOW_SECONDS = 300;
+const REVIEW_COOLDOWN_MS = 20000;
+const MAX_REVIEWS = 8;
+const PAYMENT_FORUM = "comisiones";
 
 export class ForumClassifierService {
   private readonly autoDelete = process.env.AI_FORUM_AUTODELETE?.trim() === "true";
+  private readonly reviews = new Map<string, { at: number; count: number }>();
 
   async onThreadCreate(thread: ThreadChannel): Promise<void> {
     if (!aiAssistant.classifierEnabled) return;
@@ -31,75 +42,203 @@ export class ForumClassifierService {
     const embeds = starter?.embeds.length ?? 0;
     if (text.length < 12 && files === 0 && embeds === 0) return;
 
-    const others = Object.entries(FORUM_RUBRICS)
-      .filter(([id]) => id !== parentId)
-      .map(([, entry]) => `- ${entry.name}: ${entry.rule}`)
-      .join("\n");
+    const verdict = await this.classify(rubric.name, rubric.rule, parentId, thread.name, {
+      text,
+      files,
+      embeds,
+    });
+    if (!verdict) return;
 
-    const user = [
-      `Foro actual: ${rubric.name}`,
-      `Regla del foro actual: ${rubric.rule}`,
-      "Otros foros:",
-      others,
-      `Titulo del post: ${thread.name}`,
-      `Adjuntos: ${files} archivos, ${embeds} embeds`,
-      "Texto del post:",
-      text.slice(0, 1500) || "(sin texto)",
-    ].join("\n");
+    if (rubric.name === PAYMENT_FORUM) {
+      if (await this.handlePayment(guild, thread, verdict)) return;
+    }
+    await this.handleWrongForum(guild, thread, rubric.name, verdict);
+  }
 
-    let verdict: Verdict;
-    try {
-      const raw = await aiAssistant.classifyPost(user);
-      if (!raw) return;
-      verdict = JSON.parse(raw) as Verdict;
-    } catch (error) {
-      logger.warn({ err: error, threadId: thread.id }, "Fallo la clasificacion del post");
+  async onPosterMessage(message: Message): Promise<void> {
+    if (!this.autoDelete) return;
+    if (!aiAssistant.classifierEnabled) return;
+    if (!message.guild || message.author.bot) return;
+    if (!message.channel.isThread()) return;
+    const thread = message.channel;
+    const parentId = thread.parentId;
+    if (!parentId) return;
+    const rubric = FORUM_RUBRICS[parentId];
+    if (!rubric || rubric.name !== PAYMENT_FORUM) return;
+
+    const warning = await forumDeleteWarningService.activePaymentWarning(
+      message.guild.id,
+      thread.id,
+      message.author.id,
+    );
+    if (!warning) return;
+
+    const state = this.reviews.get(warning.id) ?? { at: 0, count: 0 };
+    if (Date.now() - state.at < REVIEW_COOLDOWN_MS) return;
+    if (state.count >= MAX_REVIEWS) return;
+    this.reviews.set(warning.id, { at: Date.now(), count: state.count + 1 });
+
+    const post = await this.readPost(thread, message.author.id);
+    const verdict = await this.classify(
+      rubric.name,
+      rubric.rule,
+      parentId,
+      thread.name,
+      post,
+    );
+    if (!verdict) return;
+
+    const pago = this.token(verdict.pago);
+    const justo = this.token(verdict.precio_justo);
+    const motivo = String(verdict.motivo ?? "").trim() || "sin detalle";
+
+    if (pago === "gratis" || justo === "no") {
+      this.reviews.delete(warning.id);
+      await forumDeleteWarningService.escalateToDodge(
+        warning.id,
+        `No es una comision real: ${motivo}`,
+        DODGE_WINDOW_SECONDS,
+      );
       return;
     }
+    if (pago === "declarado" && justo === "si") {
+      this.reviews.delete(warning.id);
+      await forumDeleteWarningService.cancelByPoster(
+        warning.id,
+        message.author.id,
+        `Aclaro el pago: ${motivo}`,
+      );
+    }
+  }
 
-    const target = String(verdict.foro ?? "").trim().toLowerCase();
-    const confidence = String(verdict.confianza ?? "").trim().toLowerCase();
-    if (String(verdict.veredicto ?? "").trim().toLowerCase() !== "fuera") return;
-    if (confidence !== "alta") return;
+  private async handleWrongForum(
+    guild: Guild,
+    thread: ThreadChannel,
+    from: string,
+    verdict: Verdict,
+  ): Promise<boolean> {
+    const target = this.token(verdict.foro);
+    const confidence = this.token(verdict.confianza);
+    if (this.token(verdict.veredicto) !== "fuera") return false;
+    if (confidence !== "alta") return false;
     const destinationId = Object.entries(FORUM_RUBRICS).find(
       ([, entry]) => entry.name === target,
     )?.[0];
-    if (!destinationId) return;
-    if (destinationId === parentId) return;
+    if (!destinationId) return false;
+    if (destinationId === thread.parentId) return false;
 
     logger.info(
       {
         threadId: thread.id,
-        from: rubric.name,
+        from,
         to: target,
         motivo: verdict.motivo,
         autoDelete: this.autoDelete,
       },
       "Post clasificado fuera de lugar",
     );
+    if (!this.autoDelete) return true;
 
-    if (!this.autoDelete) return;
-    await this.applyWarning(guild, thread, rubric.name, target, String(verdict.motivo ?? "foro incorrecto"));
+    await this.startWarning(
+      guild,
+      thread,
+      "FORUM",
+      `${String(verdict.motivo ?? "foro incorrecto")} (va en ${target}, no en ${from})`,
+      1800,
+    );
+    return true;
   }
 
-  private async applyWarning(
+  private async handlePayment(
     guild: Guild,
     thread: ThreadChannel,
-    from: string,
-    to: string,
-    motivo: string,
+    verdict: Verdict,
+  ): Promise<boolean> {
+    if (!this.autoDelete) return false;
+    const pago = this.token(verdict.pago);
+    const justo = this.token(verdict.precio_justo);
+    const motivo = String(verdict.motivo ?? "").trim() || "sin detalle";
+
+    if (pago === "gratis" || justo === "no") {
+      await this.startWarning(
+        guild,
+        thread,
+        "DODGE",
+        `No es una comision real: ${motivo}`,
+        DODGE_WINDOW_SECONDS,
+      );
+      return true;
+    }
+    if (pago === "sin_monto" || (pago === "declarado" && justo !== "si")) {
+      await this.startWarning(
+        guild,
+        thread,
+        "PAYMENT",
+        `Falta el monto: ${motivo}`,
+        PAYMENT_WINDOW_SECONDS,
+      );
+      return true;
+    }
+    return false;
+  }
+
+  private async startWarning(
+    guild: Guild,
+    thread: ThreadChannel,
+    kind: "FORUM" | "PAYMENT" | "DODGE",
+    reason: string,
+    durationSeconds: number,
   ): Promise<void> {
     const ownerId = thread.ownerId;
     if (!ownerId) return;
     if (!aiAssistant.canAct()) return;
-    const reason = `${motivo} (va en ${to}, no en ${from})`;
     const id = await forumDeleteWarningService
-      .startSystemWarning(guild, thread, ownerId, reason, 1800)
+      .startSystemWarning(guild, thread, ownerId, reason, durationSeconds, { kind })
       .catch((error: unknown) => {
         logger.warn({ err: error, threadId: thread.id }, "No se pudo iniciar el aviso automatico");
         return null;
       });
     if (id) aiAssistant.noteAction();
+  }
+
+  private async classify(
+    forumName: string,
+    forumRule: string,
+    parentId: string,
+    threadName: string,
+    post: PostBody,
+  ): Promise<Verdict | null> {
+    const user = buildClassifierPayload(forumName, forumRule, parentId, threadName, post);
+
+    try {
+      const raw = await aiAssistant.classifyPost(user);
+      if (!raw) return null;
+      return JSON.parse(raw) as Verdict;
+    } catch (error) {
+      logger.warn({ err: error, threadName }, "Fallo la clasificacion del post");
+      return null;
+    }
+  }
+
+  private async readPost(thread: ThreadChannel, ownerId: string): Promise<PostBody> {
+    const messages = await thread.messages.fetch({ limit: 10 }).catch(() => null);
+    if (!messages) return { text: "", files: 0, embeds: 0 };
+    const ordered = [...messages.values()]
+      .filter((message) => message.author.id === ownerId)
+      .sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+    const text = ordered
+      .map((message) => message.content.trim())
+      .filter((line) => line.length > 0)
+      .join("\n");
+    return {
+      text,
+      files: ordered.reduce((total, message) => total + message.attachments.size, 0),
+      embeds: ordered.reduce((total, message) => total + message.embeds.length, 0),
+    };
+  }
+
+  private token(value: unknown): string {
+    return String(value ?? "").trim().toLowerCase();
   }
 }
 

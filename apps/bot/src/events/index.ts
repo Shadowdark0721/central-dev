@@ -571,6 +571,9 @@ export function registerEvents(client: Client): void {
       forumDeleteWarningService
         .onOwnerMessage(message)
         .catch((err) => logger.error(err, "Fallo el registro de respuesta del dueno en aviso de foro"));
+    forumClassifierService
+      .onPosterMessage(message)
+      .catch((err) => logger.error(err, "Fallo la revision del pago en un post de comisiones"));
     deletedMessagesService.onMessageCreate(message);
     boostService
       .onMessage(message)

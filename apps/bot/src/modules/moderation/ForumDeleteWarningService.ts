@@ -75,27 +75,45 @@ export class ForumDeleteWarningService {
     durationSeconds: number;
     expiresAt: Date;
     threadName: string;
+    kind?: string;
   }) {
     const unix = Math.floor(input.expiresAt.getTime() / 1000);
     const reasonText = input.reason?.trim() || "Incumplimiento de las reglas del foro";
+    const kind = input.kind ?? "FORUM";
+    const title =
+      kind === "PAYMENT"
+        ? "Falta aclarar el pago"
+        : kind === "DODGE"
+          ? "Post fuera de comisiones"
+          : "Aviso de eliminacion de foro";
+    const description =
+      kind === "PAYMENT"
+        ? `<@${input.ownerId}>, este post de comisiones no dice cuanto pagas.\n` +
+          "Responde aca con el monto y la moneda (Robux, USD o porcentaje). " +
+          `Si el precio es razonable, el aviso se cancela solo. Se elimina <t:${unix}:R>.\n` +
+          "Si es gratis, va en el canal de ayuda, no en comisiones."
+        : kind === "DODGE"
+          ? `<@${input.ownerId}>, esto no es una comision real: el pago no cubre el trabajo pedido.\n` +
+            "Va en el canal de ayuda, con pago opcional, no en comisiones. " +
+            `Se elimina <t:${unix}:R>.`
+          : `<@${input.ownerId}>, este post no corresponde a este foro.\n` +
+            `Se elimina <t:${unix}:R>. Responder aqui no cancela el aviso: ` +
+            "si quieres conservar el contenido, publicalo en el foro correcto.";
+    const cancelHint =
+      kind === "PAYMENT"
+        ? "Responde con el monto y la moneda. Si el precio es razonable, el aviso se cancela solo. El staff tambien puede cancelarlo."
+        : "Solo el staff con acceso al dashboard puede cancelar este aviso.";
     return new EmbedBuilder()
       .setColor(EMBED_COLOR)
-      .setTitle("Aviso de eliminacion de foro")
-        .setDescription(
-          `<@${input.ownerId}>, este post no corresponde a este foro.\n` +
-            `Se elimina <t:${unix}:R>. Responder aqui no cancela el aviso: ` +
-            "si quieres conservar el contenido, publicalo en el foro correcto.",
-        )
+      .setTitle(title)
+      .setDescription(description)
       .addFields(
         { name: "Foro", value: input.threadName.slice(0, 100) || "Sin nombre", inline: true },
         { name: "Plazo", value: formatDuration(input.durationSeconds), inline: true },
         { name: "Eliminacion", value: `<t:${unix}:F>\n<t:${unix}:R>`, inline: true },
         { name: "Motivo", value: reasonText.slice(0, 1000) },
         { name: "Iniciado por", value: `<@${input.actorId}>`, inline: true },
-               {
-            name: "Como cancelar",
-            value: "Solo el staff con acceso al dashboard puede cancelar este aviso.",
-          },
+        { name: "Como cancelar", value: cancelHint },
       )
       .setTimestamp(input.expiresAt);
   }
@@ -252,7 +270,9 @@ export class ForumDeleteWarningService {
     ownerId: string,
     reason: string,
     durationSeconds: number,
+    options: { kind?: "FORUM" | "PAYMENT" | "DODGE" } = {},
   ): Promise<string | null> {
+    const kind = options.kind ?? "FORUM";
     const clamped = Math.max(
       MIN_DURATION_SECONDS,
       Math.min(durationSeconds, MAX_DURATION_SECONDS),
@@ -265,6 +285,7 @@ export class ForumDeleteWarningService {
       durationSeconds: clamped,
       expiresAt,
       threadName: thread.name,
+      kind,
     });
 
     const warningMessage = await thread
@@ -288,6 +309,7 @@ export class ForumDeleteWarningService {
       warningMessageId: warningMessage.id,
       durationSeconds: clamped,
       expiresAt,
+      kind,
       status: "ACTIVE" as const,
       cancelledById: null,
     };
@@ -345,6 +367,71 @@ export class ForumDeleteWarningService {
       where: { guildId, status: "ACTIVE" },
       orderBy: { expiresAt: "asc" },
     });
+  }
+
+  async activePaymentWarning(guildId: string, threadId: string, ownerId: string) {
+    return prisma.forumDeleteWarning.findFirst({
+      where: { guildId, threadId, ownerId, status: "ACTIVE", kind: "PAYMENT" },
+    });
+  }
+
+  async cancelByPoster(warningId: string, posterId: string, note: string): Promise<void> {
+    await this.finalizeCancel(warningId, posterId, "RESPONDED", note);
+  }
+
+  async escalateToDodge(
+    warningId: string,
+    reason: string,
+    durationSeconds: number,
+  ): Promise<boolean> {
+    const warning = await prisma.forumDeleteWarning.findUnique({ where: { id: warningId } });
+    if (!warning || warning.status !== "ACTIVE") return false;
+
+    const clamped = Math.max(
+      MIN_DURATION_SECONDS,
+      Math.min(durationSeconds, MAX_DURATION_SECONDS),
+    );
+    const expiresAt = new Date(Date.now() + clamped * 1000);
+
+    await prisma.forumDeleteWarning.update({
+      where: { id: warningId },
+      data: {
+        kind: "DODGE",
+        reason,
+        durationSeconds: clamped,
+        expiresAt,
+      },
+    });
+
+    await this.editWarningMessage(
+      warning.guildId,
+      warning.threadId,
+      warning.warningMessageId,
+      this.buildActiveEmbed({
+        ownerId: warning.ownerId,
+        actorId: warning.actorId,
+        reason,
+        durationSeconds: clamped,
+        expiresAt,
+        threadName: warning.threadId,
+        kind: "DODGE",
+      }),
+    );
+
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: warning.guildId,
+          actorId: "system",
+          action: "FORUM_DELETE_WARNING_ESCALATED",
+          targetType: "CHANNEL",
+          targetId: warning.threadId,
+          details: { warningId, reason, durationSeconds: clamped },
+        },
+      })
+      .catch(() => undefined);
+
+    return true;
   }
 
   async onOwnerMessage(message: Message): Promise<void> {
@@ -513,17 +600,22 @@ export class ForumDeleteWarningService {
     const client = getClient();
     const channel = await client.channels.fetch(warning.threadId).catch(() => null);
 
-    await this.editWarningMessage(
-      warning.guildId,
-      warning.threadId,
-      warning.warningMessageId,
-      this.buildClosedEmbed({
-          title: "Foro eliminado",
-          description: "El post no corresponde a este foro. Se elimino al vencer el aviso.",
-        color: EMBED_COLOR_DELETED,
-        actorLabel: "sistema",
-      }),
-    );
+      await this.editWarningMessage(
+        warning.guildId,
+        warning.threadId,
+        warning.warningMessageId,
+        this.buildClosedEmbed({
+            title: "Foro eliminado",
+            description:
+              warning.kind === "PAYMENT"
+                ? "El post de comisiones nunca aclaro cuanto paga. Se elimino al vencer el aviso."
+                : warning.kind === "DODGE"
+                  ? "El pago no cubre el trabajo pedido. Se elimino al vencer el aviso; va en el canal de ayuda."
+                  : "El post no corresponde a este foro. Se elimino al vencer el aviso.",
+          color: EMBED_COLOR_DELETED,
+          actorLabel: "sistema",
+        }),
+      );
 
     if (channel?.isThread()) {
       try {

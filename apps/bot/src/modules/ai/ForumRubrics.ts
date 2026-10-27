@@ -7,7 +7,7 @@ export const FORUM_RUBRICS: Record<string, ForumRubric> = {
   },
   "1534738055389380748": {
     name: "comisiones",
-    rule: "Ofrecer hacer un trabajo a cambio de pago, o pedir que alguien lo haga. Es para encargos, no para vitrinas de trabajo terminado.",
+    rule: "Ofrecer hacer un trabajo a cambio de pago, o pedir que alguien lo haga. Debe decir cuanto se paga: monto y moneda (Robux, USD o porcentaje). Si no dice monto, o si el monto es una miseria para el trabajo pedido, no es una comision real: va a ayuda con pago opcional. Si es gratis, va a ayuda. No es para vitrinas de trabajo terminado.",
   },
   "1534738061643223281": {
     name: "proyectos",
@@ -19,7 +19,7 @@ export const FORUM_RUBRICS: Record<string, ForumRubric> = {
   },
   "1534738029850132621": {
     name: "ayuda",
-    rule: "Dudas tecnicas concretas sobre desarrollo, errores o como hacer algo.",
+    rule: "Dudas tecnicas concretas sobre desarrollo, errores o como hacer algo. Tambien pedidos de ayuda gratis o con pago opcional que no llegan a ser una comision paga.",
   },
   "1541694008898883584": {
     name: "tutoriales",
@@ -36,3 +36,29 @@ export const FORUM_RUBRICS: Record<string, ForumRubric> = {
 };
 
 export const MAIN_FORUMS = ["portafolio", "comisiones", "proyectos"];
+
+export type ForumPostBody = { text: string; files: number; embeds: number };
+
+export function buildClassifierPayload(
+  forumName: string,
+  forumRule: string,
+  parentId: string,
+  threadName: string,
+  post: ForumPostBody,
+): string {
+  const others = Object.entries(FORUM_RUBRICS)
+    .filter(([id]) => id !== parentId)
+    .map(([, entry]) => `- ${entry.name}: ${entry.rule}`)
+    .join("\n");
+
+  return [
+    `Foro actual: ${forumName}`,
+    `Regla del foro actual: ${forumRule}`,
+    "Otros foros:",
+    others,
+    `Titulo del post: ${threadName}`,
+    `Adjuntos: ${post.files} archivos, ${post.embeds} embeds`,
+    "Texto del post:",
+    post.text.slice(0, 1500) || "(sin texto)",
+  ].join("\n");
+}
