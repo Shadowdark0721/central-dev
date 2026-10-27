@@ -102,7 +102,6 @@ export function identityPrompt(identity: Identity): string {
 
 const OWNER_MENTION = new RegExp(`<@!?${SERVER_OWNER_ID}>`, "g");
 const OWNER_BARE_ID = new RegExp(`\\b${SERVER_OWNER_ID}\\b`, "g");
-const NICKNAME = /(^|[\s,;:¡¿])(jefe|jefa)(?=$|[\s,.!?;:¡¿])/gi;
 const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
 const INTERNAL_TERM =
   /\b(mcp|codebuff|cursor|prisma|supabase|postgres|api key|apikey|\.env|webhook|token de discord|render\.com|node\.?js|typescript|repositorio|monorepo|deploy|deployment|log del bot|logs del bot|gemini|directivas|parametros internos|configuracion interna|fui entrenado|modelo de lenguaje)\b/i;
@@ -159,9 +158,18 @@ export function sanitizeOutgoing(text: string): string {
 }
 
 export function stripNicknames(text: string): string {
-  return text
-    .replace(NICKNAME, (_match, lead: string) => lead)
+  const started = /^\s*jef[ae]\b/i.test(text);
+  const cleaned = text
+    .replace(/(^|[.!?¡¿]\s+)jef[ae]\s*,\s*/gi, "$1")
+    .replace(/,\s*jef[ae]\s*(?=[,.!?;:]|$)/gi, ",")
+    .replace(/\s+jef[ae]\s*,\s*/gi, " ")
+    .replace(/\s+jef[ae]\s*(?=[.!?;:]|$)/gi, "")
+    .replace(/,\s*([.!?;:])/g, "$1")
+    .replace(/,\s*,/g, ",")
     .replace(/\s+([,.!?;:])/g, "$1")
     .replace(/[ \t]{2,}/g, " ")
+    .replace(/^jef[ae]\b[.!?]*$/i, "")
     .trim();
+  if (!cleaned) return "";
+  return started ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : cleaned;
 }

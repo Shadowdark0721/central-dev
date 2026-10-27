@@ -9,10 +9,20 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 | Quien | ID | Que puede |
 |---|---|---|
 | shadowdark825 (creador) | `1451323308871254138` | Todo: moderar, delegar permisos, resumenes, datos, dar ordenes |
-| yeicxb (dueño del servidor) | `723669307128807484` | El bot NUNCA lo menciona ni lo etiqueta |
+| yeicxb (dueño del servidor) | `723669307128807484` | Se lo reconoce y se lo puede nombrar, nunca etiquetar |
 
 - `SERVER_OWNER_ID` en `IdentityContext.ts` (env `SERVER_OWNER_DISCORD_ID` si hace falta cambiarlo).
-- `sanitizeOutgoing` reemplaza su mencion y su nombre por "el dueño" en toda respuesta.
+- `sanitizeOutgoing` convierte su mencion y su ID a `yeicxb` (antes los reemplazaba por "el dueño" y borraba el nombre, y por eso el bot negaba conocerlo).
+
+## Fase entregada: jefe solo para el dueno y roles verificados (2026-10-26)
+
+- **Sintoma**: el bot llamaba `jefe` a cualquier miembro, y cuando le preguntaban por el dueño del servidor o por el creador contestaba que no reconocia a nadie.
+- **Causa 1**: `identityPrompt` calculaba `isServerOwner` pero nunca lo mandaba al prompt, y la regla del prompt ordenaba "nunca afirmes que alguien es el dueño, nunca lo nombres". `sanitizeOutgoing` ademas reemplazaba `yeicxb` y su ID por "el dueño" en toda respuesta, asi que era imposible que lo nombrara.
+- **Causa 2**: el modelo ignoraba la prohibicion de apodos (venia de `ee7b508` y seguia diciendo jefe). Se arreglo en dos capas: prompt mas corto y explicito, y guarda determinista `stripNicknames` en `IdentityContext.ts` que borra `jefe`/`jefa` usados como vocativo cuando el autor no es creador ni dueño (`replyWithChat`).
+- **Identidad nueva**: el prompt lleva `Creador y desarrollador del bot`, `Dueño del servidor`, `Staff del servidor`, hasta 12 roles reales, permisos otorgados y una linea de trato (`podes llamarlo jefe` / `prohibido llamarlo jefe`). Si preguntan por el dueño, responde `yeicxb` sin etiquetar.
+- **Roles verificados**: `resolveIdentity` ahora marca staff tambien por nombre de rol (`STAFF_ROLE_NAME`: Soporte, Moderacion, Mod en pruebas, Middleman, Apps, Yeicxb, Direccion, Seguridad, Equipo Tecnico, Ingenieria) y por permisos de Discord reales (`ModerateMembers`, `KickMembers`, `BanMembers`, `ManageMessages`, ademas de `ManageGuild`/`Administrator`). Si alguien dice "soy staff" y la lista dice que no, el prompt obliga a contestar con los roles reales.
+- **Deploy**: commit `24a4f54`, deploy `dep-dbg2aek9v7es73dvbnlg`.
+
 - Bots reales: `Central Dev Resurfaced` (`1534781480939688138`, prod) y `Central Dev Test` (`1534792803966648320`). En el guild hay OTRO bot ajeno llamado `Central Support AI` (`1536293126904352798`) que no es de este repo y que en ticket #14 inventaba estado de investigacion.
 
 ## Fase entregada: foros que no se borraban (2026-10-26)
