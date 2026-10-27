@@ -295,12 +295,15 @@ export class BackupService {
       },
     });
     if (assets.length > 0) {
-      await prisma.guildBackupAsset.createMany({
-        data: assets.map((asset) => ({
-          ...asset,
-          backupId: backup.id,
-        })),
-      });
+      for (let index = 0; index < assets.length; index += 40) {
+        const chunk = assets.slice(index, index + 40);
+        await prisma.guildBackupAsset.createMany({
+          data: chunk.map((asset) => ({
+            ...asset,
+            backupId: backup.id,
+          })),
+        });
+      }
     }
     return { ok: true, backupId: backup.id };
   }
