@@ -1,11 +1,12 @@
 import {
   ChannelType,
+  PermissionFlagsBits,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
   type GuildMember,
   type ThreadChannel,
 } from "discord.js";
-import { canAccessDashboardWrites } from "../util/admin.js";
+import { canModerateForums } from "../util/admin.js";
 import { forumDeleteWarningService } from "../services.js";
 
 async function ensureMember(
@@ -56,7 +57,7 @@ export const foroAvisoCommands = [
     builder: new SlashCommandBuilder()
       .setName("foro-aviso")
       .setDescription("Avisa al dueno de un foro y elimina el hilo si no responde a tiempo")
-      .setDefaultMemberPermissions(0n)
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
       .addSubcommand((sub) =>
         sub
           .setName("iniciar")
@@ -127,10 +128,10 @@ export const foroAvisoCommands = [
       const member = await ensureMember(interaction);
       if (!member) return;
 
-      if (!(await canAccessDashboardWrites(member))) {
+      if (!(await canModerateForums(member))) {
         await interaction.reply({
           content:
-            "Solo usuarios con acceso de edicion al dashboard pueden usar /foro-aviso.",
+            "Solo el staff del servidor o alguien con acceso de edicion al dashboard puede usar /foro-aviso.",
           flags: "Ephemeral",
         });
         return;

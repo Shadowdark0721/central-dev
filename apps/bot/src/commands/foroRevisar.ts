@@ -1,11 +1,12 @@
 import {
   ChannelType,
+  PermissionFlagsBits,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
   type GuildMember,
   type ThreadChannel,
 } from "discord.js";
-import { canAccessDashboardWrites } from "../util/admin.js";
+import { canModerateForums } from "../util/admin.js";
 import { forumClassifierService } from "../modules/ai/ForumClassifierService.js";
 
 async function ensureMember(
@@ -49,7 +50,7 @@ export const foroRevisarCommands = [
     builder: new SlashCommandBuilder()
       .setName("foro-revisar")
       .setDescription("Pasa la IA por un post de foro ya publicado y aplica el aviso que corresponda")
-      .setDefaultMemberPermissions(0n)
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
       .addChannelOption((option) =>
         option
           .setName("post")
@@ -66,10 +67,10 @@ export const foroRevisarCommands = [
       const member = await ensureMember(interaction);
       if (!member) return;
 
-      if (!(await canAccessDashboardWrites(member))) {
+      if (!(await canModerateForums(member))) {
         await interaction.reply({
           content:
-            "Solo usuarios con acceso de edicion al dashboard pueden usar /foro-revisar.",
+            "Solo el staff del servidor o alguien con acceso de edicion al dashboard puede usar /foro-revisar.",
           flags: "Ephemeral",
         });
         return;

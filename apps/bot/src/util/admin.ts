@@ -43,6 +43,14 @@ export async function isGuildAdmin(member: GuildMember): Promise<boolean> {
   );
 }
 
+export async function canModerateForums(
+  member: GuildMember,
+): Promise<boolean> {
+  if (await canAccessDashboardWrites(member)) return true;
+  if (member.permissions.has(PermissionFlagsBits.ManageThreads)) return true;
+  return isGuildAdmin(member);
+}
+
 export async function canClaimTicket(member: GuildMember): Promise<boolean> {
   if (await isGuildAdmin(member)) return true;
   const staffRoles = await prisma.staffRole.findMany({

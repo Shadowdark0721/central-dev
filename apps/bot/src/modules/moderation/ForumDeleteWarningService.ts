@@ -12,7 +12,7 @@ import {
 } from "discord.js";
 import { prisma } from "@central-dev/db";
 import { logger } from "../../logger.js";
-import { canAccessDashboardWrites } from "../../util/admin.js";
+import { canModerateForums } from "../../util/admin.js";
 import { getClient } from "../../clientStore.js";
 
 const EMBED_COLOR = 0xe67e22;
@@ -139,10 +139,10 @@ export class ForumDeleteWarningService {
     durationSeconds: number,
     reason?: string | null,
   ): Promise<{ ok: boolean; message: string }> {
-    if (!(await canAccessDashboardWrites(actor))) {
+    if (!(await canModerateForums(actor))) {
       return {
         ok: false,
-        message: "Solo usuarios con acceso de edicion al dashboard pueden iniciar este aviso.",
+        message: "Solo el staff del servidor o alguien con acceso de edicion al dashboard puede iniciar este aviso.",
       };
     }
 
@@ -344,10 +344,10 @@ export class ForumDeleteWarningService {
     actor: GuildMember,
     threadId: string,
   ): Promise<{ ok: boolean; message: string }> {
-    if (!(await canAccessDashboardWrites(actor))) {
+    if (!(await canModerateForums(actor))) {
       return {
         ok: false,
-        message: "Solo usuarios con acceso de edicion al dashboard pueden cancelar este aviso.",
+        message: "Solo el staff del servidor o alguien con acceso de edicion al dashboard puede cancelar este aviso.",
       };
     }
 
@@ -484,9 +484,9 @@ export class ForumDeleteWarningService {
       return;
     }
 
-    if (!(await canAccessDashboardWrites(member))) {
+    if (!(await canModerateForums(member))) {
       await interaction.reply({
-        content: "Solo usuarios con acceso de edicion al dashboard pueden cancelar este aviso.",
+        content: "Solo el staff del servidor o alguien con acceso de edicion al dashboard puede cancelar este aviso.",
         flags: "Ephemeral",
       });
       return;
