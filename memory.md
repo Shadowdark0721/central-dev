@@ -305,3 +305,10 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - Categoria STAFF de prod con el estilo `╭・├・╰・` + emoji del resto del server: `╭・📢anuncios-staff` (`1564394237552889866`), `├・💬staff` (`1534738175472439430`, era `comandos-mod`), `├・📋logs` (`1541592582591877130`), `├・🚨logs-de-reporte` (`1542523441687560192`), `╰・🔒alto-mando` (`1490050087450050641`, era `staff`). `staff` y `logs` estaban solo con `@everyone` deny VIEW y sin allow de ningun rol, o sea invisibles para el staff normal; ahora `├・💬staff` abre a Soporte, Moderación, Mod en pruebas, Middleman y alto mando.
 - El MCP `discord-prod` NO expone overwrites de canal: los permisos se aplican con `PATCH https://discord.com/api/v10/channels/{id}` usando `DISCORD_TOKEN` del `.env` (sin gateway, no levanta un segundo bot). Bits usados: VIEW 1024, SEND 2048, READ_HISTORY 65536.
 
+
+## Comisiones exige monto declarado (2026-10-27)
+
+- Regla de negocio: en `comisiones` el post tiene que decir monto y moneda (Robux, USD o porcentaje). Si no lo dice, la IA avisa y da 1 hora para aclararlo; si el autor responde con un precio razonable el aviso se cancela solo. Si dice gratis, o si el monto es una miseria para el trabajo pedido (ej: 200 Robux por reparar aviones complejos), se borra a los 5 minutos y se lo manda a `ayuda`, que acepta pago opcional. `ayuda` deja de ser solo dudas tecnicas.
+- Implementacion: el clasificador devuelve `pago` (declarado/sin_monto/gratis/no_aplica) y `precio_justo` (si/no/dudoso/no_aplica) ademas del veredicto de foro. `ForumDeleteWarning.kind` distingue FORUM, PAYMENT y DODGE porque cada uno usa otro texto y otro plazo.
+- Las etiquetas del foro (Gratis/Pago/Robux/Normas) NO las toca el bot: decision explicita del dueño.
+- Verificacion repetible: `pnpm --filter @central-dev/bot exec tsx scripts/checkPaymentClassifier.ts` (4 casos, usa el clasificador real de Cloudflare).

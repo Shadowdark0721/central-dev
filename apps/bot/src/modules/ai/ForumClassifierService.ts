@@ -15,6 +15,8 @@ type Verdict = {
   precio_justo?: string;
 };
 
+export type { Verdict };
+
 type PostBody = ForumPostBody;
 
 const PAYMENT_WINDOW_SECONDS = 3600;
@@ -53,6 +55,29 @@ export class ForumClassifierService {
       if (await this.handlePayment(guild, thread, verdict)) return;
     }
     await this.handleWrongForum(guild, thread, rubric.name, verdict);
+  }
+
+  async revalidate(thread: ThreadChannel, dry = false): Promise<Verdict | null> {
+    if (!aiAssistant.classifierEnabled) return null;
+    const parentId = thread.parentId;
+    if (!parentId) return null;
+    const rubric = FORUM_RUBRICS[parentId];
+    if (!rubric) return null;
+    const guild = thread.guild;
+    if (!guild) return null;
+
+    const post = await this.readPost(thread, thread.ownerId ?? "");
+    if (!post.text && post.files === 0 && post.embeds === 0) return null;
+
+    const verdict = await this.classify(rubric.name, rubric.rule, parentId, thread.name, post);
+    if (!verdict) return null;
+    if (dry) return verdict;
+
+    if (rubric.name === PAYMENT_FORUM) {
+      if (await this.handlePayment(guild, thread, verdict)) return verdict;
+    }
+    await this.handleWrongForum(guild, thread, rubric.name, verdict);
+    return verdict;
   }
 
   async onPosterMessage(message: Message): Promise<void> {
@@ -224,7 +249,7 @@ export class ForumClassifierService {
     const messages = await thread.messages.fetch({ limit: 10 }).catch(() => null);
     if (!messages) return { text: "", files: 0, embeds: 0 };
     const ordered = [...messages.values()]
-      .filter((message) => message.author.id === ownerId)
+      .filter((message) => !ownerId || message.author.id === ownerId)
       .sort((a, b) => a.createdTimestamp - b.createdTimestamp);
     const text = ordered
       .map((message) => message.content.trim())

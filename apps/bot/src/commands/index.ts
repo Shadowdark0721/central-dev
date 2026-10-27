@@ -34,6 +34,7 @@ import { retentionCommands } from "./retention.js";
 import { communityCommands } from "./community.js";
 import { banVoteCommands } from "./banVote.js";
 import { foroAvisoCommands } from "./foroAviso.js";
+import { foroRevisarCommands } from "./foroRevisar.js";
 import {
   reputationCommands,
   reputationContextMenus,
@@ -69,6 +70,7 @@ for (const command of [
   ...moderationCommands,
   ...banVoteCommands,
   ...foroAvisoCommands,
+  ...foroRevisarCommands,
   ...activityCommands,
   ...(config.economyEnabled
     ? [...economiaCommands, ...economiaAdminCommands, ...gameCommands]
