@@ -11,7 +11,7 @@ import {
   parseCapabilityHead,
   type AiCapability,
 } from "../ai/AiPermissions.js";
-import { identityPrompt, resolveIdentity, sanitizeOutgoing, type Identity } from "../ai/IdentityContext.js";
+import { identityPrompt, resolveIdentity, sanitizeOutgoing, stripNicknames, type Identity } from "../ai/IdentityContext.js";
 import {
   formatClock,
   readChannelHistory,
@@ -664,7 +664,9 @@ export class OwnerChatModerationService {
       images,
     });
     if (!reply) return;
-    const parsed = extractStickers(sanitizeOutgoing(reply), stickers);
+    const clean = sanitizeOutgoing(reply);
+    const boss = identity.isOperator || identity.isServerOwner;
+    const parsed = extractStickers(boss ? clean : stripNicknames(clean), stickers);
     if (parsed.text) {
       const content = parsed.text.slice(0, 1900);
       await channel
