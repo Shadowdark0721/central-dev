@@ -63,20 +63,29 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
       if (components.length === 0) {
         return reply.code(400).send({ error: "Elegi al menos un componente" });
       }
-      const result = await withBot((bridge) =>
+      void withBot((bridge) =>
         bridge.backupCapture(guildId, {
           components,
           label: body.label ?? undefined,
           includeMessages: body.includeMessages === true,
         }),
-      );
-      if (!result.ok) {
-        return reply.code(503).send({ error: result.error });
-      }
-      if (!result.value.ok) {
-        return reply.code(400).send({ error: result.value.error });
-      }
-      return reply.code(201).send(result.value);
+      )
+        .then((result) => {
+          if (!result.ok) {
+            app.log.error({ guildId, error: result.error }, "Fallo la captura de backup");
+            return;
+          }
+          if (!result.value.ok) {
+            app.log.error(
+              { guildId, error: result.value.error },
+              "Fallo la captura de backup",
+            );
+          }
+        })
+        .catch((err) => {
+          app.log.error({ guildId, err }, "Fallo la captura de backup");
+        });
+      return reply.code(202).send({ ok: true, pending: true });
     },
   );
 
