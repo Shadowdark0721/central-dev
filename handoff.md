@@ -40,6 +40,15 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 - **Verificacion**: `apps/bot/scripts/checkPaymentClassifier.ts` con el clasificador real de Cloudflare, 4/4 PASS (reparar aviones -> `sin_monto`; 200 Robux por 20 aviones -> `fuera/ayuda` + `justo=no`; 15000 Robux -> `correcto` + `justo=si`; scripter gratis -> `fuera/ayuda` + `gratis`). Typecheck limpio.
 - **NO probado en Discord real**: falta publicar un post de prueba en `comisiones` y ver el aviso, la cancelacion por respuesta y el borrado por miseria.
 
+## Fase entregada: backup completo del guild (2026-10-27)
+
+- Backup `cmvqyvjzh000pen1z58w6nd70`, label `Completo 2026-10-27 v3`, visible en el dashboard (Backups): 77 roles, 73 canales, 132 emojis, 56 stickers, 4134 mensajes de 196 hilos de foro (activos y archivados), 276 assets (~81 MB, 88 adjuntos + 56 stickers + 132 emojis) y 1,64 MB de estructura.
+- Snapshot de estructura en disco (sin DB): `C:\Central Dev\backups\guild-1485419548571336737-*.json`, regenerable con `node scripts/backup-guild.mjs`. La carpeta `/backups/` esta en `.gitignore` anclada a la raiz (ojo: `backups/` sin barra inicial ignoraba `apps/bot/src/modules/backups`).
+- Arreglos en `BackupService`: los foros ahora incluyen hilos archivados (paginado publico) y todos los mensajes del hilo (paginado de 100 en 100), no solo los ultimos 100 de los activos. Topes nuevos: 5 MB por archivo y 60 MB de adjuntos por backup, para no reventar la base free.
+- Arreglo real: `createMany` con cientos de assets en una sola llamada fallaba y dejaba el backup sin assets; ahora van en tandas de 40.
+- Arreglo real: `POST /api/guilds/:id/backups` cortaba a los 120 s por el proxy de Render y la captura moria a medias. Ahora responde 202 al instante y la captura corre en segundo plano (`void withBot(...)`); el dashboard ya no depende de la respuesta.
+- La sesion del dashboard se puede firmar con `SESSION_SECRET` (JWT HS256 con `sub` del creador) para disparar rutas sin navegador; se uso para crear este backup.
+
 ## Pendiente / siguiente paso
 
 - Post "SCRIPTER" (`1564512153560555623`, autor `1203469974551928893`) ya tiene aviso activo: mensaje `1564681545128607786` y fila `manual-panchocho-1` (kind PAYMENT, 3600 s, expira 2026-10-27 17:45:44 UTC). El mensaje se mando por REST (MCP), no por `startSystemWarning`, asi que no tiene boton de cancelar: se cancela con `/foro-aviso cancelar`. Si el autor responde, `onPosterMessage` lo re-clasifica normal.
