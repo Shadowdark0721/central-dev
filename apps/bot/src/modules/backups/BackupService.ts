@@ -30,6 +30,8 @@ export interface ApplyResult {
 
 const VALID_COMPONENTS = new Set(BACKUP_COMPONENTS.map((item) => item.id));
 const BACKUP_MESSAGE_LIMIT = 100;
+const MAX_ASSET_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_ASSET_TOTAL_BYTES = 60 * 1024 * 1024;
 const WEBHOOK_NAME = "Restauracion de backup";
 
 interface SavedRole {
@@ -90,11 +92,19 @@ async function downloadAsBase64(url: string): Promise<{
   contentType: string | null;
 } | null> {
   try {
+    const head = await fetch(url, { method: "HEAD" }).catch(() => null);
+    const declared = Number(head?.headers.get("content-length") ?? 0);
+    if (declared > MAX_ASSET_FILE_BYTES) {
+      return null;
+    }
     const response = await fetch(url);
     if (!response.ok) {
       return null;
     }
     const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.byteLength > MAX_ASSET_FILE_BYTES) {
+      return null;
+    }
     return {
       base64: buffer.toString("base64"),
       contentType: response.headers.get("content-type"),
@@ -102,6 +112,10 @@ async function downloadAsBase64(url: string): Promise<{
   } catch {
     return null;
   }
+}
+
+function assetsBytes(assets: { base64: string }[]): number {
+  return assets.reduce((total, asset) => total + asset.base64.length, 0);
 }
 
 const sleep = (ms: number) =>
@@ -306,23 +320,19 @@ export class BackupService {
     };
     try {
       if (anyChannel.type === ChannelType.GuildForum && anyChannel.threads) {
-        const threads = await anyChannel.threads
-          .fetchActive()
-          .catch(() => null);
-        const threadList = (threads as {
-          values?: () => IterableIterator<unknown>;
-        } | null)?.values?.();
-        for (const thread of [...(threadList ?? [])]) {
+        const threadList = await this.collectForumThreads(anyChannel.threads);
+        for (const thread of threadList) {
           const anyThread = thread as {
             id: string;
             name: string;
             messages?: { fetch: (opts?: unknown) => Promise<unknown> };
           };
-          const list = await anyThread.messages
-            ?.fetch({ limit: BACKUP_MESSAGE_LIMIT })
-            .catch(() => null);
+          const collected = await this.collectThreadMessages(anyThread);
+          if (collected.size === 0) {
+            continue;
+          }
           await this.mapMessages(
-            list,
+            collected,
             anyChannel.id,
             anyThread.id,
             anyThread.name ?? null,
@@ -349,6 +359,60 @@ export class BackupService {
     } catch {
       void 0;
     }
+  }
+
+  private async collectForumThreads(threads: unknown): Promise<unknown[]> {
+    const manager = threads as {
+      fetchActive?: () => Promise<unknown>;
+      fetchArchived?: (opts: unknown) => Promise<unknown>;
+    };
+    const collected: unknown[] = [];
+    const active = await manager.fetchActive?.().catch(() => null);
+    collected.push(
+      ...([...((active as { values?: () => IterableIterator<unknown> } | null)?.values?.() ?? [])]),
+    );
+
+    let before: string | undefined;
+    for (let page = 0; page < 20; page += 1) {
+      const batch = await manager
+        .fetchArchived?.({ type: "public", limit: 100, before })
+        .catch(() => null);
+      if (!batch) break;
+      const values = [
+        ...(((batch as { threads?: { values?: () => IterableIterator<unknown> } }).threads)?.values?.() ??
+          []),
+      ] as { id: string; archivedAt?: Date | null; createdTimestamp?: number }[];
+      if (values.length === 0) break;
+      collected.push(...values);
+      if (!(batch as { hasMore?: boolean }).hasMore) break;
+      const oldest = values[values.length - 1];
+      const stamp = oldest.archivedAt ?? (oldest.createdTimestamp ? new Date(oldest.createdTimestamp) : null);
+      if (!stamp) break;
+      before = stamp.toISOString();
+    }
+    return collected;
+  }
+
+  private async collectThreadMessages(thread: {
+    messages?: { fetch: (opts?: unknown) => Promise<unknown> };
+  }): Promise<Map<string, unknown>> {
+    const collected = new Map<string, unknown>();
+    let before: string | undefined;
+    for (let page = 0; page < 60; page += 1) {
+      const batch = await thread.messages
+        ?.fetch({ limit: 100, before })
+        .catch(() => null);
+      const values = [
+        ...(((batch as { values?: () => IterableIterator<{ id: string }> } | null)?.values?.() ?? [])),
+      ] as { id: string }[];
+      if (values.length === 0) break;
+      for (const message of values) {
+        collected.set(message.id, message);
+      }
+      before = values[values.length - 1].id;
+      if (values.length < 100) break;
+    }
+    return collected;
   }
 
   private async mapMessages(
@@ -388,6 +452,9 @@ export class BackupService {
           continue;
         }
         attachments.push({ name: attachment.name, url: attachment.url });
+        if (assetsBytes(assets) >= MAX_ASSET_TOTAL_BYTES) {
+          continue;
+        }
         const downloaded = await downloadAsBase64(attachment.url);
         if (downloaded) {
           assets.push({

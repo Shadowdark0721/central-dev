@@ -42,8 +42,9 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 
 ## Pendiente / siguiente paso
 
-- Probar en Discord: post sin monto (aviso 1 h), respuesta con precio justo (se cancela), respuesta con precio miseria o "gratis" (pasa a borrado de 5 min).
-- Los posts viejos de `comisiones` no se re-evaluan: el clasificador solo corre en `ThreadCreate`. Para barrer el historico, usar `apps/bot/scripts/auditForums.ts`.
+- Post "SCRIPTER" (`1564512153560555623`, autor `1203469974551928893`) ya tiene aviso activo: mensaje `1564681545128607786` y fila `manual-panchocho-1` (kind PAYMENT, 3600 s, expira 2026-10-27 17:45:44 UTC). El mensaje se mando por REST (MCP), no por `startSystemWarning`, asi que no tiene boton de cancelar: se cancela con `/foro-aviso cancelar`. Si el autor responde, `onPosterMessage` lo re-clasifica normal.
+- Probar el flujo nuevo desde Discord: `/foro-revisar post:<hilo>` (ya registrado en el guild) para posts viejos, y un post nuevo sin monto para ver el embed completo con boton.
+- Los posts viejos de `comisiones` no se re-evaluan solos: el clasificador corre en `ThreadCreate`. Para el historico, `/foro-revisar` post por post o `apps/bot/scripts/auditForums.ts`.
 - `AI_FORUM_AUTODELETE=true` en Render es el interruptor de todo este flujo (sin el, solo loguea).
 
 ## Otras fases ya cerradas
