@@ -312,3 +312,11 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - Implementacion: el clasificador devuelve `pago` (declarado/sin_monto/gratis/no_aplica) y `precio_justo` (si/no/dudoso/no_aplica) ademas del veredicto de foro. `ForumDeleteWarning.kind` distingue FORUM, PAYMENT y DODGE porque cada uno usa otro texto y otro plazo.
 - Las etiquetas del foro (Gratis/Pago/Robux/Normas) NO las toca el bot: decision explicita del dueño.
 - Verificacion repetible: `pnpm --filter @central-dev/bot exec tsx scripts/checkPaymentClassifier.ts` (4 casos, usa el clasificador real de Cloudflare).
+
+## Staff y permisos de foro (2026-10-27)
+
+- Jerarquia real del server: yeicxb (dueño) y shadowdark825 (creador) arriba; despues `Dirección de Comunidad` (`1534737632343490693`), que son los jefes del staff. Debajo `Moderación` (`1534737664283250738`), `Scam Investigator` (`1547040434734366811`), `Mod test` y `Soporte`.
+- `AdminRole` en la DB es la fuente de "quien es admin del bot": hoy tiene Dirección, Moderación, Scam Investigator y dos roles mas. `StaffRole` es aparte y no da permisos de admin.
+- Regla: los comandos de foro (`/foro-aviso`, `/foro-revisar`) y todo `ForumDeleteWarningService` aceptan `canModerateForums` = dashboard FULL o `ManageThreads` o `isGuildAdmin`. No pedir `canAccessDashboardWrites` para tareas de staff.
+- Los comandos de staff se publican con `setDefaultMemberPermissions(ManageMessages)`, no `0n`: con `0n` solo los ve quien tiene Administrator.
+- `purge`, `warn-remove`, monitores y ghost pings siguen siendo solo dashboard FULL (decision pendiente de revisar).
