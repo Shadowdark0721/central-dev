@@ -93,6 +93,7 @@ const ANTI_PING_WARNING =
   const PERMISSIONS_COMMAND = /^permisos(?:\s+(?:de\s+|para\s+)?([\s\S]+))?$/i;
   const VERB_CAPABILITY: Record<VerbKind, AiCapability> = {
     mutea: "mutea",
+  sentencia: "mutea",
     desmutea: "desmutea",
     banea: "banea",
     desbanea: "desbanea",
@@ -105,6 +106,7 @@ const ANTI_PING_WARNING =
 type MockSend = (payload: { content: string; stickers?: string[] }) => Promise<unknown>;
 
 type VerbKind =
+  | "sentencia"
   | "mutea"
   | "desmutea"
   | "banea"
@@ -697,6 +699,7 @@ export class OwnerChatModerationService {
         [/^deja\s+de\s+vigilar\s+a\s+([\s\S]+)$/i, "hablar-off"],
         [/^no\s+dejes\s+(?:a\s+)?hablar\s+a\s+([\s\S]+)$/i, "hablar-on"],
         [/^molesta\s+a\s+([\s\S]+)$/i, "molesta"],
+        [/^sentencia(?:r|lo|la|le)?(?:\s+(?:a\s+)?([\s\S]*))?$/i, "sentencia"],
         [/^mute(?:a|ar|alo|ala|ale)(?:\s+(?:a\s+)?([\s\S]*))?$/i, "mutea"],
         [/^bane(?:a|ar|alo|ala|ale)(?:\s+(?:a\s+)?([\s\S]*))?$/i, "banea"],
       ];
@@ -720,6 +723,7 @@ export class OwnerChatModerationService {
         return;
       }
       aiAssistant.noteAction();
+      const forcedMute = kind === "sentencia";
       const parsed = this.parseRest(rest);
       const repliedId = await this.repliedUserId(message, client.user?.id);
       const wantsReplied = !parsed.targetToken || PRONOUN_TARGET.test(parsed.targetToken);
@@ -751,10 +755,29 @@ export class OwnerChatModerationService {
       return;
     }
     switch (kind) {
-      case "mutea": {
+      case "sentencia":
+        case "mutea": {
         const duration = parsed.durationMinutes && parsed.durationMinutes > 0
           ? parsed.durationMinutes
           : 60;
+          if (!forcedMute) {
+            if (!target.moderatable) {
+              await this.replyResult(message, "No puedo mutear a ese usuario: tiene un rol por encima del mio.");
+              return;
+            }
+            const minutes = Math.min(duration, 40320);
+            const muted = await target
+              .timeout(minutes * 60_000, "Orden directa del dueno por chat")
+              .then(() => true)
+              .catch(() => false);
+            await this.replyResult(
+              message,
+              muted
+                ? `<@${target.id}> muteado ${minutes} minutos.`
+                : "No pude mutearlo. Revisa los permisos del bot.",
+            );
+            return;
+          }
         const result = await this.deps.forcedMuteService.force(
           guild,
           message.author.id,
@@ -762,7 +785,10 @@ export class OwnerChatModerationService {
           duration,
           "Orden directa del dueno por chat",
         );
-        await this.replyResult(message, result.message);
+        await this.replyResult(
+            message,
+            result.ok ? `<@${target.id}> muteado ${duration} minutos.` : result.message,
+          );
         return;
       }        case "desmutea": {
           const forced = await this.deps.forcedMuteService.getForcedMute(guild.id, target.id);
