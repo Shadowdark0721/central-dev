@@ -6,7 +6,7 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 
 ## Estado actual
 
-- Deploy vivo: commit `9f27eb2`, health ok tras el deploy.
+- Deploy vivo: commit `d5048ff`, health ok tras el deploy.
 - Bot prod: `Central Dev Resurfaced` (`1534781480939688138`). Test: `Central Dev Test` (`1534792803966648320`).
 - Guild prod: `1485419548571336737`.
 
@@ -34,6 +34,14 @@ Asistente IA del servidor Central Dev: responde en el chat con identidad verific
 - **Verificado**: typecheck limpio; los comandos registrados en el guild muestran `default_member_permissions=8192`; el overwrite de `comisiones` confirma `ManageThreads=true`.
 - **NO probado en Discord**: nadie ejecuto todavia `/foro-aviso` con un rol de staff, ni borro un post a mano.
 - **Fuera de alcance a proposito**: `purge`, `warn-remove`, monitores y ghost pings siguen pidiendo acceso al dashboard. Si el staff tambien debe usarlos, se cambia el guard ahi.
+
+## Fase entregada: la IA reconoce los roles de staff (2026-10-27)
+
+- **Sintoma reportado**: la IA del bot decia que `Dirección de Comunidad` y `Moderación` no son staff. La identidad ya marcaba `Staff del servidor: si` para el autor, pero el prompt nunca decia que roles cuentan como staff, y el contexto del servidor no listaba roles: el modelo no tenia con que responder.
+- **Arreglo**: `resolveIdentity` ahora arma `staffRoles` con los roles configurados en `AdminRole`/`StaffRole`/`CloseRole` de la DB, ordenados por posicion. Se descartan los que estan por encima del rol de `StaffRole` mas alto, porque esos son roles de dueños (hoy `Argo` y `Argo 2`).
+- `identityPrompt` agrega dos lineas: la lista de roles que cuentan como staff, de mayor a menor rango, y la regla de que esos roles son staff de verdad aunque no tengan dashboard.
+- Lista que sale hoy en prod: `Dirección de Comunidad, Scam Investigator, Moderación, Soporte, Mod en pruebas`.
+- **Verificado**: typecheck limpio. **NO probado en Discord**: falta preguntarle al bot quien es staff o si reconoce esos roles.
 
 ## Fase entregada: comisiones sin monto (2026-10-27)
 

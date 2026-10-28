@@ -320,3 +320,4 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - Regla: los comandos de foro (`/foro-aviso`, `/foro-revisar`) y todo `ForumDeleteWarningService` aceptan `canModerateForums` = dashboard FULL o `ManageThreads` o `isGuildAdmin`. No pedir `canAccessDashboardWrites` para tareas de staff.
 - Los comandos de staff se publican con `setDefaultMemberPermissions(ManageMessages)`, no `0n`: con `0n` solo los ve quien tiene Administrator.
 - `purge`, `warn-remove`, monitores y ghost pings siguen siendo solo dashboard FULL (decision pendiente de revisar).
+- La IA recibe `staffRoles` en la identidad: roles de `AdminRole`/`StaffRole`/`CloseRole` ordenados por posicion, cortando arriba del rol de `StaffRole` mas alto (asi no entran `Argo` ni `Argo 2`, que son roles de dueños). Hoy la lista es Dirección de Comunidad, Scam Investigator, Moderación, Soporte, Mod en pruebas.
