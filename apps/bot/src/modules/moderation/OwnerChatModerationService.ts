@@ -59,6 +59,13 @@ const STRIKE_PHRASES = [
 ];
 
 const ANTI_PING_BASE_MINUTES = 2;
+const PRONOUN_TARGET = /^(?:a\s+)?(?:lo|la|le|ese|esa|este|esta|el|ella|el\s+mismo|la\s+misma)$/i;
+const normalizeName = (value: string): string =>
+  value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
 const MOCK_COOLDOWN_MS = 30_000;
 
 const SILENCE_ON_PHRASES = [
@@ -681,19 +688,19 @@ export class OwnerChatModerationService {
 
   private matchVerb(text: string): { kind: VerbKind; rest: string } | null {
     const patterns: Array<[RegExp, VerbKind]> = [
-      [/^desmutea\s+a\s+([\s\S]+)$/i, "desmutea"],
-      [/^desbanea\s+a\s+([\s\S]+)$/i, "desbanea"],
-      [/^(?:para|deja)\s+de\s+molestar\s+a\s+([\s\S]+)$/i, "molestar-off"],
-      [/^deja\s+(?:a\s+)?hablar\s+a\s+([\s\S]+)$/i, "hablar-off"],
-      [/^deja\s+de\s+vigilar\s+a\s+([\s\S]+)$/i, "hablar-off"],
-      [/^no\s+dejes\s+(?:a\s+)?hablar\s+a\s+([\s\S]+)$/i, "hablar-on"],
-      [/^molesta\s+a\s+([\s\S]+)$/i, "molesta"],
-      [/^mutea\s+a\s+([\s\S]+)$/i, "mutea"],
-      [/^banea\s+a\s+([\s\S]+)$/i, "banea"],
-    ];
+        [/^desmute(?:a|ar|alo|ala|ale)(?:\s+(?:a\s+)?([\s\S]*))?$/i, "desmutea"],
+        [/^desbane(?:a|ar|alo|ala|ale)(?:\s+(?:a\s+)?([\s\S]*))?$/i, "desbanea"],
+        [/^(?:para|deja)\s+de\s+molestar\s+a\s+([\s\S]+)$/i, "molestar-off"],
+        [/^deja\s+(?:a\s+)?hablar\s+a\s+([\s\S]+)$/i, "hablar-off"],
+        [/^deja\s+de\s+vigilar\s+a\s+([\s\S]+)$/i, "hablar-off"],
+        [/^no\s+dejes\s+(?:a\s+)?hablar\s+a\s+([\s\S]+)$/i, "hablar-on"],
+        [/^molesta\s+a\s+([\s\S]+)$/i, "molesta"],
+        [/^mute(?:a|ar|alo|ala|ale)(?:\s+(?:a\s+)?([\s\S]*))?$/i, "mutea"],
+        [/^bane(?:a|ar|alo|ala|ale)(?:\s+(?:a\s+)?([\s\S]*))?$/i, "banea"],
+      ];
     for (const [pattern, kind] of patterns) {
       const match = text.match(pattern);
-      if (match) return { kind, rest: match[1].trim() };
+      if (match) return { kind, rest: (match[1] ?? "").trim() };
     }
     return null;
   }
@@ -711,19 +718,28 @@ export class OwnerChatModerationService {
         return;
       }
       aiAssistant.noteAction();
-      if (!rest) {
-      await this.replyResult(message, "Decime a quien, capo. Etiqueta al usuario.");
-      return;
-    }
-    const parsed = this.parseRest(rest);
-    const target = await this.resolveTarget(guild, parsed.targetToken);
-    if (!target) {
-      await this.replyResult(
-        message,
-        "No encontre a ese usuario. Etiquetalo bien o dame el nombre exacto.",
-      );
-      return;
-    }
+      const parsed = this.parseRest(rest);
+      const repliedId = await this.repliedUserId(message, client.user?.id);
+      const wantsReplied = !parsed.targetToken || PRONOUN_TARGET.test(parsed.targetToken);
+      if (kind === "desbanea") {
+        await this.unbanUser(message, guild, parsed.targetToken, wantsReplied ? repliedId : null);
+        return;
+      }
+      let target: GuildMember | null = null;
+      if (wantsReplied) {
+        target = repliedId ? await guild.members.fetch(repliedId).catch(() => null) : null;
+      } else {
+        target = await this.resolveTarget(guild, parsed.targetToken);
+      }
+      if (!target) {
+        await this.replyResult(
+          message,
+          wantsReplied && !repliedId
+            ? "Decime a quien: etiquetalo, pasame su ID o respondeme a su mensaje."
+            : "No encontre a ese usuario. Etiquetalo, pasame su ID o respondeme a su mensaje.",
+        );
+        return;
+      }
     if (client.user && target.id === client.user.id) {
       await this.replyResult(message, "A mi no, genio. Buscate otro bufon.");
       return;
@@ -796,18 +812,6 @@ export class OwnerChatModerationService {
           0,
         );
         await this.replyResult(message, result.message);
-        return;
-      }
-      case "desbanea": {
-        try {
-          await guild.members.unban(target.id, "Orden directa del dueno por chat");
-          await this.replyResult(
-            message,
-            `<@${target.id}> desbaneado. Comportate o volvemos en 5 minutos.`,
-          );
-        } catch {
-          await this.replyResult(message, "Ese no estaba baneado. Ni para eso sirvio.");
-        }
         return;
       }
       case "molesta": {
@@ -885,31 +889,81 @@ export class OwnerChatModerationService {
     return { targetToken: working.trim(), tail, durationMinutes };
   }
 
+  private async repliedUserId(message: Message, botId: string | undefined): Promise<string | null> {
+    if (!message.reference?.messageId) return null;
+    const original = await message.fetchReference().catch(() => null);
+    if (!original) return null;
+    if (original.author.id !== botId) return original.author.id;
+    const ids = [...original.content.matchAll(/<@!?(\d{17,20})>/g)].map((found) => found[1]);
+    return ids.find((id) => id !== botId && id !== message.author.id) ?? null;
+  }
+
+  private async unbanUser(
+    message: Message,
+    guild: Guild,
+    token: string,
+    repliedId: string | null,
+  ): Promise<void> {
+    let userId: string | null = repliedId;
+    if (!userId) {
+      const direct = token.match(/<@!?(\d{17,20})>|\b(\d{17,20})\b/);
+      if (direct) {
+        userId = direct[1] ?? direct[2] ?? null;
+      } else if (token) {
+        const query = normalizeName(token);
+        const bans = await guild.bans.fetch().catch(() => null);
+        const namesOf = (ban: { user: { username: string; globalName: string | null } }) =>
+          [ban.user.username, ban.user.globalName ?? ""].map(normalizeName).filter(Boolean);
+        const found =
+          bans?.find((ban) => namesOf(ban).includes(query)) ??
+          (query.length >= 3
+            ? bans?.find((ban) => namesOf(ban).some((name) => name.includes(query)))
+            : undefined);
+        userId = found?.user.id ?? null;
+      }
+    }
+    if (!userId) {
+      await this.replyResult(
+        message,
+        "No encontre a ese usuario entre los baneados. Pasame su ID o respondeme a su mensaje.",
+      );
+      return;
+    }
+    try {
+      await guild.members.unban(userId, "Orden directa por chat");
+      await this.replyResult(
+        message,
+        `<@${userId}> desbaneado. Comportate o volvemos en 5 minutos.`,
+      );
+    } catch {
+      await this.replyResult(message, "Ese no estaba baneado. Ni para eso sirvio.");
+    }
+  }
+
   private async resolveTarget(
     guild: Guild,
     token: string,
   ): Promise<GuildMember | null> {
-    const mention = token.match(/<@!?(\d{17,20})>/);
-    if (mention) {
-      return guild.members.fetch(mention[1]).catch(() => null);
+    const direct = token.match(/<@!?(\d{17,20})>|\b(\d{17,20})\b/);
+    if (direct) {
+      const id = direct[1] ?? direct[2];
+      return id ? guild.members.fetch(id).catch(() => null) : null;
     }
-    const query = token.trim().toLowerCase();
+    const query = normalizeName(token);
     if (!query) return null;
     await guild.members.fetch().catch(() => undefined);
     const cache = guild.members.cache;
-    const exact = cache.find(
-      (member) =>
-        member.user.username.toLowerCase() === query ||
-        member.displayName.toLowerCase() === query,
-    );
+    const namesOf = (member: GuildMember) =>
+      [member.user.username, member.displayName, member.user.globalName ?? ""]
+        .map(normalizeName)
+        .filter(Boolean);
+    const exact = cache.find((member) => namesOf(member).includes(query));
     if (exact) return exact;
     if (query.length < 3) return null;
     return (
-      cache.find(
-        (member) =>
-          member.user.username.toLowerCase().startsWith(query) ||
-          member.displayName.toLowerCase().startsWith(query),
-      ) ?? null
+      cache.find((member) => namesOf(member).some((name) => name.startsWith(query))) ??
+      cache.find((member) => namesOf(member).some((name) => name.includes(query))) ??
+      null
     );
   }
 

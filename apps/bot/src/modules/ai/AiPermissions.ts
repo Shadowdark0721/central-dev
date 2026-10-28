@@ -120,6 +120,8 @@ class AiPermissions {
         set.add(row.capability as AiCapability);
       }
     }
+    if (set.has("mutea")) set.add("desmutea");
+    if (set.has("banea")) set.add("desbanea");
     this.cache.set(key, { at: Date.now(), capabilities: set });
     return set;
   }

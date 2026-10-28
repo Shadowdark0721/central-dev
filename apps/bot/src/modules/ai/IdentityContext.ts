@@ -23,7 +23,13 @@ type RoleCache = { at: number; roleIds: Set<string>; staffIds: Set<string> };
 const roleCache = new Map<string, RoleCache>();
 
 const STAFF_ROLE_NAME =
-  /^(soporte|moderaci[oó]n|mod en pruebas|middleman|staff|administrador|admin|apps|yeicxb|direcci[oó]n|seguridad|equipo t[eé]cnico|ingenier[ií]a)/i;
+  /^(soporte|moderacion|mod en pruebas|middleman|staff|administrador|admin|apps|yeicxb|direccion|seguridad|equipo tecnico|ingenieria)/i;
+const plainRoleName = (name: string): string =>
+  name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]+/g, " ")
+    .trim();
 
 async function staffRoleIds(
   guildId: string,
@@ -59,7 +65,7 @@ export async function resolveIdentity(
   const hasConfiguredRole = [...member.roles.cache.keys()].some((roleId) =>
     configured.has(roleId),
   );
-  const hasNamedStaffRole = roles.some((name) => STAFF_ROLE_NAME.test(name.trim()));
+  const hasNamedStaffRole = roles.some((name) => STAFF_ROLE_NAME.test(plainRoleName(name)));
   const guildRoles = [...member.guild.roles.cache.values()].filter(
     (role) => role.name !== "@everyone",
   );
