@@ -45,6 +45,7 @@ import {
   deletedMessagesService,
 } from "../services.js";
 import { logger } from "../logger.js";
+import { handleOwnerReaction } from "../modules/moderation/OwnerReactionGuard.js";
 import { devLog } from "../devLog.js";
 
 function closeConfirmRow() {
@@ -521,6 +522,12 @@ export function registerEvents(client: Client): void {
     welcomeService
       .onMemberRemove(member as GuildMember)
       .catch((err) => logger.error(err, "Fallo la despedida"));
+  });
+
+  client.on(Events.MessageReactionAdd, (reaction, user) => {
+    handleOwnerReaction(client, forcedMuteService, reaction, user).catch((err) =>
+      logger.error(err, "Fallo el castigo por reaccion ofensiva al dueno"),
+    );
   });
 
   client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
