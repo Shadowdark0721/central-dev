@@ -59,6 +59,8 @@ const STRIKE_PHRASES = [
 ];
 
 const ANTI_PING_BASE_MINUTES = 2;
+const QUESTION_OR_SUGGESTION =
+  /[?\u00bf]|^(?:no\s+)?(?:te\s+gustar|podr|quisier|crees|deberi|que\s+opinas|y\s+si|sera\s+que|tendri|te\s+animas)/i;
 const PRONOUN_TARGET = /^(?:a\s+)?(?:lo|la|le|ese|esa|este|esta|el|ella|el\s+mismo|la\s+misma)$/i;
 const normalizeName = (value: string): string =>
   value
@@ -322,7 +324,7 @@ export class OwnerChatModerationService {
     }
 
     if (!match) {
-      if (identity.isOperator) {
+      if (identity.isOperator && !QUESTION_OR_SUGGESTION.test(text)) {
         const interpreted = await aiAssistant.interpretCommand(text, message.author.id);
         if (interpreted) match = interpreted;
       }
@@ -960,11 +962,10 @@ export class OwnerChatModerationService {
     const exact = cache.find((member) => namesOf(member).includes(query));
     if (exact) return exact;
     if (query.length < 3) return null;
-    return (
-      cache.find((member) => namesOf(member).some((name) => name.startsWith(query))) ??
-      cache.find((member) => namesOf(member).some((name) => name.includes(query))) ??
-      null
+    const partial = cache.filter((member) =>
+      namesOf(member).some((name) => name.includes(query)),
     );
+    return partial.size === 1 ? (partial.first() ?? null) : null;
   }
 
   private async replyResult(message: Message, content: string): Promise<void> {

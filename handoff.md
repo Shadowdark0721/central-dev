@@ -20,3 +20,8 @@ Que Central entienda ordenes de moderacion por chat sin pedir el nombre completo
 
 ## Siguiente paso unico
 Desplegar el bot y probar en el server: "central desmutealo" respondiendo al mensaje de mute, "central desbanea 123..." con ID y "central desbanea a emma".
+
+## Fase 2 (sin commit)
+- Causa del ban a EmmaGames: la IA tomo la pregunta "no te gustaria banear a emma?" como orden y resolveTarget eligio al primer miembro cuyo nombre empieza con emma.
+- Arreglo: las preguntas y sugerencias no pasan al clasificador, el prompt del clasificador exige imperativo, y la busqueda parcial solo acepta una coincidencia unica.
+- Pendiente: desbanear a EmmaGames si fue un error y probar en el server.
