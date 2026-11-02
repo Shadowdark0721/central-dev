@@ -25,7 +25,13 @@ function createdAt(id: string): number {
   return Number((BigInt(id) >> 22n) + 1420070400000n);
 }
 
-type Thread = { id: string; name: string; parent_id: string; owner_id?: string; thread_metadata?: { archived?: boolean } };
+type Thread = {
+  id: string;
+  name: string;
+  parent_id: string;
+  owner_id?: string;
+  thread_metadata?: { archived?: boolean; archive_timestamp?: string };
+};
 type Row = {
   forum: string;
   threadId: string;
@@ -57,10 +63,31 @@ async function api(path: string): Promise<unknown> {
   throw new Error(`${path} -> demasiados 429`);
 }
 
+async function listArchived(forumId: string): Promise<Thread[]> {
+  const seen = new Map<string, Thread>();
+  let before: string | undefined;
+  for (let page = 0; page < 3; page += 1) {
+    const query = before ? `?limit=100&before=${encodeURIComponent(before)}` : "?limit=100";
+    const data = (await api(`/channels/${forumId}/threads/archived/public${query}`)) as {
+      threads?: Thread[];
+      has_more?: boolean;
+    };
+    const batch = data.threads ?? [];
+    for (const thread of batch) seen.set(thread.id, thread);
+    if (!data.has_more || batch.length === 0) break;
+    before = batch[batch.length - 1].thread_metadata?.archive_timestamp;
+    if (!before) break;
+  }
+  return [...seen.values()];
+}
+
 async function listThreads(forumId: string): Promise<Thread[]> {
   const seen = new Map<string, Thread>();
   const active = (await api(`/guilds/${GUILD}/threads/active`)) as { threads?: Thread[] };
   for (const thread of active.threads ?? []) {
+    if (thread.parent_id === forumId) seen.set(thread.id, thread);
+  }
+  for (const thread of await listArchived(forumId)) {
     if (thread.parent_id === forumId) seen.set(thread.id, thread);
   }
   return [...seen.values()];
