@@ -16,6 +16,7 @@ Moderar los foros con el criterio correcto del dueno: portafolio es el que se of
 - `ForumRubrics.ts`: recuperada `forumIdByName` (el script `auditForums.ts` la importaba y ya no existia, por eso la auditoria fallaba) y reescritas las reglas de portafolio, comisiones, proyectos y ayuda.
 - `AiAssistantService.ts`: el prompt del clasificador decia lo contrario (ofrecer trabajo = comisiones, equipo con paga = proyectos) y ahora lleva ejemplos few-shot y la regla de quien hace el trabajo.
 - `ForumClassifierService.ts`: modo `AI_FORUM_WARN_ONLY` que envia un aviso sin temporizador, sin fila en base de datos y sin borrado.
+- `auditForums.ts`: ahora lista tambien los hilos archivados (`/channels/{foro}/threads/archived/public`, hasta 3 paginas), que antes se saltaba por completo.
 - `.env.example`: documentado `AI_FORUM_WARN_ONLY=true`.
 
 ## Danio encontrado
@@ -24,7 +25,7 @@ Moderar los foros con el criterio correcto del dueno: portafolio es el que se of
 ## Intentos fallidos
 - Primera reescritura de rubrica dejo 3 falsos positivos.
 - Segunda version dejo `proyectos` solo sin paga, que era al reves de lo que quiere el dueno: proyectos admite paga porque es a largo plazo.
-- El post `1565938268682452992` (ofrecer animaciones pagadas en comisiones) el clasificador lo da por correcto con la regla nueva, aunque tiene un aviso manual diciendo que va en portafolio.
+- Se creyo que el clasificador fallaba con el post `1565938268682452992` (animaciones a 50 robux en comisiones). En realidad acertaba: el hilo estaba archivado y `auditForums.ts` solo listaba hilos activos.
 
 ## Siguiente paso unico
 - Vigilar unos dias los avisos de `AI_FORUM_WARN_ONLY` en foros: si no hay falsos positivos, recien ahi evaluar `AI_FORUM_AUTODELETE=true`.
