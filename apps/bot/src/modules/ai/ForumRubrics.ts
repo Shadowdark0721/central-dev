@@ -3,15 +3,15 @@ export type ForumRubric = { name: string; rule: string };
 export const FORUM_RUBRICS: Record<string, ForumRubric> = {
   "1534738048888082492": {
     name: "portafolio",
-    rule: "Mostrar trabajo propio ya terminado o la propia experiencia, con capturas, video, ejemplos o adjuntos. Puede incluir precios, disponibilidad y contacto. Solo va a comisiones si no muestra trabajo ni adjuntos y unicamente ofrece hacer encargos.",
+    rule: "El autor se ofrece a si mismo para que lo contraten: muestra su trabajo, experiencia, servicios, portafolio, disponibilidad o precios, aunque diga \"comisiones abiertas\". Es la vitrina del que hace el trabajo. No se mueve nunca a comisiones.",
   },
   "1534738055389380748": {
     name: "comisiones",
-    rule: "Ofrecer hacer un trabajo a cambio de pago, o pedir que alguien lo haga. Debe decir cuanto se paga: monto y moneda (Robux, USD o porcentaje). Si no dice monto, o si el monto es una miseria para el trabajo pedido, no es una comision real: va a ayuda con pago opcional. Si es gratis, va a ayuda. No es para vitrinas de trabajo terminado.",
+    rule: "El autor busca contratar a otra persona para que le haga un trabajo, y dice que paga, aunque no fije el monto exacto (\"se paga al avanzar\", \"pago al entregar\", \"mande portafolio\"). Si es gratis, va a ayuda. Si el autor es el que ofrece su propio trabajo o sus servicios, va a portafolio.",
   },
   "1534738061643223281": {
     name: "proyectos",
-    rule: "Reclutar equipo para un proyecto completo o de largo plazo, con paga o sin paga. Tambien buscar un proyecto al que unirse.",
+    rule: "Reclutar equipo para un proyecto completo o de largo plazo SIN paga (gratis o por amor al proyecto), o buscar un proyecto al que unirse. Si el trabajo se paga, aunque sea al avanzar o al entregar, va a comisiones.",
   },
   "1534738068106510427": {
     name: "marketplace",
@@ -36,6 +36,10 @@ export const FORUM_RUBRICS: Record<string, ForumRubric> = {
 };
 
 export const MAIN_FORUMS = ["portafolio", "comisiones", "proyectos"];
+
+export function forumIdByName(name: string): string | undefined {
+  return Object.entries(FORUM_RUBRICS).find(([, entry]) => entry.name === name)?.[0];
+}
 
 export type ForumPostBody = { text: string; files: number; embeds: number };
 
