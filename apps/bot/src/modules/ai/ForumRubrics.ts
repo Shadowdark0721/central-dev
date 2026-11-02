@@ -7,11 +7,11 @@ export const FORUM_RUBRICS: Record<string, ForumRubric> = {
   },
   "1534738055389380748": {
     name: "comisiones",
-    rule: "El autor busca contratar a otra persona para que le haga un trabajo, y dice que paga, aunque no fije el monto exacto (\"se paga al avanzar\", \"pago al entregar\", \"mande portafolio\"). Si es gratis, va a ayuda. Si el autor es el que ofrece su propio trabajo o sus servicios, va a portafolio.",
+    rule: "Trabajo puntual y acotado que se paga: el autor pide que alguien le haga algo concreto a cambio de pago, o cobra por un encargo puntual. Solo pago: si es gratis va a ayuda, y si es equipo para un proyecto completo o de largo plazo va a proyectos aunque pague. Si el autor se ofrece a si mismo, va a portafolio.",
   },
   "1534738061643223281": {
     name: "proyectos",
-    rule: "Reclutar equipo para un proyecto completo o de largo plazo SIN paga (gratis o por amor al proyecto), o buscar un proyecto al que unirse. Si el trabajo se paga, aunque sea al avanzar o al entregar, va a comisiones.",
+    rule: "Reclutar equipo para un proyecto completo o de largo plazo, con paga o sin paga, o buscar un proyecto al que unirse. Lo que manda es que sea equipo a largo plazo: si es una tarea puntual pagada va a comisiones y si es una tarea puntual gratis va a ayuda.",
   },
   "1534738068106510427": {
     name: "marketplace",
@@ -19,7 +19,7 @@ export const FORUM_RUBRICS: Record<string, ForumRubric> = {
   },
   "1534738029850132621": {
     name: "ayuda",
-    rule: "Dudas tecnicas concretas sobre desarrollo, errores o como hacer algo. Tambien pedidos de ayuda gratis o con pago opcional que no llegan a ser una comision paga.",
+    rule: "Dudas tecnicas concretas sobre desarrollo, errores o como hacer algo, y pedir que te resuelvan un problema puntual. Tambien pedidos de ayuda gratis o con pago opcional que no llegan a ser una comision paga.",
   },
   "1541694008898883584": {
     name: "tutoriales",
