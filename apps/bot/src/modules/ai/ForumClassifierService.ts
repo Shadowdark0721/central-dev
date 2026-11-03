@@ -1,5 +1,4 @@
 import type { Guild, Message, ThreadChannel } from "discord.js";
-import { EmbedBuilder } from "discord.js";
 import { logger } from "../../logger.js";
 import { forumDeleteWarningService } from "../../services.js";
 import { aiAssistant } from "./AiAssistantService.js";
@@ -29,8 +28,15 @@ const PAYMENT_FORUM = "comisiones";
 export class ForumClassifierService {
   private readonly autoDelete = process.env.AI_FORUM_AUTODELETE?.trim() === "true";
   private readonly warnOnly = process.env.AI_FORUM_WARN_ONLY?.trim() === "true";
+  private readonly deleteSeconds = Math.max(
+    60,
+    Number(process.env.AI_FORUM_DELETE_HOURS?.trim() || 24) * 3600,
+  );
+  private readonly displaySeconds = Math.max(
+    60,
+    Number(process.env.AI_FORUM_DISPLAY_MINUTES?.trim() || 30) * 60,
+  );
   private readonly reviews = new Map<string, { at: number; count: number }>();
-  private readonly advised = new Set<string>();
 
   async onThreadCreate(thread: ThreadChannel): Promise<void> {
     if (!aiAssistant.classifierEnabled) return;
@@ -166,7 +172,16 @@ export class ForumClassifierService {
       "Post clasificado fuera de lugar",
     );
     if (!this.autoDelete) {
-      if (this.warnOnly) await this.sendAdvisory(thread, from, target, verdict);
+      if (this.warnOnly) {
+        await this.startWarning(
+          guild,
+          thread,
+          "FORUM",
+          `${String(verdict.motivo ?? "foro incorrecto")} (va en ${target}, no en ${from})`,
+          this.deleteSeconds,
+          this.displaySeconds,
+        );
+      }
       return true;
     }
 
@@ -178,36 +193,6 @@ export class ForumClassifierService {
       1800,
     );
     return true;
-  }
-
-  private async sendAdvisory(
-    thread: ThreadChannel,
-    from: string,
-    target: string,
-    verdict: Verdict,
-  ): Promise<void> {
-    const ownerId = thread.ownerId;
-    if (!ownerId) return;
-    const key = `${thread.id}:${target}`;
-    if (this.advised.has(key)) return;
-    this.advised.add(key);
-
-    const motivo = String(verdict.motivo ?? "").trim();
-    const embed = new EmbedBuilder()
-      .setColor(0xf0b232)
-      .setTitle("Post fuera de foro")
-      .setDescription(
-        `<@${ownerId}>, este post va en el foro de ${target}, no en ${from}.` +
-          (motivo ? `\nMotivo: ${motivo}.` : "") +
-          "\nEste aviso no borra nada: solo indica donde corresponde publicarlo.",
-      )
-      .setTimestamp(new Date());
-
-    await thread
-      .send({ embeds: [embed], allowedMentions: { users: [ownerId] } })
-      .catch((error: unknown) => {
-        logger.warn({ err: error, threadId: thread.id }, "No se pudo enviar el aviso de foro");
-      });
   }
 
   private async handlePayment(
@@ -249,12 +234,16 @@ export class ForumClassifierService {
     kind: "FORUM" | "PAYMENT" | "DODGE",
     reason: string,
     durationSeconds: number,
+    displaySeconds?: number,
   ): Promise<void> {
     const ownerId = thread.ownerId;
     if (!ownerId) return;
     if (!aiAssistant.canAct()) return;
     const id = await forumDeleteWarningService
-      .startSystemWarning(guild, thread, ownerId, reason, durationSeconds, { kind })
+      .startSystemWarning(guild, thread, ownerId, reason, durationSeconds, {
+        kind,
+        displaySeconds,
+      })
       .catch((error: unknown) => {
         logger.warn({ err: error, threadId: thread.id }, "No se pudo iniciar el aviso automatico");
         return null;

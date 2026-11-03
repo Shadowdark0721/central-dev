@@ -270,7 +270,7 @@ export class ForumDeleteWarningService {
     ownerId: string,
     reason: string,
     durationSeconds: number,
-    options: { kind?: "FORUM" | "PAYMENT" | "DODGE" } = {},
+    options: { kind?: "FORUM" | "PAYMENT" | "DODGE"; displaySeconds?: number } = {},
   ): Promise<string | null> {
     const kind = options.kind ?? "FORUM";
     const clamped = Math.max(
@@ -278,12 +278,17 @@ export class ForumDeleteWarningService {
       Math.min(durationSeconds, MAX_DURATION_SECONDS),
     );
     const expiresAt = new Date(Date.now() + clamped * 1000);
+    const displaySeconds = Math.max(
+      MIN_DURATION_SECONDS,
+      Math.min(options.displaySeconds ?? clamped, MAX_DURATION_SECONDS),
+    );
+    const displayExpiresAt = new Date(Date.now() + displaySeconds * 1000);
     const embed = this.buildActiveEmbed({
       ownerId,
       actorId: guild.client.user?.id ?? "sistema",
       reason,
-      durationSeconds: clamped,
-      expiresAt,
+      durationSeconds: displaySeconds,
+      expiresAt: displayExpiresAt,
       threadName: thread.name,
       kind,
     });
