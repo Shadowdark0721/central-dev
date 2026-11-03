@@ -39,3 +39,7 @@ services:
         value: "false"
       - key: ANTI_PING_ENABLED
         value: "false"
+      - key: OFFENSE_GUARD_ENABLED
+        value: "true"
+      - key: PROTECTED_DISCORD_USER_IDS
+        value: "1091186647992901715"

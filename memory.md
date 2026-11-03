@@ -321,3 +321,10 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - Los comandos de staff se publican con `setDefaultMemberPermissions(ManageMessages)`, no `0n`: con `0n` solo los ve quien tiene Administrator.
 - `purge`, `warn-remove`, monitores y ghost pings siguen siendo solo dashboard FULL (decision pendiente de revisar).
 - La IA recibe `staffRoles` en la identidad: roles de `AdminRole`/`StaffRole`/`CloseRole` ordenados por posicion, cortando arriba del rol de `StaffRole` mas alto (asi no entran `Argo` ni `Argo 2`, que son roles de dueños). Hoy la lista es Dirección de Comunidad, Scam Investigator, Moderación, Soporte, Mod en pruebas.
+
+## Guardia de contenido protegido (2026-11-03)
+
+- `OwnerReactionGuard.ts` ya no protege solo los mensajes del creador: tambien cubre al dueño del servidor (`guild.ownerId`), a Central (el bot) y a los IDs de `PROTECTED_DISCORD_USER_IDS`.
+- Reaccion ofensiva a cualquiera de esos mensajes = quitar reaccion, mute forzado 5 min y aviso publico. Un usuario protegido nunca es castigado.
+- `handleProtectedMessage` corre primero en `OwnerChatModerationService.onMessage`: detecta insultos con `gay`, `gei`, `gai`, `ogay`, `oge`, `ogei` (tambien espaciados o con leet) y slurs duros; si el termino no es directo exige mencion o respuesta a un protegido o mencion a Central. Borra el mensaje, aplica mute forzado 5 min y avisa.
+- `OFFENSE_GUARD_ENABLED` apaga toda la guardia (default `true`). `PROTECTED_DISCORD_USER_IDS` lista IDs extra separados por coma.

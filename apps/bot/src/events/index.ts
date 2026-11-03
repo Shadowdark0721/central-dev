@@ -526,7 +526,7 @@ export function registerEvents(client: Client): void {
 
   client.on(Events.MessageReactionAdd, (reaction, user) => {
     handleOwnerReaction(client, forcedMuteService, reaction, user).catch((err) =>
-      logger.error(err, "Fallo el castigo por reaccion ofensiva al dueno"),
+      logger.error(err, "Fallo el castigo por reaccion ofensiva a un mensaje protegido"),
     );
   });
 

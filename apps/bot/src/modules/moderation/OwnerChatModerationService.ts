@@ -1,6 +1,7 @@
 import type { Client, Guild, GuildMember, Message } from "discord.js";
 import type { ModerationService } from "./ModerationService.js";
 import type { ForcedMuteService } from "./ForcedMuteService.js";
+import { handleProtectedMessage } from "./OwnerReactionGuard.js";
 import type { GhostPingService } from "./GhostPingService.js";
 import type { MessageMonitorService } from "./MessageMonitorService.js";
 import { aiAssistant } from "../ai/AiAssistantService.js";
@@ -168,6 +169,7 @@ export class OwnerChatModerationService {
     this.strictReplies = deps.strictReplies;    }    async onMessage(message: Message, client: Client): Promise<void> {
       if (!message.inGuild() || !message.guild) return;
       if (message.author.bot || message.webhookId) return;
+      if (await handleProtectedMessage(client, this.deps.forcedMuteService, message)) return;
       if (this.seen.has(message.id)) return;
       this.seen.add(message.id);
       if (this.seen.size > 600) {

@@ -30,5 +30,10 @@ export const config = {
   reputationEnabled: (process.env.REPUTATION_ENABLED ?? "true") === "true",
   antiPingStrict: (process.env.ANTI_PING_STRICT ?? "false") === "true",
   antiPingEnabled: (process.env.ANTI_PING_ENABLED ?? "false") === "true",
+  offenseGuardEnabled: (process.env.OFFENSE_GUARD_ENABLED ?? "true") === "true",
+  protectedUserIds: (process.env.PROTECTED_DISCORD_USER_IDS ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean),
   publicUrl: process.env.PUBLIC_URL ?? "",
 };
