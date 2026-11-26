@@ -9,6 +9,7 @@ import {
   EmbedBuilder,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
+  type SlashCommandSubcommandBuilder,
   type GuildMember,
   type MessageContextMenuCommandInteraction,
   type TextChannel,
@@ -119,10 +120,97 @@ async function runAction(
   }
 }
 
-async function runWarnings(
-  interaction: ContextInteraction,
-  targetId: string,
-): Promise<void> {
+  function configurePurgeSubcommand(
+    sub: SlashCommandSubcommandBuilder,
+    name: string,
+    description: string,
+  ): SlashCommandSubcommandBuilder {
+    return sub
+      .setName(name)
+      .setDescription(description)
+      .addIntegerOption((option) =>
+        option
+          .setName("cantidad")
+          .setDescription("Cuantos mensajes borrar (1-500, default 50)")
+          .setMinValue(1)
+          .setMaxValue(500),
+      )
+      .addUserOption((option) =>
+        option
+          .setName("usuario")
+          .setDescription("Solo mensajes de este usuario"),
+      )
+      .addChannelOption((option) =>
+        option
+          .setName("canal")
+          .setDescription("Canal donde borrar (default: el actual)")
+          .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+      )
+      .addBooleanOption((option) =>
+        option.setName("bots").setDescription("Solo mensajes de bots"),
+      )
+      .addBooleanOption((option) =>
+        option.setName("humanos").setDescription("Solo mensajes de personas"),
+      )
+      .addStringOption((option) =>
+        option
+          .setName("contiene")
+          .setDescription("Solo mensajes que contengan este texto")
+          .setMaxLength(100),
+      );
+  }
+
+  function isBulkDeletableChannel(channel: unknown): channel is TextChannel {
+    return (
+      typeof channel === "object" &&
+      channel !== null &&
+      "bulkDelete" in channel &&
+      typeof (channel as { bulkDelete?: unknown }).bulkDelete === "function"
+    );
+  }
+
+  async function runPurge(
+    interaction: ChatInputCommandInteraction,
+  ): Promise<void> {
+    const member = await ensureMember(interaction);
+    if (!member) return;
+    if (!(await canAccessDashboardWrites(member))) {
+      await interaction.reply({
+        content:
+          "Solo el owner o usuarios con acceso de edicion al dashboard pueden purgar mensajes.",
+        flags: "Ephemeral",
+      });
+      return;
+    }
+    const selected = interaction.options.getChannel("canal");
+    const channel = selected ?? interaction.channel;
+    if (!isBulkDeletableChannel(channel)) {
+      await interaction.reply({
+        content: "Este canal no admite borrado masivo de mensajes.",
+        flags: "Ephemeral",
+      });
+      return;
+    }
+    const amount = interaction.options.getInteger("cantidad") ?? 50;
+    const target = interaction.options.getUser("usuario");
+    const botsOnly = interaction.options.getBoolean("bots") ?? false;
+    const humansOnly = interaction.options.getBoolean("humanos") ?? false;
+    const contains = interaction.options.getString("contiene");
+    await interaction.deferReply({ flags: "Ephemeral" });
+    const result = await moderationService.purgeFiltered(channel, member, {
+      amount,
+      userId: target?.id ?? null,
+      botsOnly,
+      humansOnly,
+      contains,
+    });
+    await interaction.editReply({ content: result.message });
+  }
+
+  async function runWarnings(
+    interaction: ContextInteraction,
+    targetId: string,
+  ): Promise<void> {
   const member = await ensureMember(interaction);
   if (!member) return;
   if (!interaction.guildId) return;
@@ -416,17 +504,31 @@ export const moderationCommands = [
               .setRequired(true),
           ),
       )
-      .addSubcommand((sub) =>
-        sub
-          .setName("warn-remove")
-          .setDescription("Remueve una advertencia de un usuario")
-          .addUserOption((option) =>
-            option
-              .setName("usuario")
-              .setDescription("Usuario a quitarle la advertencia")
-              .setRequired(true),
+              .addSubcommand((sub) =>
+          sub
+            .setName("warn-remove")
+            .setDescription("Remueve una advertencia de un usuario")
+            .addUserOption((option) =>
+              option
+                .setName("usuario")
+                .setDescription("Usuario a quitarle la advertencia")
+                .setRequired(true),
+            ),
+        )
+        .addSubcommand((sub) =>
+          configurePurgeSubcommand(
+            sub,
+            "purge",
+            "Borra mensajes con filtros (usuario, bots, texto, canal)",
           ),
-      )
+        )
+        .addSubcommand((sub) =>
+          configurePurgeSubcommand(
+            sub,
+            "clear",
+            "Borra mensajes con filtros (igual que purge)",
+          ),
+        )
       .addSubcommandGroup((group) =>
         group
           .setName("apodo")
@@ -627,10 +729,14 @@ export const moderationCommands = [
         await runMuteVarios(interaction);
         return;
       }
-      if (subcommand === "mute-global") {
-        await runMuteGlobal(interaction);
-        return;
-      }
+              if (subcommand === "mute-global") {
+          await runMuteGlobal(interaction);
+          return;
+        }
+        if (subcommand === "purge" || subcommand === "clear") {
+          await runPurge(interaction);
+          return;
+        }
       if (subcommand === "unmute") {
         if (!(await moderationService.canRun(member, "mute"))) {
           await interaction.reply({

@@ -788,11 +788,108 @@ export class ModerationService {
       deletedSize < count
         ? ` Pediste ${count}; solo habia ${deletedSize} recientes.`
         : "";
-    return {
-      ok: true,
-      message: `Borrados ${deletedSize} mensajes de <@${userId}>.${extra}`,
-    };
-  }
+          return {
+        ok: true,
+        message: `Borrados ${deletedSize} mensajes de <@${userId}>.${extra}`,
+      };
+    }
+
+    async purgeFiltered(
+      channel: TextChannel,
+      actor: GuildMember,
+      options: {
+        amount: number;
+        userId?: string | null;
+        botsOnly?: boolean;
+        humansOnly?: boolean;
+        contains?: string | null;
+      },
+    ): Promise<{ ok: boolean; message: string }> {
+      if (options.botsOnly && options.humansOnly) {
+        return {
+          ok: false,
+          message: "Elegi una cosa: solo bots o solo personas, no las dos.",
+        };
+      }
+      const count = Math.max(1, Math.min(options.amount, 500));
+      const cutoff = Date.now() - TWO_WEEKS_MS;
+      const needle = options.contains?.trim().toLowerCase() || null;
+      const scanLimit = Math.max(MAX_PURGE_SCAN, count * 10);
+      const collected: Message[] = [];
+      let before: string | undefined;
+      let scanned = 0;
+      while (collected.length < count && scanned < scanLimit) {
+        const batch = await channel.messages.fetch({
+          limit: 100,
+          ...(before ? { before } : {}),
+        });
+        if (batch.size === 0) break;
+        for (const message of batch.values()) {
+          scanned += 1;
+          if (message.createdTimestamp <= cutoff) continue;
+          if (options.userId && message.author.id !== options.userId) continue;
+          if (options.botsOnly && !message.author.bot) continue;
+          if (options.humansOnly && message.author.bot) continue;
+          if (needle && !message.content.toLowerCase().includes(needle)) continue;
+          collected.push(message);
+          if (collected.length >= count) break;
+        }
+        const oldest = batch.last();
+        if (!oldest || batch.size < 100) break;
+        before = oldest.id;
+      }
+      if (collected.length === 0) {
+        return {
+          ok: false,
+          message:
+            "No encontre mensajes que cumplan esos filtros en los ultimos 14 dias. Discord solo deja borrar mensajes recientes.",
+        };
+      }
+      let deletedSize = 0;
+      try {
+        for (let index = 0; index < collected.length; index += 100) {
+          const chunk = collected.slice(index, index + 100);
+          if (chunk.length === 1) {
+            await chunk[0].delete();
+            deletedSize += 1;
+            continue;
+          }
+          const deleted = await channel.bulkDelete(chunk, true);
+          deletedSize += deleted.size;
+        }
+      } catch {
+        return {
+          ok: false,
+          message:
+            "No pude borrar los mensajes. Revisa que el bot tenga permiso de Gestionar mensajes en este canal.",
+        };
+      }
+      await prisma.auditLog
+        .create({
+          data: {
+            guildId: channel.guild.id,
+            actorId: actor.id,
+            action: "MOD_PURGE_FILTERED",
+            targetType: "CHANNEL",
+            targetId: channel.id,
+            details: {
+              count: deletedSize,
+              requested: count,
+              userId: options.userId ?? null,
+              botsOnly: Boolean(options.botsOnly),
+              humansOnly: Boolean(options.humansOnly),
+              contains: needle,
+            },
+          },
+        })
+        .catch(() => undefined);
+      const extra =
+        deletedSize < count ? ` Pediste ${count}; habia ${deletedSize}.` : "";
+      return {
+        ok: true,
+        message: `Borrados ${deletedSize} mensajes en <#${channel.id}>.${extra}`,
+      };
+    }
 
   async onActionButton(interaction: ButtonInteraction): Promise<void> {
     if (!interaction.inGuild() || !interaction.member) {

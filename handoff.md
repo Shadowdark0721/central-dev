@@ -2,33 +2,27 @@
 
 ## Objetivo
 
-Cerrar el bypass de la guardia de contenido: las reacciones ofensivas a mensajes de Central o de usuarios protegidos deben castigarse igual que las del creador, y un mensaje con "gay" u "oge" usado como insulto ya no debe pasar de largo.
+Agregar borrado masivo de mensajes con filtros en Central Dev: `/mod purge` y su alias `/mod clear`, para eliminar X mensajes de un usuario, de bots, de humanos, de un canal concreto o que contengan cierto texto.
 
 ## Estado actual
 
-- `OwnerReactionGuard.ts` protege mensajes del creador, del dueño del servidor (`guild.ownerId`), de Central (el bot) y de `PROTECTED_DISCORD_USER_IDS`.
-- Los usuarios protegidos no reciben castigo por reaccionar.
-- `handleProtectedMessage` corre primero en `OwnerChatModerationService.onMessage`; detecta terminos directos, espaciados y con leet, y en casos ambiguos exige mencion o respuesta a un protegido o mencion a Central.
-- Castigo: borrado del mensaje, mute forzado de 5 minutos y aviso publico.
-- `pnpm --filter @central-dev/bot build` compila limpio.
-- Pruebas manuales de `detectOffensiveText` y de `handleProtectedMessage` con mocks pasan para "gay", "oge", "g a y", "sos gay" y "maricon"; "soy gay" y "mi amigo es gay" no se castigan.
-- `PROTECTED_DISCORD_USER_IDS` en `render.yaml` apunta a `1091186647992901715` (Lean Ramirez) como Leandro. Confirmar con el dev si es la persona correcta.
+- `/mod purge` y `/mod clear` existen como subcomandos de `/mod` en `apps/bot/src/commands/moderation.ts`, armados por `configurePurgeSubcommand`.
+- Opciones (todas opcionales): `cantidad` (1-500, default 50), `usuario`, `canal` (solo texto/anuncios, default el actual), `bots` (solo bots), `humanos` (solo personas), `contiene` (texto, case-insensitive).
+- Gate: `canAccessDashboardWrites` (owner o dashboard FULL). Se revalida en runtime porque Discord no oculta subcomandos.
+- Logica nueva en `ModerationService.purgeFiltered`: recorre el historial con `messages.fetch` (corte de 14 dias, tope de escaneo 10x la cantidad), borra en lotes de 100 con `bulkDelete` y usa `.delete()` cuando queda un solo mensaje (bulkDelete exige 2+), y escribe `AuditLog` accion `MOD_PURGE_FILTERED` con `count`, `requested`, `userId`, `botsOnly`, `humansOnly` y `contains`.
+- `pnpm --filter @central-dev/bot build` compila limpio (exit 0).
+- NO se probo en Discord: falta reiniciar el bot para que `deployCommands` registre los subcomandos nuevos.
 
 ## Archivos de la fase
 
-- `apps/bot/src/modules/moderation/OwnerReactionGuard.ts`
-- `apps/bot/src/modules/moderation/OwnerChatModerationService.ts`
-- `apps/bot/src/events/index.ts`
-- `apps/bot/src/env.ts`
-- `.env.example`
-- `render.yaml`
+- `apps/bot/src/commands/moderation.ts`
+- `apps/bot/src/modules/moderation/ModerationService.ts`
 - `memory.md`
 
 ## Intentos fallidos
 
-- La primera version volvia false en mensajes directos como "gay" porque el veredicto no directo no llegaba a confirmarse. Se agrego el flag `direct`.
-- El primer test con `tsx` fallo por no cargar `DOTENV_CONFIG_PATH` y despues por correr desde la raiz; se corrio desde `apps/bot`.
+- Ninguno en esta fase. Nota: `memory.md` afirmaba que `/purge` y `/limpiar` eran comandos top-level, pero el indice de `commands/index.ts` no los registra; el dato se corrigio en `memory.md`.
 
 ## Siguiente paso unico
 
-- Verificar en vivo que el mute por reaccion a un mensaje de Central funciona y que "gay" suelto en el canal se borra y mutea. Si Leandro no es Lean Ramirez, corregir `PROTECTED_DISCORD_USER_IDS` en Render.
+- Reiniciar el bot (perfil test o prod) y probar en Discord: `/mod purge cantidad:10 bots:true` en un canal de pruebas, `/mod purge usuario:@X cantidad:5 canal:#canal`, y confirmar que un usuario sin dashboard FULL recibe el mensaje de bloqueo.
