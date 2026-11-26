@@ -2,34 +2,31 @@
 
 ## Objetivo
 
-Arreglar las duraciones de moderacion en Central Dev: `/mod mute` solo aceptaba minutos (integer), sin horas ni dias. Ahora todos los comandos de silencio aceptan duraciones flexibles y muestran el tiempo en formato legible.
+Segunda pasada de personalizacion de moderacion: presets de botones (1h, 1d, 7d) en `/mod mute`, opcion para avisar o no por DM, y que encuestas (`/encuesta crear`) y sorteos (`/sorteo crear`) usen el mismo parser de duraciones en vez de copias locales.
 
 ## Estado actual
 
-- Nuevo util `apps/bot/src/util/duration.ts`:
-  - `parseDurationMinutes(raw)`: acepta `30m`, `2h`, `7d`, `1h30m`, `2 horas`, `1 dia 2 horas`, `1 semana`; un numero solo se toma como minutos; devuelve `null` si no entiende el texto.
-  - `formatDuration(minutes)`: devuelve `1 h 30 min`, `2 d`, `45 min`, `1 min`.
-- Opcion `duracion` cambiada de integer a string en `/mod mute`, `/mod mute-varios`, `/mod mute-global` y `/mod forcemute aplicar`. Descripcion nueva: "Duracion: 30m, 2h, 7d, 1h30m (sin unidad = minutos)". Default 60 min, tope 28 dias (limite de Discord).
-- Helper `readDurationMinutes` + `DURATION_HELP` en `apps/bot/src/commands/moderation.ts`: si la duracion es invalida responde con el formato permitido y no ejecuta nada (en forcemute, `editReply` porque ya hizo defer).
-- Mensajes humanizados con `formatDuration` en `ModerationService` (mute, muteMany, muteGlobal, embed del log, DM al usuario), `ForcedMuteService.force` y `OwnerChatModerationService` (chat del dueno).
-- El modal del menu contextual "Moderar" ahora pide `Duracion (30m, 2h, 7d)` con valor inicial `1h` y parsea con el mismo util.
-- El chat del dueno acepta `mutealo por 2h`, `por 1d`, `por 30m` (antes solo `por 60` minutos).
+- Presets de mute: `/mod mute usuario:@X presets:true` publica un mensaje efimero con botones `1 hora`, `1 dia`, `7 dias` (customId `mod-mute-preset:<minutos>:<userId>:<1|0>`). Al hacer click, `ModerationService.onMutePresetButton` revalida el rol de mute, aplica el timeout y borra los botones. La razon y el `avisar` del comando se guardan 10 minutos en `ModerationService.pendingMutePresets` (Map en memoria, se limpia si pasa de 512 entradas); si se perdio el contexto, aplica con "Sin razon" y el flag de aviso del customId.
+- Despacho del boton en `apps/bot/src/events/index.ts`, antes del bloque `mod-action:`.
+- `avisar` (boolean, default si) en `/mod mute` y `/mod mute-varios`. `ModerationService.mute(..., notify = true)` y `muteMany(..., notify = true)` solo mandan DM si es true; el `AuditLog` de mutear guarda `notified`.
+- Encuestas: `community.ts` ya no tiene `parseDuration` local; usa `parseDurationMinutes`, acepta `1h30m`, `2 dias`, etc. Tope de la opcion subido a 32 caracteres.
+- Sorteos: `retention.ts` tambien usa `parseDurationMinutes` y convierte a ms con minimo 1 minuto. Se borro su parser local `m/h/d`.
 - `pnpm --filter @central-dev/bot build` compila limpio (exit 0).
-- Parser probado con node sobre `apps/bot/dist/util/duration.js`: 12 casos OK (incluye `basura` y `10 mar` -> null) y formato `1 h 30 min | 1 h | 1 d | 28 d | 1 min`.
+- Nadie probo todavia el click de los botones ni un mute real en Discord.
 
 ## Archivos de la fase
 
-- `apps/bot/src/util/duration.ts` (nuevo)
-- `apps/bot/src/commands/moderation.ts`
 - `apps/bot/src/modules/moderation/ModerationService.ts`
-- `apps/bot/src/modules/moderation/ForcedMuteService.ts`
-- `apps/bot/src/modules/moderation/OwnerChatModerationService.ts`
+- `apps/bot/src/commands/moderation.ts`
+- `apps/bot/src/commands/community.ts`
+- `apps/bot/src/commands/retention.ts`
+- `apps/bot/src/events/index.ts`
 - `memory.md`
 
 ## Intentos fallidos
 
-- Ninguno en esta fase. Ojo: `community.ts` y `retention.ts` tienen parsers locales que solo aceptan `m/h/d`; se dejaron como estaban para no ampliar el cambio.
+- Ninguno en esta fase. Nota: el primer replace de `mute-varios` fallo porque el ancla decia `addIntegerOption` cuando ya era `addStringOption`; se corrigio leyendo el bloque real.
 
 ## Siguiente paso unico
 
-- Tras el deploy de Render (registra comandos al arrancar), probar en Discord: `/mod mute usuario:@X duracion:2h`, `/mod mute usuario:@X duracion:7d`, `/mod mute-global duracion:1h30m` en canal de pruebas, y confirmar que `duracion:basura` responde con el mensaje de formato.
+- Tras el deploy de Render, probar en el guild de pruebas: `/mod mute usuario:@X presets:true razon:prueba` y click en `1 hora`; despues `/mod mute usuario:@X duracion:1h avisar:false` para confirmar que no llega DM; y `/encuesta crear duracion:90m` para validar el parser compartido.

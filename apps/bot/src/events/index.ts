@@ -233,6 +233,13 @@ export function registerEvents(client: Client): void {
           await interaction.editReply({ content: result.message });
           return;
         }
+        if (customId.startsWith("mod-mute-preset:")) {
+          if (!interaction.inGuild() || !interaction.member) {
+            return;
+          }
+          await moderationService.onMutePresetButton(interaction);
+          return;
+        }
         if (customId.startsWith("mod-action:")) {
           if (!interaction.inGuild() || !interaction.member) {
             return;

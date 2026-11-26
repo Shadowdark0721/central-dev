@@ -263,6 +263,7 @@ export class ModerationService {
     targetId: string,
     durationMinutes: number,
     reason: string,
+    notify = true,
   ): Promise<{ ok: boolean; message: string }> {
     const validation = await this.validateTarget(guild, targetId);
     if (!validation.ok || !validation.target) {
@@ -285,13 +286,16 @@ export class ModerationService {
       Math.min(durationMinutes || 60, MAX_TIMEOUT_MINUTES),
     );
     await validation.target.timeout(minutes * 60_000, cleanReason);
-    await this.maybeDm(
-      guild,
-      validation.target,
-      `Fuiste silenciado en ${guild.name} por ${formatDuration(minutes)}. Razon: ${cleanReason}`,
-    );
+    if (notify) {
+      await this.maybeDm(
+        guild,
+        validation.target,
+        `Fuiste silenciado en ${guild.name} por ${formatDuration(minutes)}. Razon: ${cleanReason}`,
+      );
+    }
     await this.logAction(guild, "MOD_MUTE", actor.id, validation.target, cleanReason, {
       durationMinutes: minutes,
+      notified: notify,
     });
     return {
       ok: true,
@@ -322,6 +326,7 @@ export class ModerationService {
     targetIds: string[],
     durationMinutes: number,
     reason: string,
+    notify = true,
   ): Promise<{ ok: boolean; message: string }> {
     if (!(await this.canRun(actor, "mute"))) {
       return {
@@ -365,18 +370,20 @@ export class ModerationService {
       }
       try {
         await validation.target.timeout(minutes * 60_000, cleanReason);
-        await this.maybeDm(
-          guild,
-          validation.target,
-          `Fuiste silenciado en ${guild.name} por ${formatDuration(minutes)}. Razon: ${cleanReason}`,
-        );
+        if (notify) {
+          await this.maybeDm(
+            guild,
+            validation.target,
+            `Fuiste silenciado en ${guild.name} por ${formatDuration(minutes)}. Razon: ${cleanReason}`,
+          );
+        }
         await this.logAction(
           guild,
           "MOD_MUTE",
           actor.id,
           validation.target,
           cleanReason,
-          { durationMinutes: minutes, batch: true },
+          { durationMinutes: minutes, batch: true, notified: notify },
         );
         lines.push(`<@${targetId}>: silenciado`);
         okCount++;
@@ -891,6 +898,101 @@ export class ModerationService {
         message: `Borrados ${deletedSize} mensajes en <#${channel.id}>.${extra}`,
       };
     }
+
+  private pendingMutePresets = new Map<
+    string,
+    { reason: string; notify: boolean; expiresAt: number }
+  >();
+
+  private presetKey(guildId: string, actorId: string, targetId: string): string {
+    return `${guildId}:${actorId}:${targetId}`;
+  }
+
+  rememberMutePreset(
+    guildId: string,
+    actorId: string,
+    targetId: string,
+    reason: string,
+    notify: boolean,
+  ): void {
+    if (this.pendingMutePresets.size > 512) {
+      this.pendingMutePresets.clear();
+    }
+    this.pendingMutePresets.set(this.presetKey(guildId, actorId, targetId), {
+      reason,
+      notify,
+      expiresAt: Date.now() + 10 * 60_000,
+    });
+  }
+
+  private takeMutePreset(
+    guildId: string,
+    actorId: string,
+    targetId: string,
+  ): { reason: string; notify: boolean } | null {
+    const key = this.presetKey(guildId, actorId, targetId);
+    const found = this.pendingMutePresets.get(key);
+    this.pendingMutePresets.delete(key);
+    if (!found || found.expiresAt <= Date.now()) {
+      return null;
+    }
+    return { reason: found.reason, notify: found.notify };
+  }
+
+  buildMutePresetRow(
+    targetId: string,
+    notify: boolean,
+  ): ActionRowBuilder<ButtonBuilder> {
+    const flag = notify ? "1" : "0";
+    const preset = (minutes: number, label: string, style: ButtonStyle) =>
+      new ButtonBuilder()
+        .setCustomId(`mod-mute-preset:${minutes}:${targetId}:${flag}`)
+        .setLabel(label)
+        .setStyle(style);
+    return new ActionRowBuilder<ButtonBuilder>().addComponents(
+      preset(60, "1 hora", ButtonStyle.Secondary),
+      preset(1440, "1 dia", ButtonStyle.Primary),
+      preset(10080, "7 dias", ButtonStyle.Danger),
+    );
+  }
+
+  async onMutePresetButton(interaction: ButtonInteraction): Promise<void> {
+    if (!interaction.inGuild() || !interaction.member || !interaction.guild) {
+      return;
+    }
+    const [, rawMinutes, targetId, notifyFlag] = interaction.customId.split(":");
+    const minutes = Number(rawMinutes);
+    if (!targetId || !Number.isFinite(minutes) || minutes <= 0) {
+      await interaction.reply({
+        content: "Ese boton ya no sirve. Usa /mod mute.",
+        flags: "Ephemeral",
+      });
+      return;
+    }
+    const member = interaction.member as GuildMember;
+    if (!(await this.canRun(member, "mute"))) {
+      await interaction.reply({
+        content: "No tienes rol para ejecutar esa accion de moderacion.",
+        flags: "Ephemeral",
+      });
+      return;
+    }
+    const preset = this.takeMutePreset(
+      interaction.guild.id,
+      member.id,
+      targetId,
+    );
+    await interaction.deferUpdate();
+    const result = await this.mute(
+      interaction.guild,
+      member,
+      targetId,
+      minutes,
+      preset?.reason ?? "Sin razon",
+      preset?.notify ?? notifyFlag !== "0",
+    );
+    await interaction.editReply({ content: result.message, components: [] });
+  }
 
   async onActionButton(interaction: ButtonInteraction): Promise<void> {
     if (!interaction.inGuild() || !interaction.member) {

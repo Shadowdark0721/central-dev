@@ -9,6 +9,7 @@ import {
   achievementService,
 } from "../services.js";
 import { isGuildAdmin } from "../util/admin.js";
+import { parseDurationMinutes } from "../util/duration.js";
 import type { GiveawayPrizeType } from "@central-dev/db";
 
 function ephemeral(interaction: ChatInputCommandInteraction, content: string) {
@@ -28,17 +29,6 @@ async function requireAdmin(
     return null;
   }
   return member;
-}
-
-function parseDuration(raw: string): number | null {
-  const match = /^(\d+)(m|h|d)$/i.exec(raw.trim());
-  if (!match) {
-    return null;
-  }
-  const value = Number(match[1]);
-  const unit = match[2].toLowerCase();
-  const ms = unit === "m" ? value * 60_000 : unit === "h" ? value * 3_600_000 : value * 86_400_000;
-  return ms >= 60_000 ? ms : null;
 }
 
 export const retentionCommands = [
@@ -136,11 +126,12 @@ export const retentionCommands = [
           const role = interaction.options.getRole("rol");
           const rawDuration = interaction.options.getString("duracion", true);
           const winners = interaction.options.getInteger("ganadores") ?? 1;
-          const durationMs = parseDuration(rawDuration);
-          if (!durationMs) {
+          const minutes = parseDurationMinutes(rawDuration);
+          const durationMs = minutes ? minutes * 60_000 : null;
+          if (!durationMs || durationMs < 60_000) {
             await ephemeral(
               interaction,
-              "Duracion invalida. Usa formato como 1h, 6h, 1d (minimo 1m).",
+              "Duracion invalida. Usa formato como 1h, 6h, 1d o 90m (minimo 1m).",
             );
             return;
           }

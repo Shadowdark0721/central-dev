@@ -335,5 +335,7 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 
 - `apps/bot/src/util/duration.ts` es la unica fuente para leer y mostrar tiempos: `parseDurationMinutes(raw)` acepta `30m`, `2h`, `7d`, `1h30m`, `1 dia 2 horas`, `1 semana`, y un numero solo se toma como minutos; `formatDuration(minutes)` devuelve texto corto (`1 h 30 min`, `2 d`, `45 min`).
 - `/mod mute`, `/mod mute-varios`, `/mod mute-global` y `/mod forcemute aplicar` usan opcion string `duracion` (antes integer de minutos). Default 60 min, tope 28 dias de Discord. Duracion invalida responde con el formato permitido y no ejecuta nada.
-- El modal del menu contextual "Moderar" y el chat del dueno (`mutealo por 2h`) usan el mismo parser. `community.ts` y `retention.ts` tienen parsers locales viejos (solo `m/h/d`): no se tocaron.
+- El modal del menu contextual "Moderar" y el chat del dueno (`mutealo por 2h`) usan el mismo parser.
+- `/encuesta crear` y `/sorteo crear` tambien usan `parseDurationMinutes` (se borraron sus parsers locales `m/h/d`); el sorteo exige minimo 1 minuto.
+- `/mod mute` acepta `avisar` (DM al sancionado, default si) y `presets` (botones 1 hora / 1 dia / 7 dias). El boton se resuelve en `ModerationService.onMutePresetButton` con customId `mod-mute-preset:<minutos>:<userId>:<avisar 1|0>`; la razon y el `avisar` del comando se guardan 10 min en `pendingMutePresets` (Map en memoria, tope 512). `/mod mute-varios` tambien acepta `avisar`.
 

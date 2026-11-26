@@ -11,21 +11,10 @@ import {
   appealService,
 } from "../services.js";
 import { isGuildAdmin } from "../util/admin.js";
+import { parseDurationMinutes } from "../util/duration.js";
 
 function ephemeral(interaction: ChatInputCommandInteraction, content: string) {
   return interaction.reply({ content, flags: "Ephemeral" });
-}
-
-function parseDuration(raw: string): number | null {
-  const match = /^(\d+)(m|h|d)$/i.exec(raw.trim());
-  if (!match) {
-    return null;
-  }
-  const value = Number(match[1]);
-  const unit = match[2].toLowerCase();
-  const minutes =
-    unit === "m" ? value : unit === "h" ? value * 60 : value * 1440;
-  return minutes;
 }
 
 export const communityCommands = [
@@ -127,12 +116,12 @@ export const communityCommands = [
           .setDescription("Opcion 4 (opcional)")
           .setMaxLength(80),
       )
-      .addStringOption((option) =>
-        option
-          .setName("duracion")
-          .setDescription("Duracion: ej 10m, 2h, 1d (por defecto 24h)")
-          .setMaxLength(10),
-      ),
+                .addStringOption((option) =>
+            option
+              .setName("duracion")
+              .setDescription("Duracion: 30m, 2h, 1d, 1h30m (por defecto 24h)")
+              .setMaxLength(32),
+          ),
     async execute(interaction: ChatInputCommandInteraction) {
       if (!interaction.inGuild() || !interaction.member) {
         return;
@@ -151,7 +140,7 @@ export const communityCommands = [
         interaction.options.getString("opcion4"),
       ].filter((value): value is string => Boolean(value?.trim()));
       const rawDuration = interaction.options.getString("duracion") ?? "24h";
-      const minutes = parseDuration(rawDuration);
+      const minutes = parseDurationMinutes(rawDuration);
       if (!minutes) {
         await ephemeral(
           interaction,
