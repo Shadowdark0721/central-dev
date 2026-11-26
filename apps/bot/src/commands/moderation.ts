@@ -31,12 +31,24 @@ import {
   canAccessDashboardWrites,
 } from "../util/admin.js";
 import { sendOwnerMock } from "../modules/moderation/OwnerChatModerationService.js";
+import { formatDuration, parseDurationMinutes } from "../util/duration.js";
 import { EMBED_COLOR } from "@central-dev/shared";
 
 type ContextInteraction =
   | ChatInputCommandInteraction
   | UserContextMenuCommandInteraction
   | MessageContextMenuCommandInteraction;
+
+const DURATION_HELP =
+  "Duracion invalida. Usa 30m, 2h, 7d o 1h30m. Si pones solo un numero, se toma como minutos.";
+
+function readDurationMinutes(
+  interaction: ChatInputCommandInteraction,
+): number | null {
+  const raw = interaction.options.getString("duracion");
+  if (!raw) return 60;
+  return parseDurationMinutes(raw);
+}
 
 async function ensureMember(
   interaction: ContextInteraction,
@@ -67,6 +79,15 @@ async function runAction(
   const target = interaction.options.getUser("usuario", true);
   const reason = interaction.options.getString("razon") ?? "";
   const isWarn = action === "warn";
+  let muteMinutes = 60;
+  if (action === "mute") {
+    const parsed = readDurationMinutes(interaction);
+    if (parsed === null) {
+      await interaction.reply({ content: DURATION_HELP, flags: "Ephemeral" });
+      return;
+    }
+    muteMinutes = parsed;
+  }
   await interaction.deferReply(isWarn ? undefined : { flags: "Ephemeral" });
   let result: { ok: boolean; message: string; warnId?: string; warnCount?: number };
   if (action === "ban") {
@@ -86,12 +107,11 @@ async function runAction(
       reason,
     );
   } else if (action === "mute") {
-    const minutes = interaction.options.getInteger("duracion") ?? 60;
     result = await moderationService.mute(
       interaction.guild!,
       member,
       target.id,
-      minutes,
+      muteMinutes,
       reason,
     );
   } else {
@@ -285,7 +305,11 @@ async function runMuteVarios(
     return;
   }
   const targetIds = collectMuteVariosTargets(interaction);
-  const minutes = interaction.options.getInteger("duracion") ?? 60;
+  const minutes = readDurationMinutes(interaction);
+  if (minutes === null) {
+    await interaction.reply({ content: DURATION_HELP, flags: "Ephemeral" });
+    return;
+  }
   const reason = interaction.options.getString("razon") ?? "";
   await interaction.deferReply({ flags: "Ephemeral" });
   const result = await moderationService.muteMany(
@@ -310,7 +334,11 @@ async function runMuteGlobal(
     });
     return;
   }
-  const minutes = interaction.options.getInteger("duracion") ?? 60;
+  const minutes = readDurationMinutes(interaction);
+  if (minutes === null) {
+    await interaction.reply({ content: DURATION_HELP, flags: "Ephemeral" });
+    return;
+  }
   const reason = interaction.options.getString("razon") ?? "";
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
@@ -323,7 +351,7 @@ async function runMuteGlobal(
       .setStyle(ButtonStyle.Secondary),
   );
   await interaction.reply({
-    content: `Vas a silenciar a TODOS los miembros del servidor por ${minutes} minutos. Confirmas?`,
+    content: `Vas a silenciar a TODOS los miembros del servidor por ${formatDuration(minutes)}. Confirmas?`,
     components: [row],
     flags: "Ephemeral",
     fetchReply: true,
@@ -416,10 +444,11 @@ export const moderationCommands = [
               .setDescription("Usuario a silenciar")
               .setRequired(true),
           )
-          .addIntegerOption((option) =>
+          .addStringOption((option) =>
             option
               .setName("duracion")
-              .setDescription("Duracion en minutos (default 60)"),
+              .setDescription("Duracion: 30m, 2h, 7d, 1h30m (sin unidad = minutos)")
+              .setMaxLength(32),
           )
           .addStringOption((option) =>
             option.setName("razon").setDescription("Razon del mute"),
@@ -435,10 +464,11 @@ export const moderationCommands = [
               .setDescription("Primer usuario a silenciar")
               .setRequired(true),
           )
-          .addIntegerOption((option) =>
+          .addStringOption((option) =>
             option
               .setName("duracion")
-              .setDescription("Duracion en minutos (default 60)"),
+              .setDescription("Duracion: 30m, 2h, 7d, 1h30m (sin unidad = minutos)")
+              .setMaxLength(32),
           )
           .addStringOption((option) =>
             option.setName("razon").setDescription("Razon del mute"),
@@ -456,10 +486,11 @@ export const moderationCommands = [
         sub
           .setName("mute-global")
           .setDescription("Silencia a todos los miembros del servidor")
-          .addIntegerOption((option) =>
+          .addStringOption((option) =>
             option
               .setName("duracion")
-              .setDescription("Duracion en minutos (default 60)"),
+              .setDescription("Duracion: 30m, 2h, 7d, 1h30m (sin unidad = minutos)")
+              .setMaxLength(32),
           )
           .addStringOption((option) =>
             option.setName("razon").setDescription("Razon del mute global"),
@@ -582,10 +613,11 @@ export const moderationCommands = [
                   .setDescription("Usuario objetivo")
                   .setRequired(true),
               )
-              .addIntegerOption((option) =>
+              .addStringOption((option) =>
                 option
                   .setName("duracion")
-                  .setDescription("Duracion en minutos (default 60)")
+                  .setDescription("Duracion: 30m, 2h, 7d (sin unidad = minutos, default 60)")
+                  .setMaxLength(32)
                   .setRequired(false),
               )
               .addStringOption((option) =>
@@ -852,7 +884,11 @@ export const moderationCommands = [
         await interaction.deferReply({ flags: "Ephemeral" });
         if (forcemuteAction === "aplicar") {
           const target = interaction.options.getUser("usuario", true);
-          const duration = interaction.options.getInteger("duracion") ?? 60;
+          const duration = readDurationMinutes(interaction);
+          if (duration === null) {
+            await interaction.editReply({ content: DURATION_HELP });
+            return;
+          }
           const reason = interaction.options.getString("razon");
           const result = await forcedMuteService.force(
             interaction.guild!,
@@ -885,7 +921,7 @@ export const moderationCommands = [
           content: rows
             .map(
               (row: { userId: string; durationMinutes: number; expiresAt: Date; reason: string | null }) =>
-                `<@${row.userId}>: ${row.durationMinutes} min (hasta ${row.expiresAt.toLocaleString("es")}) — ${row.reason ?? "Sin razon"}`,
+                `<@${row.userId}>: ${formatDuration(row.durationMinutes)} (hasta ${row.expiresAt.toLocaleString("es")}) — ${row.reason ?? "Sin razon"}`,
             )
             .join("\n"),
         });

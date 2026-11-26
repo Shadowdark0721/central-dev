@@ -2,6 +2,7 @@ import { type Guild, type GuildMember } from "discord.js";
 import { prisma } from "@central-dev/db";
 import { logger } from "../../logger.js";
 import { isOwnerUser } from "../../util/admin.js";
+import { formatDuration } from "../../util/duration.js";
 
 const RESTORE_REASON = "Forced mute restore";
 const MAX_TIMEOUT_MS = 28 * 24 * 60 * 60 * 1000;
@@ -130,7 +131,7 @@ export class ForcedMuteService {
 
     return {
       ok: true,
-      message: `Mute forzado aplicado a <@${userId}> por ${clampedMinutes} minutos. Si intentan desmutearlo, se volvera a mutear automaticamente.`,
+      message: `Mute forzado aplicado a <@${userId}> por ${formatDuration(clampedMinutes)}. Si intentan desmutearlo, se volvera a mutear automaticamente.`,
     };
   }
 

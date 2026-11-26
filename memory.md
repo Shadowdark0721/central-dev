@@ -330,3 +330,10 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - Reaccion ofensiva a cualquiera de esos mensajes = quitar reaccion, mute forzado 5 min y aviso publico. Un usuario protegido nunca es castigado.
 - `handleProtectedMessage` corre primero en `OwnerChatModerationService.onMessage`: detecta insultos con `gay`, `gei`, `gai`, `ogay`, `oge`, `ogei` (tambien espaciados o con leet) y slurs duros; si el termino no es directo exige mencion o respuesta a un protegido o mencion a Central. Borra el mensaje, aplica mute forzado 5 min y avisa.
 - `OFFENSE_GUARD_ENABLED` apaga toda la guardia (default `true`). `PROTECTED_DISCORD_USER_IDS` lista IDs extra separados por coma.
+
+## Duraciones flexibles (2026-11-26)
+
+- `apps/bot/src/util/duration.ts` es la unica fuente para leer y mostrar tiempos: `parseDurationMinutes(raw)` acepta `30m`, `2h`, `7d`, `1h30m`, `1 dia 2 horas`, `1 semana`, y un numero solo se toma como minutos; `formatDuration(minutes)` devuelve texto corto (`1 h 30 min`, `2 d`, `45 min`).
+- `/mod mute`, `/mod mute-varios`, `/mod mute-global` y `/mod forcemute aplicar` usan opcion string `duracion` (antes integer de minutos). Default 60 min, tope 28 dias de Discord. Duracion invalida responde con el formato permitido y no ejecuta nada.
+- El modal del menu contextual "Moderar" y el chat del dueno (`mutealo por 2h`) usan el mismo parser. `community.ts` y `retention.ts` tienen parsers locales viejos (solo `m/h/d`): no se tocaron.
+

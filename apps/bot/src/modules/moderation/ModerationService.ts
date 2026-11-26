@@ -34,6 +34,7 @@ import {
   isOwnerUser,
 } from "../../util/admin.js";
 import { logger } from "../../logger.js";
+import { formatDuration, parseDurationMinutes } from "../../util/duration.js";
 
 export type ModerationAction = "ban" | "kick" | "mute" | "warn";
 
@@ -287,14 +288,14 @@ export class ModerationService {
     await this.maybeDm(
       guild,
       validation.target,
-      `Fuiste silenciado en ${guild.name} por ${minutes} minutos. Razon: ${cleanReason}`,
+      `Fuiste silenciado en ${guild.name} por ${formatDuration(minutes)}. Razon: ${cleanReason}`,
     );
     await this.logAction(guild, "MOD_MUTE", actor.id, validation.target, cleanReason, {
       durationMinutes: minutes,
     });
     return {
       ok: true,
-      message: `<@${validation.target.id}> fue silenciado por ${minutes} minutos.`,
+      message: `<@${validation.target.id}> fue silenciado por ${formatDuration(minutes)}.`,
     };
   }
 
@@ -367,7 +368,7 @@ export class ModerationService {
         await this.maybeDm(
           guild,
           validation.target,
-          `Fuiste silenciado en ${guild.name} por ${minutes} minutos. Razon: ${cleanReason}`,
+          `Fuiste silenciado en ${guild.name} por ${formatDuration(minutes)}. Razon: ${cleanReason}`,
         );
         await this.logAction(
           guild,
@@ -391,7 +392,7 @@ export class ModerationService {
     }
     return {
       ok: true,
-      message: `Silenciados ${okCount}/${unique.length} por ${minutes} minutos.\n${lines.join("\n")}`,
+      message: `Silenciados ${okCount}/${unique.length} por ${formatDuration(minutes)}.\n${lines.join("\n")}`,
     };
   }
 
@@ -460,7 +461,7 @@ export class ModerationService {
           .setTitle("mute global")
           .addFields(
             { name: "Moderador", value: `<@${actor.id}>`, inline: true },
-            { name: "Duracion", value: `${minutes} min`, inline: true },
+            { name: "Duracion", value: formatDuration(minutes), inline: true },
             { name: "Silenciados", value: String(muted), inline: true },
             { name: "Omitidos", value: String(skipped), inline: true },
             { name: "Fallidos", value: String(failed), inline: true },
@@ -489,7 +490,7 @@ export class ModerationService {
       .catch(() => undefined);
     return {
       ok: muted > 0,
-      message: `Mute global: ${muted} silenciados, ${skipped} omitidos, ${failed} fallidos (${minutes} min).`,
+      message: `Mute global: ${muted} silenciados, ${skipped} omitidos, ${failed} fallidos (${formatDuration(minutes)}).`,
     };
   }
 
@@ -930,9 +931,9 @@ export class ModerationService {
     if (action === "mute") {
       const durationInput = new TextInputBuilder()
         .setCustomId("mod-duration")
-        .setLabel("Duracion en minutos")
+        .setLabel("Duracion (30m, 2h, 7d)")
         .setStyle(TextInputStyle.Short)
-        .setValue("60")
+        .setValue("1h")
         .setRequired(true);
       modal.addComponents(
         new ActionRowBuilder<TextInputBuilder>().addComponents(durationInput),
@@ -975,9 +976,7 @@ export class ModerationService {
       const rawDuration = interaction.fields
         .getTextInputValue("mod-duration")
         .trim();
-      const minutes = Number.isFinite(Number(rawDuration))
-        ? Number(rawDuration)
-        : 60;
+      const minutes = parseDurationMinutes(rawDuration) ?? 60;
       result = await this.mute(guild, member, targetId, minutes, reason);
     } else {
       result = await this.warn(guild, member, targetId, reason);

@@ -32,6 +32,7 @@ import {
 import { OWNER_DISCORD_USER_IDS } from "@central-dev/shared";
 import { prisma } from "@central-dev/db";
 import { isOwnerUser } from "../../util/admin.js";
+import { formatDuration, parseDurationMinutes } from "../../util/duration.js";
 import { jailbreakGuard } from "./JailbreakGuard.js";
 
 export const OWNER_MOCK_STICKER_ID = "1536246207838425098";
@@ -775,7 +776,7 @@ export class OwnerChatModerationService {
             await this.replyResult(
               message,
               muted
-                ? `<@${target.id}> muteado ${minutes} minutos.`
+                ? `<@${target.id}> muteado ${formatDuration(minutes)}.`
                 : "No pude mutearlo. Revisa los permisos del bot.",
             );
             return;
@@ -789,7 +790,7 @@ export class OwnerChatModerationService {
         );
         await this.replyResult(
             message,
-            result.ok ? `<@${target.id}> muteado ${duration} minutos.` : result.message,
+            result.ok ? `<@${target.id}> muteado ${formatDuration(duration)}.` : result.message,
           );
         return;
       }        case "desmutea": {
@@ -911,10 +912,13 @@ export class OwnerChatModerationService {
       working = working.slice(0, said.index).trim();
     }
     let durationMinutes: number | null = null;
-    const por = working.match(/\s+por\s+(\d+)\s*(?:min(?:utos?)?)?\s*$/i);
+    const por = working.match(/\s+por\s+([0-9a-záéíóú.,\s]+)$/i);
     if (por && por.index !== undefined) {
-      durationMinutes = Number.parseInt(por[1], 10);
-      working = working.slice(0, por.index).trim();
+      const parsed = parseDurationMinutes(por[1]);
+      if (parsed !== null) {
+        durationMinutes = parsed;
+        working = working.slice(0, por.index).trim();
+      }
     }
     return { targetToken: working.trim(), tail, durationMinutes };
   }
