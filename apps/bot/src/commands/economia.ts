@@ -92,6 +92,13 @@ export const economiaCommands = [
                 { name: "Ultima semana", value: "WEEKLY" },
                 { name: "Ultimo mes", value: "MONTHLY" },
               ),
+          )
+          .addIntegerOption((option) =>
+            option
+              .setName("cantidad")
+              .setDescription("Cantidad de puestos (1-25, por defecto 10)")
+              .setMinValue(1)
+              .setMaxValue(25),
           ),
       )
       .addSubcommand((sub) =>
@@ -286,6 +293,7 @@ export const economiaCommands = [
         if (subcommand === "leaderboard") {
           const by = interaction.options.getString("criterio") ?? "wallet";
           const period = interaction.options.getString("periodo");
+          const limit = interaction.options.getInteger("cantidad") ?? 10;
           await interaction.deferReply({ flags: "Ephemeral" });
           const entries =
             period === "WEEKLY" || period === "MONTHLY"
@@ -293,12 +301,12 @@ export const economiaCommands = [
                   guildId,
                   period,
                   by as "wallet" | "gems" | "netWorth",
-                  10,
+                  limit,
                 )
               : await economyService.getLeaderboard(
                   guildId,
                   by as "wallet" | "gems" | "netWorth",
-                  10,
+                  limit,
                 );
           const config = await economyService.getConfig(guildId);
           const label =

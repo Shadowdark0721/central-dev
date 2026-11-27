@@ -54,12 +54,20 @@ export const communityCommands = [
     name: "top",
     builder: new SlashCommandBuilder()
       .setName("top")
-      .setDescription("Top de niveles del servidor"),
+      .setDescription("Top de niveles del servidor")
+      .addIntegerOption((option) =>
+        option
+          .setName("cantidad")
+          .setDescription("Cantidad de puestos (1-25, por defecto 10)")
+          .setMinValue(1)
+          .setMaxValue(25),
+      ),
     async execute(interaction: ChatInputCommandInteraction) {
       if (!interaction.inGuild() || !interaction.member) {
         return;
       }
-      const rows = await xpService.leaderboard(interaction.guildId!);
+      const limit = interaction.options.getInteger("cantidad") ?? 10;
+      const rows = await xpService.leaderboard(interaction.guildId!, limit);
       if (rows.length === 0) {
         await ephemeral(interaction, "Todavia no hay datos de niveles.");
         return;
