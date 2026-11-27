@@ -2,24 +2,36 @@
 
 ## Objetivo
 
-Exponer `avisar` en `/mod ban`: el servicio ya lo aceptaba pero el slash nunca lo mandaba, asi que el DM al baneado salia siempre.
+Barrer los servicios del bot buscando parametros que ningun comando expone, como paso con `avisar` en `/mod ban`, y arreglar los que aparecieran.
 
-## Estado actual
+## Resultado del barrido
 
-- `/mod ban` tiene la opcion booleana `avisar` (default si); `runAction` la lee y la pasa como septimo argumento de `moderationService.ban`. `OwnerChatModerationService` sigue con el default, no se toco.
-- Revisado el resto de los comandos: `kick`, `warn`, `purge` y `muteGlobal` no tienen parametro de notificacion en el servicio, asi que `ban` era el unico caso con la opcion sin exponer.
-- Sigue vigente la fase anterior: `dias` acotado a 0-7, presets por token con customId `mod-mute-preset:<minutos>:<token>`, y `TempBanService` con reconcile de una sola pasada.
-- `pnpm --filter @central-dev/bot build` limpio (exit 0). Nada probado en Discord.
+No aparecio otro caso. `ban.notify` era el unico flag de comportamiento que el servicio aceptaba y el slash nunca mandaba. Metodo: saque del grafo de codebase-memory las 90 firmas de `apps/bot/src/modules/**` con parametros opcionales o con default (`?:` o ` = `), las cruce con las 18 hojas de comandos y con lo que hoy esta registrado en el guild prod, y despues lei cada call site dudoso.
 
-## Archivos de la fase
+Casos revisados y descartados:
 
-- `apps/bot/src/commands/moderation.ts`
-- `memory.md`
+- `ActivityService.syncDefaultRoles(guildId, { assignMembers })`: `runSetup` ya pasa `assignMembers: true`.
+- `GhostPingService.enable(..., content?)`: `/molestar activar` ya expone `mensaje` y lo pasa.
+- `ForcedMuteService.force(..., reason?)`: `/mod forcemute aplicar` pasa `razon`.
+- `ForumDeleteWarningService.startWarning(..., reason?)`: `/foro-aviso iniciar` pasa `motivo`.
+- `ShopService.buy/sell/grantItem/takeItem(..., qty = 1)`: `/economia buy|sell` pasan `cantidad`.
+- `ApplicationService.convertByChannel(..., kind)`: dos subcomandos (`convertir` y `convertir-middleman`).
+- `ForumClassifierService.revalidate(thread, dry = false)`: `/foro-revisar simular` pasa `dry`.
+- `ModerationService.purgeFiltered(options)`: `runPurge` llena todas las claves.
+- `BanVoteService.create`: no tiene parametros opcionales.
+- `EconomyService.getTransactions`, `ShopService.logUse`, `ReviewService.actionRow`, `DeletedMessagesService.saveRecord`, `ReputationService.listEntries|listVouches|publicLog`, `SeasonalEventService.create`, `BackupService.createSchedule`, `VoiceCounterService.setup`: los usa la API/dashboard, no hay comando de por medio.
 
-## Intentos fallidos
+Anomalias aparte, no arregladas porque no son el mismo patron:
 
-- Ninguno.
+- `/voto-ban` tiene la rama `listar` en el handler pero el builder no registra ese subcomando, asi que es inalcanzable.
+- `/economia leaderboard` y `/top` fijan el limite en 10 aunque el servicio acepta `limit`.
+
+## Estado
+
+- Sin cambios de codigo en esta fase; solo este handoff.
+- Las fases anteriores siguen desplegadas: `dias` 0-7, `avisar` en `/mod ban`, presets por token, `TempBanService` con reconcile de una pasada.
+- Nota de entorno: `C:\Users\Usuario\.cursor\rules\` no existe en esta maquina, asi que las reglas globales se siguieron por el resumen de `AGENTS.md` y `memory.md`.
 
 ## Siguiente paso unico
 
-- Probar en el guild de pruebas `/mod ban usuario:@X duracion:2m avisar:False` y confirmar que no llega DM y que el `MOD_BAN` queda con `notified: false`.
+- Decidir si se exponen los limites de leaderboard (`cantidad` en `/economia leaderboard` y `/top`) o si se borra la rama muerta `listar` de `/voto-ban`.
