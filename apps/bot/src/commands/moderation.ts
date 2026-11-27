@@ -86,7 +86,6 @@ async function runAction(
     const rawDuration = interaction.options.getString("duracion");
     if (rawDuration === null) {
       const token = moderationService.rememberMutePreset(
-        interaction.guildId!,
         member.id,
         [target.id],
         reason,
@@ -94,7 +93,7 @@ async function runAction(
       );
       await interaction.reply({
         content: `Cuanto tiempo silencias a <@${target.id}>? Razon: ${reason || "Sin razon"}.${muteNotify ? "" : " Sin aviso por DM."}`,
-        components: [moderationService.buildMutePresetRow(token, muteNotify)],
+        components: [moderationService.buildMutePresetRow(token)],
         flags: "Ephemeral",
       });
       return;
@@ -342,7 +341,6 @@ async function runMuteVarios(
   const rawDuration = interaction.options.getString("duracion");
   if (rawDuration === null) {
     const token = moderationService.rememberMutePreset(
-      interaction.guildId!,
       member.id,
       targetIds,
       reason,
@@ -350,7 +348,7 @@ async function runMuteVarios(
     );
     await interaction.reply({
       content: `Cuanto tiempo silencias a ${targetIds.length} usuario(s)? Razon: ${reason || "Sin razon"}.${notify ? "" : " Sin aviso por DM."}`,
-      components: [moderationService.buildMutePresetRow(token, notify)],
+      components: [moderationService.buildMutePresetRow(token)],
       flags: "Ephemeral",
     });
     return;
@@ -473,7 +471,9 @@ export const moderationCommands = [
           .addIntegerOption((option) =>
             option
               .setName("dias")
-              .setDescription("Dias de mensajes a borrar"),
+              .setDescription("Dias de mensajes a borrar (0 a 7)")
+              .setMinValue(0)
+              .setMaxValue(7),
           ),
       )
       .addSubcommand((sub) =>

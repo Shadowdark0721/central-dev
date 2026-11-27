@@ -2,30 +2,27 @@
 
 ## Objetivo
 
-Emparejar presets de mute en `/mod mute-varios` y sumar `/mod ban duracion:<tiempo>` con desbaneo automatico, sin tocar el schema Prisma.
+Poner `min`/`max` a `dias` en `/mod ban` y limpiar con ojos frescos `TempBanService` y el refactor de presets a token.
 
 ## Estado actual
 
-- `/mod mute` y `/mod mute-varios` sin `duracion` publican un efimero con botones `1 hora` (60), `1 dia` (1440), `7 dias` (10080) y aplican el mute recien al click. Con `duracion` explicita mutean directo. `duracion:basura` devuelve `DURATION_HELP` sin tocar a nadie.
-- Presets ahora usan token: customId `mod-mute-preset:<minutos>:<token>:<avisar 1|0>` y `ModerationService.pendingMutePresets` (TTL 10 min, tope 512) guarda guild, actor, lista de targets, razon y `avisar`. Un target llama `mute`, varios llaman `muteMany`. Si el token vencio: "El mensaje vencio. Repeti /mod mute.".
-- `/mod ban` suma `duracion` opcional (string, tope 365 dias) ademas de `razon` y `dias`. Sin duracion = ban permanente; con duracion = temporal, el mensaje devuelve `<t:...:R>`.
-- `ModerationService.ban` acepta `(guild, actor, targetId, reason, deleteDays, durationMinutes, notify)`, manda el DM antes de banear, escribe `MOD_BAN` con `durationMinutes`/`expiresAt`/`notified` y agenda en `tempBanService`. Si `guild.bans.create` falla ahora devuelve mensaje de permisos en vez de explotar.
-- `apps/bot/src/modules/moderation/TempBanService.ts` (nuevo): sweep cada 60 s, `reconcile()` al arrancar desde `AuditLog` (`MOD_BAN` recientes con `durationMinutes`, descartando los que tienen `MOD_TEMP_BAN_END` posterior), no desbanea si hay un `MOD_BAN` mas nuevo para ese usuario, y escribe `MOD_TEMP_BAN_END` con `lifted`. Arranca en `boot.ts` y se re-exporta en `services.ts`.
-- `pnpm --filter @central-dev/bot build` limpio (exit 0). Nada probado en Discord todavia.
+- `/mod ban dias:` ahora es `setMinValue(0).setMaxValue(7)`, asi Discord no rechaza `deleteMessageSeconds` por pasar la ventana de 7 dias.
+- Presets simplificados: el customId es `mod-mute-preset:<minutos>:<token>` (se fue el flag `avisar`, ya viaja en el contexto) y `buildMutePresetRow(token)` recibe un solo argumento. `rememberMutePreset(actorId, targetIds, reason, notify)` ya no guarda `guildId`, purga tokens vencidos en cada alta en vez de vaciar todo el Map al pasar 512, y genera el token inline con `Math.random`.
+- `takeMutePreset(token, actorId)` valida antes de borrar: si alguien que no ejecuto el comando toca el boton, el token del dueño sigue vivo.
+- `TempBanService`: se borraron `stop`, `cancel` y `list` (nadie los usaba), `reconcile` quedo en un solo recorrido sobre `AuditLog` ordenado desc (los `MOD_TEMP_BAN_END` aparecen antes que su ban, asi se descartan sin la segunda pasada), y `lift` distingue "no estaba baneado" (10026, escribe el END con `lifted: false`) de un error transitorio (reencola y reintenta al proximo sweep).
+- `pnpm --filter @central-dev/bot build` limpio (exit 0). Nada probado en Discord.
 
 ## Archivos de la fase
 
-- `apps/bot/src/modules/moderation/TempBanService.ts`
-- `apps/bot/src/modules/moderation/ModerationService.ts`
 - `apps/bot/src/commands/moderation.ts`
-- `apps/bot/src/services.ts`
-- `apps/bot/src/boot.ts`
+- `apps/bot/src/modules/moderation/ModerationService.ts`
+- `apps/bot/src/modules/moderation/TempBanService.ts`
 - `memory.md`
 
 ## Intentos fallidos
 
-- Ninguno pendiente. Nota: no se agrego tabla Prisma para bans temporales a proposito, porque el `buildCommand` de Render no corre `prisma migrate deploy` y la tabla no existiria en prod.
+- Ninguno. Sigue en pie la decision de no crear tabla Prisma: el build de Render no corre migraciones.
 
 ## Siguiente paso unico
 
-- Probar en el guild de pruebas: `/mod mute-varios usuario:@A usuario2:@B` sin duracion y click en `1 dia`; despues `/mod ban usuario:@X duracion:2m razon:test` y confirmar que a los 2-3 minutos el usuario figura desbaneado y existe `MOD_TEMP_BAN_END` en `AuditLog`.
+- Probar en el guild de pruebas `/mod ban usuario:@X duracion:2m dias:1` (debe aceptar `dias` sin rebote) y confirmar que a los 2-3 minutos el usuario esta desbaneado con `MOD_TEMP_BAN_END` en `AuditLog`.

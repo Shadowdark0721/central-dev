@@ -939,7 +939,6 @@ export class ModerationService {
   private pendingMutePresets = new Map<
     string,
     {
-      guildId: string;
       actorId: string;
       targetIds: string[];
       reason: string;
@@ -948,40 +947,38 @@ export class ModerationService {
     }
   >();
 
-  private presetToken(): string {
-    return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-  }
-
   rememberMutePreset(
-    guildId: string,
     actorId: string,
     targetIds: string[],
     reason: string,
     notify: boolean,
   ): string {
-    if (this.pendingMutePresets.size > 512) {
-      this.pendingMutePresets.clear();
+    const now = Date.now();
+    for (const [key, preset] of this.pendingMutePresets) {
+      if (preset.expiresAt <= now) {
+        this.pendingMutePresets.delete(key);
+      }
     }
-    const token = this.presetToken();
+    const token = Math.random().toString(36).slice(2, 12);
     this.pendingMutePresets.set(token, {
-      guildId,
       actorId,
       targetIds,
       reason,
       notify,
-      expiresAt: Date.now() + 10 * 60_000,
+      expiresAt: now + 10 * 60_000,
     });
     return token;
   }
 
   private takeMutePreset(
     token: string,
+    actorId: string,
   ): { targetIds: string[]; reason: string; notify: boolean } | null {
     const found = this.pendingMutePresets.get(token);
-    this.pendingMutePresets.delete(token);
-    if (!found || found.expiresAt <= Date.now()) {
+    if (!found || found.actorId !== actorId || found.expiresAt <= Date.now()) {
       return null;
     }
+    this.pendingMutePresets.delete(token);
     return {
       targetIds: found.targetIds,
       reason: found.reason,
@@ -989,14 +986,10 @@ export class ModerationService {
     };
   }
 
-  buildMutePresetRow(
-    token: string,
-    notify: boolean,
-  ): ActionRowBuilder<ButtonBuilder> {
-    const flag = notify ? "1" : "0";
+  buildMutePresetRow(token: string): ActionRowBuilder<ButtonBuilder> {
     const preset = (minutes: number, label: string, style: ButtonStyle) =>
       new ButtonBuilder()
-        .setCustomId(`mod-mute-preset:${minutes}:${token}:${flag}`)
+        .setCustomId(`mod-mute-preset:${minutes}:${token}`)
         .setLabel(label)
         .setStyle(style);
     return new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -1014,7 +1007,7 @@ export class ModerationService {
     const minutes = Number(rawMinutes);
     if (!token || !Number.isFinite(minutes) || minutes <= 0) {
       await interaction.reply({
-        content: "Ese boton ya no sirve. Usa /mod mute.",
+        content: "Ese boton ya no sirve.",
         flags: "Ephemeral",
       });
       return;
@@ -1027,10 +1020,10 @@ export class ModerationService {
       });
       return;
     }
-    const preset = this.takeMutePreset(token);
+    const preset = this.takeMutePreset(token, member.id);
     if (!preset || preset.targetIds.length === 0) {
       await interaction.reply({
-        content: "El mensaje vencio. Repeti /mod mute.",
+        content: "Ese mensaje vencio. Repeti el comando.",
         flags: "Ephemeral",
       });
       return;

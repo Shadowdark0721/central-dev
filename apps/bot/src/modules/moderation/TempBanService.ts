@@ -1,5 +1,4 @@
 import { prisma } from "@central-dev/db";
-import type { Guild } from "discord.js";
 import { getClient } from "../../clientStore.js";
 import { logger } from "../../logger.js";
 
@@ -14,12 +13,6 @@ export type TempBanEntry = {
   reason: string;
   expiresAt: number;
   createdAt: number;
-};
-
-type BanDetails = {
-  durationMinutes?: number | null;
-  expiresAt?: string | null;
-  reason?: string | null;
 };
 
 export class TempBanService {
@@ -44,25 +37,8 @@ export class TempBanService {
     }, TICK_MS);
   }
 
-  stop(): void {
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
-  }
-
   schedule(entry: TempBanEntry): void {
     this.pending.set(this.key(entry.guildId, entry.userId), entry);
-  }
-
-  cancel(guildId: string, userId: string): void {
-    this.pending.delete(this.key(guildId, userId));
-  }
-
-  list(guildId: string): TempBanEntry[] {
-    return [...this.pending.values()]
-      .filter((entry) => entry.guildId === guildId)
-      .sort((a, b) => a.expiresAt - b.expiresAt);
   }
 
   private async reconcile(): Promise<void> {
@@ -81,29 +57,24 @@ export class TempBanService {
     });
     const endedAt = new Map<string, number>();
     for (const row of rows) {
-      if (row.action !== END_ACTION || !row.guildId || !row.targetId) {
+      if (!row.guildId || !row.targetId) {
         continue;
       }
       const key = this.key(row.guildId, row.targetId);
       const at = row.createdAt.getTime();
-      if ((endedAt.get(key) ?? 0) < at) {
-        endedAt.set(key, at);
-      }
-    }
-    for (const row of rows) {
-      if (row.action !== "MOD_BAN" || !row.guildId || !row.targetId) {
+      if (row.action === END_ACTION) {
+        endedAt.set(key, Math.max(endedAt.get(key) ?? 0, at));
         continue;
       }
-      const details = (row.details ?? {}) as unknown as BanDetails;
+      const details = (row.details ?? {}) as unknown as {
+        durationMinutes?: number | null;
+        expiresAt?: string | null;
+        reason?: string | null;
+      };
       if (!details.durationMinutes || !details.expiresAt) {
         continue;
       }
-      const key = this.key(row.guildId, row.targetId);
-      const startedAt = row.createdAt.getTime();
-      if ((endedAt.get(key) ?? 0) >= startedAt) {
-        continue;
-      }
-      if (this.pending.has(key)) {
+      if ((endedAt.get(key) ?? 0) >= at || this.pending.has(key)) {
         continue;
       }
       this.pending.set(key, {
@@ -112,7 +83,7 @@ export class TempBanService {
         actorId: row.actorId ?? "desconocido",
         reason: details.reason ?? "Sin razon",
         expiresAt: new Date(details.expiresAt).getTime(),
-        createdAt: startedAt,
+        createdAt: at,
       });
     }
     if (this.pending.size > 0) {
@@ -126,10 +97,9 @@ export class TempBanService {
   private async sweep(): Promise<void> {
     const now = Date.now();
     for (const entry of [...this.pending.values()]) {
-      if (entry.expiresAt > now) {
-        continue;
+      if (entry.expiresAt <= now) {
+        await this.lift(entry);
       }
-      await this.lift(entry);
     }
   }
 
@@ -149,25 +119,31 @@ export class TempBanService {
     if (newer) {
       return;
     }
-    let guild: Guild | null = null;
-    try {
-      guild = await getClient().guilds.fetch(entry.guildId);
-    } catch (err) {
+    const guild = await getClient()
+      .guilds.fetch(entry.guildId)
+      .catch(() => null);
+    if (!guild) {
       logger.warn(
-        { err, guildId: entry.guildId },
-        "No pude buscar el guild para levantar el ban temporal",
+        { guildId: entry.guildId },
+        "No encontre el guild para levantar el ban temporal",
       );
       return;
     }
-    let lifted = false;
-    try {
-      await guild.members.unban(
-        entry.userId,
-        `Ban temporal vencido: ${entry.reason}`,
-      );
-      lifted = true;
-    } catch {
-      lifted = false;
+    const lifted = await guild.members
+      .unban(entry.userId, `Ban temporal vencido: ${entry.reason}`)
+      .then(() => true)
+      .catch((err) => {
+        if ((err as { code?: number }).code !== 10026) {
+          this.pending.set(this.key(entry.guildId, entry.userId), entry);
+          logger.warn(
+            { err, guildId: entry.guildId, userId: entry.userId },
+            "No pude levantar el ban temporal, reintento en el proximo sweep",
+          );
+        }
+        return null;
+      });
+    if (lifted === null) {
+      return;
     }
     await prisma.auditLog
       .create({
@@ -185,10 +161,12 @@ export class TempBanService {
         },
       })
       .catch(() => undefined);
-    logger.info(
-      { guildId: entry.guildId, userId: entry.userId, lifted },
-      "Ban temporal procesado",
-    );
+    if (lifted) {
+      logger.info(
+        { guildId: entry.guildId, userId: entry.userId },
+        "Ban temporal levantado",
+      );
+    }
   }
 }
 
