@@ -24,6 +24,7 @@ import {
   SUCCESS_COLOR,
 } from "@central-dev/shared";
 import { RateLimiterService } from "./RateLimiterService.js";
+import { tempBanService } from "./TempBanService.js";
 import {
   canAccessDashboardWrites,
   canModerateBan,
@@ -187,6 +188,8 @@ export class ModerationService {
     targetId: string,
     reason: string,
     deleteDays = 0,
+    durationMinutes: number | null = null,
+    notify = true,
   ): Promise<{ ok: boolean; message: string }> {
     const validation = await this.validateTarget(guild, targetId);
     if (!validation.ok || !validation.target) {
@@ -204,18 +207,52 @@ export class ModerationService {
       return { ok: false, message: limited.message ?? "Rate limit." };
     }
     const cleanReason = reason || "Sin razon";
-    await guild.bans.create(validation.target.id, {
-      reason: cleanReason,
-      deleteMessageSeconds: deleteDays > 0 ? deleteDays * 86400 : undefined,
-    });
-    await this.maybeDm(
-      guild,
-      validation.target,
-      `Fuiste baneado de ${guild.name}. Razon: ${cleanReason}`,
-    );
+    const minutes =
+      durationMinutes && durationMinutes > 0
+        ? Math.min(durationMinutes, 525_600)
+        : null;
+    const expiresAt = minutes ? new Date(Date.now() + minutes * 60_000) : null;
+    if (notify) {
+      await this.maybeDm(
+        guild,
+        validation.target,
+        minutes
+          ? `Fuiste baneado de ${guild.name} por ${formatDuration(minutes)}. Razon: ${cleanReason}`
+          : `Fuiste baneado de ${guild.name}. Razon: ${cleanReason}`,
+      );
+    }
+    try {
+      await guild.bans.create(validation.target.id, {
+        reason: cleanReason,
+        deleteMessageSeconds: deleteDays > 0 ? deleteDays * 86400 : undefined,
+      });
+    } catch {
+      return {
+        ok: false,
+        message:
+          "No pude banear. Verifica que el bot tenga permiso de Banear miembros y que su rol este arriba del objetivo.",
+      };
+    }
     await this.logAction(guild, "MOD_BAN", actor.id, validation.target, cleanReason, {
       deleteDays,
+      durationMinutes: minutes,
+      expiresAt: expiresAt?.toISOString() ?? null,
+      notified: notify,
     });
+    if (minutes && expiresAt) {
+      tempBanService.schedule({
+        guildId: guild.id,
+        userId: validation.target.id,
+        actorId: actor.id,
+        reason: cleanReason,
+        expiresAt: expiresAt.getTime(),
+        createdAt: Date.now(),
+      });
+      return {
+        ok: true,
+        message: `<@${validation.target.id}> fue baneado por ${formatDuration(minutes)}. Se desbanea solo <t:${Math.floor(expiresAt.getTime() / 1000)}:R>.`,
+      };
+    }
     return {
       ok: true,
       message: `<@${validation.target.id}> fue baneado.`,
@@ -901,52 +938,65 @@ export class ModerationService {
 
   private pendingMutePresets = new Map<
     string,
-    { reason: string; notify: boolean; expiresAt: number }
+    {
+      guildId: string;
+      actorId: string;
+      targetIds: string[];
+      reason: string;
+      notify: boolean;
+      expiresAt: number;
+    }
   >();
 
-  private presetKey(guildId: string, actorId: string, targetId: string): string {
-    return `${guildId}:${actorId}:${targetId}`;
+  private presetToken(): string {
+    return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   }
 
   rememberMutePreset(
     guildId: string,
     actorId: string,
-    targetId: string,
+    targetIds: string[],
     reason: string,
     notify: boolean,
-  ): void {
+  ): string {
     if (this.pendingMutePresets.size > 512) {
       this.pendingMutePresets.clear();
     }
-    this.pendingMutePresets.set(this.presetKey(guildId, actorId, targetId), {
+    const token = this.presetToken();
+    this.pendingMutePresets.set(token, {
+      guildId,
+      actorId,
+      targetIds,
       reason,
       notify,
       expiresAt: Date.now() + 10 * 60_000,
     });
+    return token;
   }
 
   private takeMutePreset(
-    guildId: string,
-    actorId: string,
-    targetId: string,
-  ): { reason: string; notify: boolean } | null {
-    const key = this.presetKey(guildId, actorId, targetId);
-    const found = this.pendingMutePresets.get(key);
-    this.pendingMutePresets.delete(key);
+    token: string,
+  ): { targetIds: string[]; reason: string; notify: boolean } | null {
+    const found = this.pendingMutePresets.get(token);
+    this.pendingMutePresets.delete(token);
     if (!found || found.expiresAt <= Date.now()) {
       return null;
     }
-    return { reason: found.reason, notify: found.notify };
+    return {
+      targetIds: found.targetIds,
+      reason: found.reason,
+      notify: found.notify,
+    };
   }
 
   buildMutePresetRow(
-    targetId: string,
+    token: string,
     notify: boolean,
   ): ActionRowBuilder<ButtonBuilder> {
     const flag = notify ? "1" : "0";
     const preset = (minutes: number, label: string, style: ButtonStyle) =>
       new ButtonBuilder()
-        .setCustomId(`mod-mute-preset:${minutes}:${targetId}:${flag}`)
+        .setCustomId(`mod-mute-preset:${minutes}:${token}:${flag}`)
         .setLabel(label)
         .setStyle(style);
     return new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -960,9 +1010,9 @@ export class ModerationService {
     if (!interaction.inGuild() || !interaction.member || !interaction.guild) {
       return;
     }
-    const [, rawMinutes, targetId, notifyFlag] = interaction.customId.split(":");
+    const [, rawMinutes, token] = interaction.customId.split(":");
     const minutes = Number(rawMinutes);
-    if (!targetId || !Number.isFinite(minutes) || minutes <= 0) {
+    if (!token || !Number.isFinite(minutes) || minutes <= 0) {
       await interaction.reply({
         content: "Ese boton ya no sirve. Usa /mod mute.",
         flags: "Ephemeral",
@@ -977,20 +1027,35 @@ export class ModerationService {
       });
       return;
     }
-    const preset = this.takeMutePreset(
-      interaction.guild.id,
-      member.id,
-      targetId,
-    );
+    const preset = this.takeMutePreset(token);
+    if (!preset || preset.targetIds.length === 0) {
+      await interaction.reply({
+        content: "El mensaje vencio. Repeti /mod mute.",
+        flags: "Ephemeral",
+      });
+      return;
+    }
     await interaction.deferUpdate();
-    const result = await this.mute(
-      interaction.guild,
-      member,
-      targetId,
-      minutes,
-      preset?.reason ?? "Sin razon",
-      preset?.notify ?? notifyFlag !== "0",
-    );
+    const reason = preset.reason;
+    const notify = preset.notify;
+    const result =
+      preset.targetIds.length === 1
+        ? await this.mute(
+            interaction.guild,
+            member,
+            preset.targetIds[0],
+            minutes,
+            reason,
+            notify,
+          )
+        : await this.muteMany(
+            interaction.guild,
+            member,
+            preset.targetIds,
+            minutes,
+            reason,
+            notify,
+          );
     await interaction.editReply({ content: result.message, components: [] });
   }
 

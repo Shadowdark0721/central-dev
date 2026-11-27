@@ -85,16 +85,16 @@ async function runAction(
     muteNotify = interaction.options.getBoolean("avisar") ?? true;
     const rawDuration = interaction.options.getString("duracion");
     if (rawDuration === null) {
-      moderationService.rememberMutePreset(
+      const token = moderationService.rememberMutePreset(
         interaction.guildId!,
         member.id,
-        target.id,
+        [target.id],
         reason,
         muteNotify,
       );
       await interaction.reply({
         content: `Cuanto tiempo silencias a <@${target.id}>? Razon: ${reason || "Sin razon"}.${muteNotify ? "" : " Sin aviso por DM."}`,
-        components: [moderationService.buildMutePresetRow(target.id, muteNotify)],
+        components: [moderationService.buildMutePresetRow(token, muteNotify)],
         flags: "Ephemeral",
       });
       return;
@@ -106,6 +106,18 @@ async function runAction(
     }
     muteMinutes = parsed;
   }
+  let banMinutes: number | null = null;
+  if (action === "ban") {
+    const rawBanDuration = interaction.options.getString("duracion");
+    if (rawBanDuration !== null) {
+      const parsed = parseDurationMinutes(rawBanDuration);
+      if (parsed === null) {
+        await interaction.reply({ content: DURATION_HELP, flags: "Ephemeral" });
+        return;
+      }
+      banMinutes = parsed;
+    }
+  }
   await interaction.deferReply(isWarn ? undefined : { flags: "Ephemeral" });
   let result: { ok: boolean; message: string; warnId?: string; warnCount?: number };
   if (action === "ban") {
@@ -116,6 +128,7 @@ async function runAction(
       target.id,
       reason,
       days,
+      banMinutes,
     );
   } else if (action === "kick") {
     result = await moderationService.kick(
@@ -324,13 +337,29 @@ async function runMuteVarios(
     return;
   }
   const targetIds = collectMuteVariosTargets(interaction);
-  const minutes = readDurationMinutes(interaction);
+  const reason = interaction.options.getString("razon") ?? "";
+  const notify = interaction.options.getBoolean("avisar") ?? true;
+  const rawDuration = interaction.options.getString("duracion");
+  if (rawDuration === null) {
+    const token = moderationService.rememberMutePreset(
+      interaction.guildId!,
+      member.id,
+      targetIds,
+      reason,
+      notify,
+    );
+    await interaction.reply({
+      content: `Cuanto tiempo silencias a ${targetIds.length} usuario(s)? Razon: ${reason || "Sin razon"}.${notify ? "" : " Sin aviso por DM."}`,
+      components: [moderationService.buildMutePresetRow(token, notify)],
+      flags: "Ephemeral",
+    });
+    return;
+  }
+  const minutes = parseDurationMinutes(rawDuration);
   if (minutes === null) {
     await interaction.reply({ content: DURATION_HELP, flags: "Ephemeral" });
     return;
   }
-  const reason = interaction.options.getString("razon") ?? "";
-  const notify = interaction.options.getBoolean("avisar") ?? true;
   await interaction.deferReply({ flags: "Ephemeral" });
   const result = await moderationService.muteMany(
     interaction.guild!,
@@ -425,12 +454,18 @@ export const moderationCommands = [
       .addSubcommand((sub) =>
         sub
           .setName("ban")
-          .setDescription("Banea a un usuario")
+          .setDescription("Banea a un usuario (con duracion es temporal)")
           .addUserOption((option) =>
             option
               .setName("usuario")
               .setDescription("Usuario a banear")
               .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("duracion")
+              .setDescription("Temporal: 30m, 2h, 7d (si la omites, ban permanente)")
+              .setMaxLength(32),
           )
           .addStringOption((option) =>
             option.setName("razon").setDescription("Razon del ban"),

@@ -2,31 +2,30 @@
 
 ## Objetivo
 
-Presets de botones sin flag: en `/mod mute`, omitir `duracion` abre los botones 1h / 1d / 7d, y pasar `duracion` mutea directo. Ademas, encuestas y sorteos comparten el parser de duraciones.
+Emparejar presets de mute en `/mod mute-varios` y sumar `/mod ban duracion:<tiempo>` con desbaneo automatico, sin tocar el schema Prisma.
 
 ## Estado actual
 
-- `/mod mute usuario:@X` sin `duracion` responde un efimero "Cuanto tiempo silencias a @X? Razon: ..." con tres botones: `1 hora` (60), `1 dia` (1440), `7 dias` (10080). El click aplica el timeout, revalida el rol de mute y borra los botones.
-- `/mod mute usuario:@X duracion:2h` aplica directo sin mostrar botones. `duracion:basura` sigue devolviendo `DURATION_HELP` sin tocar a nadie.
-- El flag `presets` se elimino del builder; la descripcion de `duracion` ahora dice "si la omites, elegis con botones".
-- `avisar` (boolean, default si) sigue en `/mod mute` y `/mod mute-varios`; con `false` no se manda DM y el AuditLog guarda `notified: false`.
-- Contexto del boton: `ModerationService.pendingMutePresets` (Map en memoria, TTL 10 min, tope 512) guarda razon y `avisar` por `guildId:actorId:targetId`; customId `mod-mute-preset:<minutos>:<userId>:<avisar 1|0>`, despachado en `apps/bot/src/events/index.ts` antes de `mod-action:`.
-- `/encuesta` y `/sorteo crear` usan `parseDurationMinutes` de `apps/bot/src/util/duration.ts` (se borraron sus parsers locales `m/h/d`); el sorteo exige minimo 1 minuto.
-- `pnpm --filter @central-dev/bot build` limpio (exit 0). Sin pruebas reales de click ni de mute en Discord.
+- `/mod mute` y `/mod mute-varios` sin `duracion` publican un efimero con botones `1 hora` (60), `1 dia` (1440), `7 dias` (10080) y aplican el mute recien al click. Con `duracion` explicita mutean directo. `duracion:basura` devuelve `DURATION_HELP` sin tocar a nadie.
+- Presets ahora usan token: customId `mod-mute-preset:<minutos>:<token>:<avisar 1|0>` y `ModerationService.pendingMutePresets` (TTL 10 min, tope 512) guarda guild, actor, lista de targets, razon y `avisar`. Un target llama `mute`, varios llaman `muteMany`. Si el token vencio: "El mensaje vencio. Repeti /mod mute.".
+- `/mod ban` suma `duracion` opcional (string, tope 365 dias) ademas de `razon` y `dias`. Sin duracion = ban permanente; con duracion = temporal, el mensaje devuelve `<t:...:R>`.
+- `ModerationService.ban` acepta `(guild, actor, targetId, reason, deleteDays, durationMinutes, notify)`, manda el DM antes de banear, escribe `MOD_BAN` con `durationMinutes`/`expiresAt`/`notified` y agenda en `tempBanService`. Si `guild.bans.create` falla ahora devuelve mensaje de permisos en vez de explotar.
+- `apps/bot/src/modules/moderation/TempBanService.ts` (nuevo): sweep cada 60 s, `reconcile()` al arrancar desde `AuditLog` (`MOD_BAN` recientes con `durationMinutes`, descartando los que tienen `MOD_TEMP_BAN_END` posterior), no desbanea si hay un `MOD_BAN` mas nuevo para ese usuario, y escribe `MOD_TEMP_BAN_END` con `lifted`. Arranca en `boot.ts` y se re-exporta en `services.ts`.
+- `pnpm --filter @central-dev/bot build` limpio (exit 0). Nada probado en Discord todavia.
 
 ## Archivos de la fase
 
-- `apps/bot/src/commands/moderation.ts`
+- `apps/bot/src/modules/moderation/TempBanService.ts`
 - `apps/bot/src/modules/moderation/ModerationService.ts`
-- `apps/bot/src/commands/community.ts`
-- `apps/bot/src/commands/retention.ts`
-- `apps/bot/src/events/index.ts`
+- `apps/bot/src/commands/moderation.ts`
+- `apps/bot/src/services.ts`
+- `apps/bot/src/boot.ts`
 - `memory.md`
 
 ## Intentos fallidos
 
-- Ninguno pendiente. Historial: el primer replace de `mute-varios` fallo por un ancla con `addIntegerOption` cuando ya era `addStringOption`.
+- Ninguno pendiente. Nota: no se agrego tabla Prisma para bans temporales a proposito, porque el `buildCommand` de Render no corre `prisma migrate deploy` y la tabla no existiria en prod.
 
 ## Siguiente paso unico
 
-- Probar en el guild de pruebas `/mod mute usuario:@X razon:test` sin duracion y click en `1 dia`; despues `/mod mute usuario:@X duracion:1h avisar:false` para confirmar que aplica directo y no llega DM.
+- Probar en el guild de pruebas: `/mod mute-varios usuario:@A usuario2:@B` sin duracion y click en `1 dia`; despues `/mod ban usuario:@X duracion:2m razon:test` y confirmar que a los 2-3 minutos el usuario figura desbaneado y existe `MOD_TEMP_BAN_END` en `AuditLog`.

@@ -337,5 +337,13 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 - `/mod mute`, `/mod mute-varios`, `/mod mute-global` y `/mod forcemute aplicar` usan opcion string `duracion` (antes integer de minutos). Default 60 min, tope 28 dias de Discord. Duracion invalida responde con el formato permitido y no ejecuta nada.
 - El modal del menu contextual "Moderar" y el chat del dueno (`mutealo por 2h`) usan el mismo parser.
 - `/encuesta crear` y `/sorteo crear` tambien usan `parseDurationMinutes` (se borraron sus parsers locales `m/h/d`); el sorteo exige minimo 1 minuto.
-- `/mod mute` acepta `avisar` (DM al sancionado, default si). Si no se pasa `duracion`, responde con botones 1 hora / 1 dia / 7 dias en vez de mutear 60 minutos; con `duracion` explicita mutea directo. El boton se resuelve en `ModerationService.onMutePresetButton` con customId `mod-mute-preset:<minutos>:<userId>:<avisar 1|0>`; la razon y el `avisar` del comando se guardan 10 min en `pendingMutePresets` (Map en memoria, tope 512). `/mod mute-varios` tambien acepta `avisar`.
+- `/mod mute` y `/mod mute-varios` aceptan `avisar` (DM al sancionado, default si). Si no se pasa `duracion`, responden con botones 1 hora / 1 dia / 7 dias en vez de mutear 60 minutos; con `duracion` explicita mutean directo. El boton se resuelve en `ModerationService.onMutePresetButton` con customId `mod-mute-preset:<minutos>:<token>:<avisar 1|0>`; el token apunta a `pendingMutePresets` (Map en memoria, TTL 10 min, tope 512) que guarda guild, actor, lista de targets, razon y `avisar`. Un solo target usa `mute`, varios usan `muteMany`. Si el token vencio, el boton pide repetir el comando.
+
+## Bans temporales (2026-11-27)
+
+- `/mod ban` tiene `duracion` opcional: sin duracion es permanente; con `30m`, `2h`, `7d` es temporal y se desbanea solo. Tope 365 dias. Opciones: `usuario`, `duracion`, `razon`, `dias` (mensajes a borrar).
+- `ModerationService.ban(guild, actor, targetId, reason, deleteDays, durationMinutes, notify)` agenda el desbaneo en `tempBanService` y guarda `MOD_BAN` en `AuditLog` con `durationMinutes` y `expiresAt` (sin cambiar el schema Prisma: Render no corre migraciones en el build).
+- `apps/bot/src/modules/moderation/TempBanService.ts` barre cada 60 s en memoria y rearma la cola al arrancar leyendo los `MOD_BAN` recientes con `durationMinutes` (salta los que ya tienen `MOD_TEMP_BAN_END` posterior). Si hay un `MOD_BAN` mas nuevo para ese usuario, no lo desbanea.
+- El desbaneo escribe `MOD_TEMP_BAN_END` con `lifted`, y el DM al baneado ahora sale antes del ban (Discord igual lo permite despues, pero asi no depende del cache).
+- `boot.ts` arranca `tempBanService` junto a `forcedMuteService`.
 

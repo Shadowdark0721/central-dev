@@ -72,6 +72,8 @@ export const forcedNickService = new ForcedNickService();
 
 export const forcedMuteService = new ForcedMuteService();
 
+export { tempBanService } from "./modules/moderation/TempBanService.js";
+
 export const forcedForumService = new ForcedForumService();
 
 export const forumPurgeService = new ForumPurgeService();
