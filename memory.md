@@ -341,7 +341,7 @@ Viven en `C:\Users\Usuario\.cursor\rules\*.mdc`. `AGENTS.md` en la raiz del repo
 
 ## Bans temporales (2026-11-27)
 
-- `/mod ban` tiene `duracion` opcional: sin duracion es permanente; con `30m`, `2h`, `7d` es temporal y se desbanea solo. Tope 365 dias. Opciones: `usuario`, `duracion`, `razon`, `dias` (mensajes a borrar, 0 a 7 como exige Discord).
+- `/mod ban` tiene `duracion` opcional: sin duracion es permanente; con `30m`, `2h`, `7d` es temporal y se desbanea solo. Tope 365 dias. Opciones: `usuario`, `duracion`, `razon`, `dias` (mensajes a borrar, 0 a 7 como exige Discord), `avisar` (DM al baneado, default si).
 - `ModerationService.ban(guild, actor, targetId, reason, deleteDays, durationMinutes, notify)` agenda el desbaneo en `tempBanService` y guarda `MOD_BAN` en `AuditLog` con `durationMinutes` y `expiresAt` (sin cambiar el schema Prisma: Render no corre migraciones en el build).
 - `apps/bot/src/modules/moderation/TempBanService.ts` barre cada 60 s en memoria y rearma la cola al arrancar leyendo los `MOD_BAN` recientes con `durationMinutes` (salta los que ya tienen `MOD_TEMP_BAN_END` posterior). Si hay un `MOD_BAN` mas nuevo para ese usuario, no lo desbanea. Si el unban falla por algo que no sea "Unknown Ban" (10026), reencola y reintenta al minuto siguiente.
 - El desbaneo escribe `MOD_TEMP_BAN_END` con `lifted`, y el DM al baneado ahora sale antes del ban (Discord igual lo permite despues, pero asi no depende del cache).

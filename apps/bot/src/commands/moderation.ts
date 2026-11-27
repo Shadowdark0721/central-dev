@@ -106,7 +106,9 @@ async function runAction(
     muteMinutes = parsed;
   }
   let banMinutes: number | null = null;
+  let banNotify = true;
   if (action === "ban") {
+    banNotify = interaction.options.getBoolean("avisar") ?? true;
     const rawBanDuration = interaction.options.getString("duracion");
     if (rawBanDuration !== null) {
       const parsed = parseDurationMinutes(rawBanDuration);
@@ -128,6 +130,7 @@ async function runAction(
       reason,
       days,
       banMinutes,
+      banNotify,
     );
   } else if (action === "kick") {
     result = await moderationService.kick(
@@ -474,6 +477,11 @@ export const moderationCommands = [
               .setDescription("Dias de mensajes a borrar (0 a 7)")
               .setMinValue(0)
               .setMaxValue(7),
+          )
+          .addBooleanOption((option) =>
+            option
+              .setName("avisar")
+              .setDescription("Avisar por DM al usuario (default si)"),
           ),
       )
       .addSubcommand((sub) =>
