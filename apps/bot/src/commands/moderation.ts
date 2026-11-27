@@ -82,28 +82,29 @@ async function runAction(
   let muteMinutes = 60;
   let muteNotify = true;
   if (action === "mute") {
-    const parsed = readDurationMinutes(interaction);
+    muteNotify = interaction.options.getBoolean("avisar") ?? true;
+    const rawDuration = interaction.options.getString("duracion");
+    if (rawDuration === null) {
+      moderationService.rememberMutePreset(
+        interaction.guildId!,
+        member.id,
+        target.id,
+        reason,
+        muteNotify,
+      );
+      await interaction.reply({
+        content: `Cuanto tiempo silencias a <@${target.id}>? Razon: ${reason || "Sin razon"}.${muteNotify ? "" : " Sin aviso por DM."}`,
+        components: [moderationService.buildMutePresetRow(target.id, muteNotify)],
+        flags: "Ephemeral",
+      });
+      return;
+    }
+    const parsed = parseDurationMinutes(rawDuration);
     if (parsed === null) {
       await interaction.reply({ content: DURATION_HELP, flags: "Ephemeral" });
       return;
     }
     muteMinutes = parsed;
-    muteNotify = interaction.options.getBoolean("avisar") ?? true;
-  }
-  if (action === "mute" && interaction.options.getBoolean("presets")) {
-    moderationService.rememberMutePreset(
-      interaction.guildId!,
-      member.id,
-      target.id,
-      reason,
-      muteNotify,
-    );
-    await interaction.reply({
-      content: `Cuanto tiempo silencias a <@${target.id}>? Razon: ${reason || "Sin razon"}.${muteNotify ? "" : " Sin avisar por DM."}`,
-      components: [moderationService.buildMutePresetRow(target.id, muteNotify)],
-      flags: "Ephemeral",
-    });
-    return;
   }
   await interaction.deferReply(isWarn ? undefined : { flags: "Ephemeral" });
   let result: { ok: boolean; message: string; warnId?: string; warnCount?: number };
@@ -467,18 +468,13 @@ export const moderationCommands = [
           .addStringOption((option) =>
             option
               .setName("duracion")
-              .setDescription("Duracion: 30m, 2h, 7d, 1h30m (sin unidad = minutos)")
+              .setDescription("Duracion: 30m, 2h, 7d (si la omites, elegis con botones)")
               .setMaxLength(32),
           )
           .addBooleanOption((option) =>
             option
               .setName("avisar")
               .setDescription("Avisar por DM al usuario (default si)"),
-          )
-          .addBooleanOption((option) =>
-            option
-              .setName("presets")
-              .setDescription("Mostrar botones 1h / 1d / 7d para elegir la duracion"),
           )
           .addStringOption((option) =>
             option.setName("razon").setDescription("Razon del mute"),
