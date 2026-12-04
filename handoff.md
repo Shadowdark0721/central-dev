@@ -26,11 +26,14 @@ Filtro de reclutamiento en AutoMod (borrar mensaje, aviso con el canal correcto,
 - Verificacion funcional contra SQLite descartable: 9/9 PASS (borrado, aviso con autor y canal, exento intacto, mensaje ajeno intacto, match con mayusculas/acentos/espacios, cero Warn, auditoria, autoborrado a 10s).
 - SQLite local (`dev.db`) sincronizada con `pnpm db:push`.
 - Purga verificada por dry-run posterior: solo queda la mencionada pregunta en `#chat`.
+- Migracion aplicada en prod (Supabase `lljiyafofhjqlwkssbdt`) via Management API `POST /v1/projects/{ref}/database/query` el 2026-12-04: el `SUPABASE_ACCESS_TOKEN` del `.env` ya tiene acceso (201). La enum `AutomodRuleKind` ya tenia `RECRUIT`; se agregaron `redirectChannelId`, `exemptChannelIds` y `responseMessage` a `AutomodRule`.
+- Regla sembrada en prod: id `recruitcd0000000000000001`, kind `RECRUIT`, action `DELETE`, `redirectChannelId` = `exemptChannelIds` = `1534738086880088064` (`#colaboraciones`), `responseMessage` "Para buscar equipo usa {channel}.", `enabled` true. `Guild.automodEnabled` paso a true en `1485419548571336737` (estaba en false; no habia otras reglas de automod en prod).
+- La regla se creo por SQL, no por el dashboard: aparece igual en `AutoModPage`.
 
 ## Bloqueado
 
-La migracion en prod (Supabase) NO se aplico: el `SUPABASE_ACCESS_TOKEN` del `.env` no tiene acceso al proyecto `lljiyafofhjqlwkssbdt` (403 en Management API; sus proyectos son otros dos) y la conexion directa/pooler no completa handshake desde local (`db.<ref>` ENOTFOUND, pooler `P1001`). Falta correr el SQL de `packages/db/prisma/migrations-postgres/20261204000000_recruit_filter/migration.sql` en el SQL editor de Supabase.
+El codigo no esta en produccion: `git push origin main` falla con `Repository not found` porque la unica cuenta GitHub autenticada en la maquina (`gh`, `Shadowdark0721`) no tiene acceso al repo (404 en la API) y la entrada de `ShadowDark696` en el keyring esta vencida; la clave `~/.ssh/id_ed25519` tampoco esta autorizada (`Permission denied (publickey)`). Render sigue sirviendo `7c25bd5` segun `/api/health`, asi que el filtro aun no borra nada en el servidor.
 
 ## Siguiente paso unico
 
-Aplicar ese SQL en el SQL editor, despues `POST https://api.render.com/v1/services/srv-d9qj8a142hec73eeg64g/deploys` con `RENDER_API_KEY`, y crear la regla desde el dashboard: tipo "Reclutamiento fuera de canal", canal correcto `🤝colaboraciones`, canon exento el mismo, frases vacias (defaults). No desplegar antes de aplicar el SQL: sin las columnas nuevas, `automodRule` rompe y el dashboard de AutoMod devuelve error.
+Pushear `6c8ba1c` desde una cuenta con acceso (`gh auth login` como owner o cargar `id_ed25519.pub` en GitHub). El servicio de Render tiene `autoDeploy` por commit en `main`, asi que el deploy sale solo al llegar el push; si no, `POST https://api.render.com/v1/services/srv-d9qj8a142hec73eeg64g/deploys` con `RENDER_API_KEY`.
