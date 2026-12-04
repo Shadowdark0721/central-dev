@@ -82,6 +82,8 @@ interface RuleRow {
 }
 
 export class AutomodService {
+  constructor(private readonly db: typeof prisma = prisma) {}
+
   private configCache = new Map<
     string,
     { enabled: boolean; checkedAt: number }
@@ -99,7 +101,7 @@ export class AutomodService {
     if (cached && Date.now() - cached.checkedAt < 60_000) {
       return cached.enabled;
     }
-    const guild = await prisma.guild
+    const guild = await this.db.guild
       .findUnique({ where: { id: guildId }, select: { automodEnabled: true } })
       .catch(() => null);
     const enabled = guild?.automodEnabled ?? false;
@@ -112,7 +114,7 @@ export class AutomodService {
     if (cached && Date.now() - cached.checkedAt < 60_000) {
       return cached.rules;
     }
-    const rules = await prisma.automodRule.findMany({
+    const rules = await this.db.automodRule.findMany({
       where: { guildId, enabled: true },
       orderBy: { createdAt: "asc" },
     });
@@ -157,7 +159,7 @@ export class AutomodService {
         void notice.delete().catch(() => undefined);
       }, RECRUIT_NOTICE_TTL_MS);
     }
-    await prisma.auditLog
+    await this.db.auditLog
       .create({
         data: {
           guildId: message.guildId!,
@@ -233,7 +235,7 @@ export class AutomodService {
         const minutes = Math.max(1, Math.min(durationMinutes ?? 60, 40320));
         await member.timeout(minutes * 60_000, reason).catch(() => undefined);
       }
-      await prisma.warn
+      await this.db.warn
         .create({
           data: {
             guildId: message.guildId!,
@@ -248,7 +250,7 @@ export class AutomodService {
         .catch(() => undefined);
     }
 
-    await prisma.auditLog
+    await this.db.auditLog
       .create({
         data: {
           guildId: message.guildId!,

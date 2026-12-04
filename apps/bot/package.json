@@ -31,7 +31,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
     "sim": "tsx scripts/simulateFlow.ts",
-    "test:automod": "tsx --test test/automod-recruit.test.ts",
+    "test:automod": "tsx --test test/automod-recruit.test.ts test/automod-recruit-action.test.ts",
     "test:e2e": "tsx scripts/e2eAi.ts",
     "test:guardrails": "tsx scripts/e2eGuardrails.ts",
     "deploy": "tsx src/deploy.ts"
