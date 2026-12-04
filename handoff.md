@@ -20,6 +20,7 @@ La cuenta GitHub `ShadowDark696` esta suspendida: `api.github.com/users/ShadowDa
 - Servicio Render `srv-d9qj8a142hec73eeg64g` repuntado al espejo por `PATCH /v1/services/{id}` con `{"repo","branch"}` (200) y deploy disparado por API (`dep-dc94ei8m7kps73fasvg0`, `build_in_progress` -> `live` en ~90s).
 - `origin` local apunta al espejo. `main` esta sincronizado con `f994c9a`.
 - Si mas adelante se instala la GitHub App de Render en `Shadowdark0721`, el repo puede volver a privado sin tocar el servicio.
+- El autoDeploy por webhook probablemente NO se dispare en el espejo (la App de GitHub no esta instalada en esa cuenta): el deploy confiable es `POST /v1/services/srv-d9qj8a142hec73eeg64g/deploys` con `RENDER_API_KEY` despues de cada push.
 
 ## Archivos
 
