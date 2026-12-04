@@ -102,11 +102,14 @@ export async function communityAutomodUpsert(
   guildId: string,
   input: {
     id?: string;
-    kind: "WORD" | "INVITE" | "FLOOD" | "CAPS";
+    kind: "WORD" | "INVITE" | "FLOOD" | "CAPS" | "RECRUIT";
     pattern?: string;
     action: "DELETE" | "WARN" | "TIMEOUT";
     threshold?: number;
     durationMinutes?: number;
+    redirectChannelId?: string;
+    exemptChannelIds?: string;
+    responseMessage?: string;
     enabled?: boolean;
   },
 ): Promise<{ ok: boolean; error?: string }> {
@@ -116,6 +119,9 @@ export async function communityAutomodUpsert(
     action: input.action,
     threshold: input.threshold ?? 0,
     durationMinutes: input.durationMinutes ?? 60,
+    redirectChannelId: input.redirectChannelId?.trim() || null,
+    exemptChannelIds: input.exemptChannelIds?.trim() || null,
+    responseMessage: input.responseMessage?.trim() || null,
     enabled: input.enabled ?? true,
   };
   if (input.kind === "WORD" && !data.pattern) {
@@ -123,6 +129,9 @@ export async function communityAutomodUpsert(
   }
   if ((input.kind === "FLOOD" || input.kind === "CAPS") && !input.threshold) {
     return { ok: false, error: "Faltan los parametros de la regla." };
+  }
+  if (input.kind === "RECRUIT" && !data.redirectChannelId) {
+    return { ok: false, error: "Las reglas de reclutamiento necesitan un canal de destino." };
   }
   if (input.id) {
     const updated = await prisma.automodRule.updateMany({

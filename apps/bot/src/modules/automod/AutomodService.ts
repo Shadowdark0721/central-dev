@@ -7,10 +7,37 @@ import { logger } from "../../logger.js";
 const INVITE_REGEX = /(?:discord\.(?:gg|com\/invite)\/|invite\.gg\/)[a-zA-Z0-9]+/i;
 const FLOOD_WINDOW_MS = 10_000;
 const MAX_FLOOD_ENTRIES = 4096;
+const RECRUIT_NOTICE_TTL_MS = 10_000;
+const RECRUIT_DEFAULT_MESSAGE = "Para buscar equipo usa {channel}.";
+export const RECRUIT_DEFAULT_PHRASES =
+  "busco equipo, busco equipos, busco gente, busco gente para un proyecto, busco programador, busco programadores, busco desarrollador, busco desarrolladores, busco dev, busco devs, busco socio, busco socios, alguien para un proyecto, alguien que quiera unirse a un proyecto, se busca programador, se busca desarrollador, se busca disenador";
 
 interface FloodEntry {
   count: number;
   firstAt: number;
+}
+
+export function normalizeAutomodContent(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function matchesRecruitPhrase(content: string, pattern: string | null): boolean {
+  const normalized = normalizeAutomodContent(content);
+  if (normalized.length === 0) {
+    return false;
+  }
+  const haystack = ` ${normalized} `;
+  const phrases = (pattern?.trim() ? pattern : RECRUIT_DEFAULT_PHRASES)
+    .split(",")
+    .map((phrase) => normalizeAutomodContent(phrase))
+    .filter((phrase) => phrase.length > 0);
+  return phrases.some((phrase) => haystack.includes(` ${phrase} `));
 }
 
 interface RuleRow {
@@ -21,6 +48,9 @@ interface RuleRow {
   action: AutomodAction;
   threshold: number;
   durationMinutes: number;
+  redirectChannelId: string | null;
+  exemptChannelIds: string | null;
+  responseMessage: string | null;
   enabled: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -67,6 +97,58 @@ export class AutomodService {
 
   private isStaff(member: GuildMember): Promise<boolean> {
     return isGuildAdmin(member);
+  }
+
+  private listChannelIds(raw: string | null): string[] {
+    return (raw ?? "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean);
+  }
+
+  private async applyRecruit(
+    message: Message,
+    member: GuildMember,
+    rule: RuleRow,
+  ): Promise<void> {
+    const redirect = rule.redirectChannelId
+      ? `<#${rule.redirectChannelId}>`
+      : "el canal de busqueda de equipo";
+    const reason = "AutoMod: busqueda de equipo fuera del canal correspondiente";
+    await message.delete().catch(() => undefined);
+    const template = rule.responseMessage?.trim() || RECRUIT_DEFAULT_MESSAGE;
+    const noticeContent = template.includes("{channel}")
+      ? template.replaceAll("{channel}", redirect)
+      : `${template} ${redirect}`;
+    const channel = message.channel as TextChannel | null;
+    const notice = await channel
+      ?.send({
+        content: `<@${member.id}> ${noticeContent}`,
+        allowedMentions: { users: [member.id] },
+      })
+      .catch(() => null);
+    if (notice) {
+      setTimeout(() => {
+        void notice.delete().catch(() => undefined);
+      }, RECRUIT_NOTICE_TTL_MS);
+    }
+    await prisma.auditLog
+      .create({
+        data: {
+          guildId: message.guildId!,
+          actorId: "system",
+          action: "AUTOMOD_ACTION",
+          targetType: "USER",
+          targetId: member.id,
+          details: {
+            ruleKind: "RECRUIT",
+            action: "DELETE",
+            reason,
+            redirectChannelId: rule.redirectChannelId,
+          },
+        },
+      })
+      .catch(() => undefined);
   }
 
   private async applyAction(
@@ -202,6 +284,16 @@ export class AutomodService {
     }
 
     for (const rule of rules) {
+      if (rule.kind === "RECRUIT") {
+        if (this.listChannelIds(rule.exemptChannelIds).includes(message.channelId)) {
+          continue;
+        }
+        if (matchesRecruitPhrase(content, rule.pattern)) {
+          await this.applyRecruit(message, member, rule);
+          return;
+        }
+        continue;
+      }
       if (rule.kind === "WORD" && rule.pattern) {
         const words = rule.pattern
           .split(",")

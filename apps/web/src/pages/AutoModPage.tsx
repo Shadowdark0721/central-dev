@@ -8,14 +8,18 @@ import { Field, Input } from "../components/Field";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../lib/toast";
 import { Select } from "../components/Select";
+import { DiscordPicker } from "../components/DiscordPicker";
 
 interface AutomodRuleRow {
   id: string;
-  kind: "WORD" | "INVITE" | "FLOOD" | "CAPS";
+  kind: "WORD" | "INVITE" | "FLOOD" | "CAPS" | "RECRUIT";
   pattern: string | null;
   action: "DELETE" | "WARN" | "TIMEOUT";
   threshold: number;
   durationMinutes: number;
+  redirectChannelId: string | null;
+  exemptChannelIds: string | null;
+  responseMessage: string | null;
   enabled: boolean;
 }
 
@@ -29,6 +33,7 @@ const KIND_LABEL: Record<string, string> = {
   INVITE: "Invitaciones a otros servers",
   FLOOD: "Flood de mensajes",
   CAPS: "Exceso de mayusculas",
+  RECRUIT: "Reclutamiento fuera de canal",
 };
 
 const ACTION_LABEL: Record<string, string> = {
@@ -47,6 +52,9 @@ export function AutoModPage() {
   const [action, setAction] = useState<AutomodRuleRow["action"]>("DELETE");
   const [threshold, setThreshold] = useState("5");
   const [durationMinutes, setDurationMinutes] = useState("60");
+  const [redirectChannelId, setRedirectChannelId] = useState("");
+  const [exemptChannels, setExemptChannels] = useState<string[]>([]);
+  const [responseMessage, setResponseMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -81,10 +89,13 @@ export function AutoModPage() {
     try {
       await api.post(`/api/guilds/${guildId}/automod/rules`, {
         kind,
-        pattern: kind === "WORD" ? pattern : undefined,
+        pattern: kind === "WORD" || kind === "RECRUIT" ? pattern : undefined,
         action,
         threshold: kind === "FLOOD" || kind === "CAPS" ? Number(threshold) : undefined,
         durationMinutes: Number(durationMinutes) || 60,
+        redirectChannelId: kind === "RECRUIT" ? redirectChannelId : undefined,
+        exemptChannelIds: kind === "RECRUIT" ? exemptChannels.join(",") : undefined,
+        responseMessage: kind === "RECRUIT" ? responseMessage : undefined,
       });
       toast.success("Regla agregada.");
       setPattern("");
@@ -137,7 +148,7 @@ export function AutoModPage() {
 
       <Card
         title="Nueva regla"
-        subtitle="Las reglas de palabra aceptan varias separadas por coma."
+        subtitle="Las reglas de palabra y de reclutamiento aceptan varias frases separadas por coma."
       >
         <div className="grid" style={{ gridTemplateColumns: "repeat(3, 1fr)", gap: 14 }}>
           <Field label="Tipo de regla" required>
@@ -150,25 +161,73 @@ export function AutoModPage() {
               <option value="INVITE">Invitaciones</option>
               <option value="FLOOD">Flood</option>
               <option value="CAPS">Mayusculas</option>
+              <option value="RECRUIT">Reclutamiento fuera de canal</option>
             </Select>
           </Field>
-          <Field label="Accion" required>
-            <Select
-              className="input"
-              value={action}
-              onChange={(event) => setAction(event.target.value as AutomodRuleRow["action"])}
+          {kind !== "RECRUIT" && (
+            <Field label="Accion" required>
+              <Select
+                className="input"
+                value={action}
+                onChange={(event) => setAction(event.target.value as AutomodRuleRow["action"])}
+              >
+                <option value="DELETE">Eliminar mensaje</option>
+                <option value="WARN">Eliminar + advertir</option>
+                <option value="TIMEOUT">Eliminar + timeout</option>
+              </Select>
+            </Field>
+          )}
+          {(kind === "WORD" || kind === "RECRUIT") && (
+            <Field
+              label={
+                kind === "RECRUIT"
+                  ? "Frases que detecta (separadas por coma)"
+                  : "Palabras (separadas por coma)"
+              }
+              required={kind === "WORD"}
             >
-              <option value="DELETE">Eliminar mensaje</option>
-              <option value="WARN">Eliminar + advertir</option>
-              <option value="TIMEOUT">Eliminar + timeout</option>
-            </Select>
-          </Field>
-          {kind === "WORD" && (
-            <Field label="Palabras (separadas por coma)" required>
               <Input
                 value={pattern}
-                placeholder="ej: palabra1, palabra2"
+                placeholder={
+                  kind === "RECRUIT"
+                    ? "ej: busco equipo, busco gente para un proyecto"
+                    : "ej: palabra1, palabra2"
+                }
                 onChange={(event) => setPattern(event.target.value)}
+              />
+            </Field>
+          )}
+          {kind === "RECRUIT" && (
+            <Field label="Canal correcto" required>
+              <DiscordPicker
+                guildId={guildId}
+                kind="channel"
+                channelTypes={["text", "news", "forum"]}
+                value={redirectChannelId}
+                onChange={setRedirectChannelId}
+                placeholder="Canal de busqueda de equipo"
+              />
+            </Field>
+          )}
+          {kind === "RECRUIT" && (
+            <Field label="Canales exentos (donde si se puede buscar equipo)">
+              <DiscordPicker
+                guildId={guildId}
+                kind="channel"
+                multiple
+                channelTypes={["text", "news", "forum"]}
+                value={exemptChannels}
+                onChange={setExemptChannels}
+                placeholder="Agregar canales exentos"
+              />
+            </Field>
+          )}
+          {kind === "RECRUIT" && (
+            <Field label="Mensaje del aviso (usa {channel})">
+              <Input
+                value={responseMessage}
+                placeholder="Para buscar equipo usa {channel}."
+                onChange={(event) => setResponseMessage(event.target.value)}
               />
             </Field>
           )}
@@ -225,6 +284,12 @@ export function AutoModPage() {
                   </div>
                   <div className="text-meta">
                     {rule.kind === "WORD" && `Patron: ${rule.pattern}`}
+                    {rule.kind === "RECRUIT" &&
+                      `Frases: ${rule.pattern ?? "predeterminadas"}`}
+                    {rule.kind === "RECRUIT" &&
+                      ` · Dirige a: ${rule.redirectChannelId ? `<#${rule.redirectChannelId}>` : "sin canal"}`}
+                    {rule.kind === "RECRUIT" &&
+                      ` · Exentos: ${(rule.exemptChannelIds ?? "").split(",").filter(Boolean).length}`}
                     {rule.kind === "FLOOD" && `Umbral: ${rule.threshold} mensajes / 10s`}
                     {rule.kind === "CAPS" && `Umbral: ${rule.threshold}% mayusculas`}
                     {rule.kind === "INVITE" && "Cualquier invitacion a otro servidor"}

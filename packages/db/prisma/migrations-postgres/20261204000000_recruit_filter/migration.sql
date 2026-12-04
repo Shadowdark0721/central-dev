@@ -1,0 +1,7 @@
+ALTER TYPE "AutomodRuleKind" ADD VALUE IF NOT EXISTS 'RECRUIT';
+
+ALTER TABLE "AutomodRule" ADD COLUMN IF NOT EXISTS "redirectChannelId" TEXT;
+
+ALTER TABLE "AutomodRule" ADD COLUMN IF NOT EXISTS "exemptChannelIds" TEXT;
+
+ALTER TABLE "AutomodRule" ADD COLUMN IF NOT EXISTS "responseMessage" TEXT;

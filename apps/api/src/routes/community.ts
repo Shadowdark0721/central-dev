@@ -192,11 +192,14 @@ export async function communityRoutes(app: FastifyInstance): Promise<void> {
         action?: string;
         threshold?: number;
         durationMinutes?: number;
+        redirectChannelId?: string;
+        exemptChannelIds?: string;
+        responseMessage?: string;
         enabled?: boolean;
       };
       if (
         !body.kind ||
-        !["WORD", "INVITE", "FLOOD", "CAPS"].includes(body.kind) ||
+        !["WORD", "INVITE", "FLOOD", "CAPS", "RECRUIT"].includes(body.kind) ||
         !body.action ||
         !["DELETE", "WARN", "TIMEOUT"].includes(body.action)
       ) {
@@ -205,11 +208,14 @@ export async function communityRoutes(app: FastifyInstance): Promise<void> {
       const result = await withBot((bridge) =>
         bridge.communityAutomodUpsert(guildId, {
           id: body.id,
-          kind: body.kind as "WORD" | "INVITE" | "FLOOD" | "CAPS",
+          kind: body.kind as "WORD" | "INVITE" | "FLOOD" | "CAPS" | "RECRUIT",
           pattern: body.pattern,
           action: body.action as "DELETE" | "WARN" | "TIMEOUT",
           threshold: body.threshold,
           durationMinutes: body.durationMinutes,
+          redirectChannelId: body.redirectChannelId,
+          exemptChannelIds: body.exemptChannelIds,
+          responseMessage: body.responseMessage,
           enabled: body.enabled,
         }),
       );
