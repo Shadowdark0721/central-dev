@@ -9,8 +9,9 @@ Filtro de reclutamiento en AutoMod (borrar mensaje, aviso con el canal correcto,
 - Kind `RECRUIT` en AutoMod con `redirectChannelId`, `exemptChannelIds` (CSV) y `responseMessage` en `AutomodRule`.
 - Normaliza (NFD sin acentos, minusculas, no alfanumerico a espacio, espacios colapsados) y matchea frases con limites de palabra. Sin `pattern` usa `RECRUIT_DEFAULT_PHRASES`.
 - Borra, publica `<@autor> ... <#canal>` y lo autoborra a los 10s. Nunca crea `Warn` ni timeout. Audita `AUTOMOD_ACTION`. Salta `exemptChannelIds`.
-- Purga en prod (guild `1485419548571336737`): 4 mensajes borrados, 0 fallos. Se dejo a proposito `1577187401065828496` ("chicos aqui puedo decir que busco devs?") porque es una pregunta.
-- Deploy en produccion completo: `/api/health` responde `commit: f994c9a` y los logs muestran `Conectado como Central Dev Resurfaced#5520`.
+- Purga en prod (guild `1485419548571336737`): 4 mensajes borrados en la primera pasada y 6 mas en la segunda (ya con el matcher nuevo), 0 fallos, sobre 17 canales. Se dejaron a proposito las dos preguntas: `1577187401065828496` ("chicos aqui puedo decir que busco devs?") y `1573282407795396750` ("y donde busco un equipo para mi proyecto").
+- Deploy en produccion completo: `/api/health` responde `commit: 78e3a2d` y los logs muestran `Conectado como Central Dev Resurfaced#5520`.
+- Matcher ajustado en `78e3a2d`: se descartan palabras de relleno (`algun/alguna/un/una/unos/unas/dos/tres/cuatro/cinco`) y numeros antes de comparar, y se sumaron roles (scripter, builder, modelador, animador, artista, disenador, musico, compositor, guionista, talento, colaborador, staff). Antes, "busco algun scripter" se escapaba.
 
 ## Ruta de deploy (cambio estructural)
 
@@ -41,6 +42,8 @@ La cuenta GitHub `ShadowDark696` esta suspendida: `api.github.com/users/ShadowDa
 
 - Builds de db/bot/api/web exit 0 y `pnpm db:generate` OK.
 - Simulacion funcional contra SQLite descartable: 9/9 PASS.
+- Matcher: 11/11 PASS con `tsx` sobre casos reales del server (incluye "busco algun scripter para colaborar" y "busco 2 scripters para mi juego", que antes daban false).
+- Produccion: `AUTOMOD_ACTION` en `AuditLog` seguia en 0 filas al momento de revisar porque no hubo mensajes nuevos sospechosos despues del deploy.
 - Deploy: estado `live` y `/api/health` con el commit nuevo; bot conectado segun logs.
 
 ## Pendiente
