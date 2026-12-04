@@ -10,7 +10,7 @@ const MAX_FLOOD_ENTRIES = 4096;
 const RECRUIT_NOTICE_TTL_MS = 10_000;
 const RECRUIT_DEFAULT_MESSAGE = "Para buscar equipo usa {channel}.";
 export const RECRUIT_DEFAULT_PHRASES =
-  "busco equipo, busco equipos, busco gente, busco gente para un proyecto, busco programador, busco programadores, busco desarrollador, busco desarrolladores, busco dev, busco devs, busco socio, busco socios, alguien para un proyecto, alguien que quiera unirse a un proyecto, se busca programador, se busca desarrollador, se busca disenador";
+  "busco equipo, busco equipos, busco gente, busco gente para un proyecto, busco programador, busco programadores, busco desarrollador, busco desarrolladores, busco dev, busco devs, busco scripter, busco scripters, busco builder, busco builders, busco modelador, busco animador, busco artista, busco disenador, busco musico, busco compositor, busco guionista, busco talento, busco colaborador, busco colaboradores, busco staff, busco socio, busco socios, alguien para un proyecto, alguien que quiera unirse a un proyecto, se busca programador, se busca desarrollador, se busca disenador";
 
 interface FloodEntry {
   count: number;
@@ -27,15 +27,40 @@ export function normalizeAutomodContent(value: string): string {
     .trim();
 }
 
+const RECRUIT_FILLER_WORDS = new Set([
+  "algun",
+  "alguna",
+  "algunos",
+  "algunas",
+  "un",
+  "una",
+  "unos",
+  "unas",
+  "dos",
+  "tres",
+  "cuatro",
+  "cinco"
+]);
+
+function stripRecruitFillers(normalized: string): string {
+  return normalized
+    .split(" ")
+    .filter(
+      (word) =>
+        word.length > 0 && !RECRUIT_FILLER_WORDS.has(word) && !/^\d+$/.test(word)
+    )
+    .join(" ");
+}
+
 export function matchesRecruitPhrase(content: string, pattern: string | null): boolean {
   const normalized = normalizeAutomodContent(content);
   if (normalized.length === 0) {
     return false;
   }
-  const haystack = ` ${normalized} `;
+  const haystack = ` ${stripRecruitFillers(normalized)} `;
   const phrases = (pattern?.trim() ? pattern : RECRUIT_DEFAULT_PHRASES)
     .split(",")
-    .map((phrase) => normalizeAutomodContent(phrase))
+    .map((phrase) => stripRecruitFillers(normalizeAutomodContent(phrase)))
     .filter((phrase) => phrase.length > 0);
   return phrases.some((phrase) => haystack.includes(` ${phrase} `));
 }
