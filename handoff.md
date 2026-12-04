@@ -20,7 +20,7 @@ La cuenta GitHub `ShadowDark696` esta suspendida: `api.github.com/users/ShadowDa
 - Repo de deploy: `github.com/Shadowdark0721/central-dev` (publico, porque la integracion GitHub de Render en el workspace `tea-d9q0ufugekts73c99m40` solo lee repos publicos de esa cuenta; se verifico creando un static site temporal desde `crest-meet-web` que respondio 201 y se borro con 204).
 - Servicio Render `srv-d9qj8a142hec73eeg64g` repuntado al espejo por `PATCH /v1/services/{id}` con `{"repo","branch"}` (200) y deploy disparado por API (`dep-dc94ei8m7kps73fasvg0`, `build_in_progress` -> `live` en ~90s).
 - `origin` local apunta al espejo. `main` esta sincronizado con `f994c9a`.
-- Si mas adelante se instala la GitHub App de Render en `Shadowdark0721`, el repo puede volver a privado sin tocar el servicio.
+- Se probo pasar el espejo a privado (2026-12-04): `POST /deploys` devuelve `404 not found: https://api.github.com/repositories/1483018374`, sin llegar a construir. Se revirtio a publico y el deploy volvio a `live` (`a6291ec`). Para tenerlo privado falta instalar la GitHub App de Render en `Shadowdark0721` (o reconectar la cuenta en el dashboard de Render).
 - El autoDeploy por webhook probablemente NO se dispare en el espejo (la App de GitHub no esta instalada en esa cuenta): el deploy confiable es `POST /v1/services/srv-d9qj8a142hec73eeg64g/deploys` con `RENDER_API_KEY` despues de cada push.
 
 ## Archivos
@@ -42,7 +42,7 @@ La cuenta GitHub `ShadowDark696` esta suspendida: `api.github.com/users/ShadowDa
 
 - Builds de db/bot/api/web exit 0 y `pnpm db:generate` OK.
 - Simulacion funcional contra SQLite descartable: 9/9 PASS.
-- Matcher: 11/11 PASS con `tsx` sobre casos reales del server (incluye "busco algun scripter para colaborar" y "busco 2 scripters para mi juego", que antes daban false).
+- Test permanente del matcher: `apps/bot/test/automod-recruit.test.ts` con 22 casos (12 mensajes reales del server que deben detectarse, 8 inocentes que no, pattern del dashboard y normalizacion). Se corre con `pnpm --filter @central-dev/bot run test:automod` (node:test via tsx): 22/22 PASS. `test/` queda fuera del build porque `tsconfig.json` solo incluye `src/**/*.ts`.
 - Produccion: `AUTOMOD_ACTION` en `AuditLog` seguia en 0 filas al momento de revisar porque no hubo mensajes nuevos sospechosos despues del deploy.
 - Deploy: estado `live` y `/api/health` con el commit nuevo; bot conectado segun logs.
 
